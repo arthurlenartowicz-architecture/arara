@@ -839,3 +839,4 @@ PhysicsNeMo (IA) · pymoo (otimização) · C# / RhinoCommon / Eto.Forms (plugin
   os triângulos do piso do GH: o piso é o mesmo retângulo, mas o GH o corta pela outra diagonal, os
   sensores (centros dos sub-triângulos, grade 0,5 m = 0,35 ponto cada) mudam de lugar e a ASE deu
   21,53 × 20,49 (3 sensores); com o piso do GH no protótipo, 21,53 = 21,53. Resultado: TUDO CERTO.
+  Mexendo num slider, métricas e cores das análises mudam na hora (conferido pelo usuário).
