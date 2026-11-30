@@ -151,7 +151,7 @@ PhysicsNeMo (IA) · pymoo (otimização) · C# / RhinoCommon / Eto.Forms (plugin
       áreas-meta, eficiência, adjacências, distância ponderada) com pisos nomeados. Entrada =
       `programa.json` (ou campo `programa`); componentes Lote, Programa e Ambiente no Otimiza.gha
       e entrada `programa` no Otimizar (adiantados da 4f3). Aba visual do programa fica para a 4f4.
-    - [ ] 4f3 · Componentes do GH: Clima (EPW, local), Entorno e Edifício (geometria + rótulo
+    - [x] 4f3 · Componentes do GH: Clima (EPW, local), Entorno e Edifício (geometria + rótulo
       → objeto Cena), Genes (sliders/Value Lists ligados = genoma), um de análise por módulo
       (`/avaliar` na hora). Otimizar aceita Cena + Genes e mantém as entradas atuais.
       4f3b · campos por sensor: `Modulo.campos(...)` no contrato (sensores + valores: radiação,
@@ -830,3 +830,12 @@ PhysicsNeMo (IA) · pymoo (otimização) · C# / RhinoCommon / Eto.Forms (plugin
   `predio_de` no nível validação com as tolerâncias do `test_gh.py`, mais UTCI ±0,5 ponto;
   Σ campo × área = métrica). Ensaiado sem Rhino com arquivos fabricados pelo protocolo: TUDO CERTO.
 
+- Conferido no Rhino 8 (2026-11-30, `conferir_cena.py`; sliders N 0,37, L 0,37, S 0,11, O 0,20,
+  rotação −9°): os dois Otimizar (cena + clima + genes × rótulos + genoma + `epw =`) mandam o mesmo
+  genoma, geometria, fixas e EPW; análises Sol e luz e Térmico = `avaliar`; sala dos componentes ×
+  `predio_de` no validação: radiação −0,2% / −0,03%, DA +0,01, UDI −0,04, UTCI igual; Σ campo × área
+  = métrica. Dois ajustes no comparador (não no plugin): valores dos dois `avaliar` com rtol 1e-6 (DA
+  87,19788 × 87,19786: soma em float32 com atômicos na GPU) e ASE/sDA comparados com o protótipo usando
+  os triângulos do piso do GH: o piso é o mesmo retângulo, mas o GH o corta pela outra diagonal, os
+  sensores (centros dos sub-triângulos, grade 0,5 m = 0,35 ponto cada) mudam de lugar e a ASE deu
+  21,53 × 20,49 (3 sensores); com o piso do GH no protótipo, 21,53 = 21,53. Resultado: TUDO CERTO.

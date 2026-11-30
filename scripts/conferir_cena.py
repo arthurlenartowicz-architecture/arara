@@ -56,6 +56,30 @@ def media(campo, i, rotulos=None):
     return float((val[s] * a[s]).sum() / a[s].sum())
 
 
+def _piso(v):
+    """(cantos ordenados, área) do piso de uma Variante."""
+    from otimiza.nucleo.cena import CODIGO
+    from otimiza.nucleo.geometria import normais_e_areas
+    s = v.rotulos == CODIGO["piso"]
+    cantos = np.unique(v.vertices[v.faces[s].unique()].numpy().round(4), axis=0)
+    return cantos, float(normais_e_areas(v.vertices, v.faces)[1][s].sum())
+
+
+def _com_piso(base, outro):
+    """`base` com as faces de piso trocadas pelas de `outro` (mesmos materiais por rótulo)."""
+    import torch
+    from otimiza.nucleo.cena import CODIGO, Variante
+    sb, so = base.rotulos != CODIGO["piso"], outro.rotulos == CODIGO["piso"]
+    fo = outro.faces[so]
+    usados = torch.unique(fo)
+    mapa = torch.full((len(outro.vertices),), -1, dtype=torch.long)
+    mapa[usados] = torch.arange(len(usados)) + len(base.vertices)
+    return Variante(torch.cat([base.vertices, outro.vertices[usados]]), torch.cat([base.faces[sb], mapa[fo]]),
+                    torch.cat([base.rotulos[sb], outro.rotulos[so]]),
+                    torch.cat([base.refletancia[sb], outro.refletancia[so]]),
+                    torch.cat([base.transmitancia[sb], outro.transmitancia[so]]), base.fator_solar)
+
+
 def main() -> int:
     try:
         sys.stdout.reconfigure(errors="replace")     # console sem Σ/× (cp1252) não quebra
@@ -85,8 +109,9 @@ def main() -> int:
     conferir("mesmo EPW (componente Clima × 'epw =' no painel)",
              Path(cena["epw"]).resolve() == Path(rot["epw"]).resolve())
     vc, vr = cena["valores_gh"], rot["valores_gh"]
+    # rtol 1e-6: o path tracing soma em float32 com atômicos na GPU (ordem varia: ~1e-7)
     conferir("mesmos valores no 'avaliar'", vc.keys() == vr.keys() and
-             all(np.isclose(vc[k][0], vr[k][0], rtol=1e-9, atol=1e-9) for k in vc))
+             all(np.isclose(vc[k][0], vr[k][0], rtol=1e-6, atol=1e-6) for k in vc))
 
     print("\n2. Componentes de análise × 'avaliar' do Otimizar")
     for d, nome in ((sol, "Sol e luz"), (ter, "Térmico")):
@@ -104,6 +129,7 @@ def main() -> int:
     from otimiza.nucleo.geometria import caixa, retangulo
     from otimiza.nucleo.motor import avaliar
     from otimiza.nucleo.prototipos import predio_de
+    from otimiza.servidor import protocolo as pr
     from otimiza.servidor.servico import Servico
     from testes.test_gh import CHAVES, NIVEL, TOL
     chaves = CHAVES + ["termico.utci_conforto"]
@@ -115,10 +141,26 @@ def main() -> int:
     p = {k: float(g[k]) for k in ("janela_N", "janela_L", "janela_S", "janela_O", "rotacao_graus")}
     proto = predio_de(p, largura=6.0, profundidade=12.0, altura=3.0,
                       contexto=[caixa(-10, 14, 0, 16, 24, 30)], entorno=[retangulo(*praca())])
-    ref = avaliar(CenaLote(variantes=[proto], clima=ler_epw(sol["pedido"]["epw"])), chaves, NIVEL)
+    ped = sol["pedido"]
+    gh = pr.variante_de(ped["geometrias"][0]["malhas"], ped.get("escala", 1.0), ped.get("materiais"),
+                        (ped.get("fixas") or {}).get("malhas"))
+    # O piso é um retângulo: o GH e o protótipo podem cortá-lo pela diagonal oposta, e os sensores
+    # (centros dos sub-triângulos) mudam de lugar. ASE e sDA são frações da área em degraus de um
+    # sensor, então comparam-se com o protótipo usando os triângulos do piso do GH.
+    pg, pp = _piso(gh), _piso(proto)
+    conferir("piso: mesmo retângulo (cantos e área)", np.allclose(pg[0], pp[0], atol=1e-4)
+             and abs(pg[1] - pp[1]) < 1e-6 * pp[1], f"{pg[1]:.3f} m²")
+    proto_piso_gh = _com_piso(proto, gh)
+    clima = ler_epw(ped["epw"])
+    ref, ref_p = (avaliar(CenaLote(variantes=[v], clima=clima), chaves, NIVEL) for v in (proto, proto_piso_gh))
     tol = dict(TOL, **{"termico.utci_conforto": 0.5})
     for k in chaves:
         a, b = via["valores"][k][0], float(ref[k][0])
+        if k in ("sol_luz.ase", "sol_luz.sda"):
+            bp = float(ref_p[k][0])
+            conferir(f"{k:28s} componentes {a:9.3f}  protótipo c/ piso do GH {bp:9.3f}",
+                     abs(a - bp) <= tol[k], f"protótipo com a outra diagonal: {b:.3f}")
+            continue
         certo = abs(a - b) <= (tol[k] * abs(b) if k.startswith("sol_luz.radiacao") else tol[k])
         conferir(f"{k:28s} componentes {a:9.3f}  protótipo {b:9.3f}", certo)
 
