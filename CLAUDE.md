@@ -773,6 +773,11 @@ PhysicsNeMo (IA) · pymoo (otimização) · C# / RhinoCommon / Eto.Forms (plugin
   = erro) e servidor sem EPW. C# (`test_cliente_cs.py`): JSON do Lote/Programa/Juntar, 8 erros
   esperados, `necessidades`, `/avaliar` com pisos nomeados em mm = conta à mão. Não há ferramenta
   de referência (como o Ladybug); conta analítica, pela regra do projeto.
+- Conferido no Rhino 8 (2026-11-30, Otimiza.gha recompilado): o `otimizar.gh` salvo abre com
+  todas as ligações no lugar e a entrada `programa` nova no fim; `conferir_programa.py` monta a
+  definição (casa com sala/cozinha/quarto/banheiro/corredor em `casa_programa.py`, Lote →
+  Programa → Otimizar, pisos pelo Ambiente) e o `avaliar` bate com a conta à mão nas 10 métricas
+  (`scripts/conferir_programa.py`: TUDO CERTO).
 - `test_rastrigin_2d_global[cmaes]` falha ao rodar `test_mono_objetivo.py` sozinho (também no
   commit 37e417a, antes da 4e) e passa na suíte inteira: é a não reprodutibilidade do CMA-ES do
   pymoo já registrada acima.
