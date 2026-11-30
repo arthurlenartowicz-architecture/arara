@@ -89,3 +89,9 @@ nenhum altera a geometria do usuário.
   `distancia_ponderada` (com os ambientes). Ex.: `programa.ca <= 4`, `programa.recuo_min >= 3`.
 - O Otimizar GhPython (`otimizar_gh.py`) também entende os pisos do Ambiente e o
   `necessidades =`; uma entrada `programa` só existe nele se for acrescentada à mão.
+
+Conferência: `rhino/grasshopper/conferir_programa.py` monta uma definição com tudo ligado
+(casa com sala, cozinha, quarto, banheiro e corredor em `casa_programa.py`, num lote de
+24 × 30 m). Aperte `avaliar` e rode `.venv\Scripts\python.exe scripts\conferir_programa.py`:
+compara as 10 métricas com a conta à mão (precisa dizer TUDO CERTO). O `avaliar` grava
+`testes/referencias/gh/variante_programa_gh.json` (não precisa ir para o git).

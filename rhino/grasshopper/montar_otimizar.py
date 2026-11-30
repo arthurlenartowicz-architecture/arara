@@ -217,4 +217,5 @@ def montar():
     print("Definição montada e salva em " + SAIDA_GH)
 
 
-montar()
+if not globals().get("_SO_FUNCOES"):   # conferir_programa.py só usa as funções
+    montar()
