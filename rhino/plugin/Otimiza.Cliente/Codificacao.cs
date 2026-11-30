@@ -29,6 +29,25 @@ namespace Otimiza.Cliente
             return Convert.ToBase64String(b);
         }
 
+        /// <summary>base64 → float32 (campos que voltam do /avaliar).</summary>
+        public static float[] Floats(string b64)
+        {
+            ConferirOrdem();
+            var b = Convert.FromBase64String(b64);
+            var a = new float[b.Length / 4];
+            Buffer.BlockCopy(b, 0, a, 0, a.Length * 4);
+            return a;
+        }
+
+        public static int[] Ints(string b64)
+        {
+            ConferirOrdem();
+            var b = Convert.FromBase64String(b64);
+            var a = new int[b.Length / 4];
+            Buffer.BlockCopy(b, 0, a, 0, a.Length * 4);
+            return a;
+        }
+
         /// <summary>Malha do protocolo: vertices = x y z seguidos, faces = i j k (triângulos).</summary>
         public static JsonObject Malha(float[] vertices, int[] faces)
         {

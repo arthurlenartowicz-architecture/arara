@@ -128,6 +128,64 @@ static class Programa
             ["valores"] = avp["valores"]!.DeepClone(),
         };
 
+        // cena e análise (4f3): local do EPW, métricas do componente, pedido, campos (4f3b) e paleta
+        var cab = CabecalhoEpw.Ler(epw);
+        var catMet = cli.Metricas();
+        int errosAn = 0;
+        foreach (var ruim in new Action[]
+                 {
+                     () => CabecalhoEpw.DeLinha("DESIGN CONDITIONS,0"),
+                     () => CabecalhoEpw.Ler("C:/nao/existe.epw"),
+                     () => Analise.Metricas("sol_luz", catMet, new[] { "xyz" }),
+                     () => Analise.Metricas("modulo_que_nao_ha", catMet, null),
+                 })
+        {
+            try { ruim(); } catch (ArgumentException) { errosAn++; }
+        }
+        var vE = new List<float>(); var fE = new List<int>();
+        Quad(vE, fE, P(-20, -20, 0), P(26, -20, 0), P(26, 28, 0), P(-20, 28, 0));
+        var fixasAn = new JsonObject { ["entorno"] = Codificacao.Malha(vE.ToArray(), fE.ToArray()) };
+        var geoAn = new JsonObject { ["malhas"] = Caixa(6, 8, 3, true) };
+        var pedSol = Analise.Pedido((JsonObject)geoAn.DeepClone(),
+                                    Analise.Metricas("sol_luz", catMet, new[] { "radiacao_fachada, radiacao_cobertura" }),
+                                    "rapido", 1.0 / Mm, epw, (JsonObject)fixasAn.DeepClone(), "radiacao", "sol_luz");
+        var rSol = cli.Avaliar(pedSol);
+        var pedTer = Analise.Pedido((JsonObject)geoAn.DeepClone(), Analise.Metricas("termico", catMet, new[] { "utci_conforto" }),
+                                    "rapido", 1.0 / Mm, epw, (JsonObject)fixasAn.DeepClone(), "termico.utci_conforto", "termico");
+        var rTer = cli.Avaliar(pedTer);
+        var cRad = CampoVariante.De(rSol, "sol_luz.radiacao")!;
+        var cUtci = CampoVariante.De(rTer, "termico.utci_conforto")!;
+        var dom = new[] { 5, 10, 12.5, 17.77, 20, 29.9, 30, 40 };
+        rel["analise"] = new JsonObject
+        {
+            ["local"] = new JsonObject
+            {
+                ["cidade"] = cab.Cidade, ["estado"] = cab.Estado, ["pais"] = cab.Pais, ["lat"] = cab.Latitude,
+                ["lon"] = cab.Longitude, ["fuso"] = cab.Fuso, ["altitude"] = cab.Altitude, ["texto"] = cab.ToString(),
+            },
+            ["erros"] = errosAn,
+            ["padrao_sol_luz"] = Lista(Analise.Metricas("sol_luz", catMet, null).ToArray()),
+            ["padrao_vazio"] = Lista(Analise.Metricas("sol_luz", catMet, new[] { "", "# nada" }).ToArray()),
+            ["curtas"] = Lista(Analise.Metricas("sol_luz", catMet, new[] { "da\nsol_luz.udi", "da" }).ToArray()),
+            ["campos_sol_luz"] = Lista(Analise.Campos("sol_luz", catMet).ToArray()),
+            ["campos_programa"] = Lista(Analise.Campos("programa", catMet).ToArray()),
+            ["pedido_campos"] = pedTer["campos"]!.DeepClone(),
+            ["valores_sol"] = rSol["valores"]!.DeepClone(),
+            ["valores_ter"] = rTer["valores"]!.DeepClone(),
+            ["texto_sol"] = Lista(Analise.Valores(rSol, catMet).ToArray()),
+            ["rad"] = new JsonObject
+            {
+                ["n"] = cRad.N, ["unidade"] = cRad.Unidade, ["media_fachada"] = cRad.Media("fachada", "vidro"),
+                ["media_cobertura"] = cRad.Media("cobertura"), ["z_max"] = Enumerable.Range(0, 3 * cRad.N).Max(i => cRad.Triangulos[3 * i + 2]),
+            },
+            ["utci"] = new JsonObject { ["n"] = cUtci.N, ["media"] = cUtci.Media(), ["media_entorno"] = cUtci.Media("entorno") },
+            ["cores"] = new JsonArray(dom.Select(v => (JsonNode)new JsonArray(Paleta.Cor(v, 10, 30).Select(x => (JsonNode)x).ToArray())).ToArray()),
+            ["cor_nan"] = new JsonArray(Paleta.Cor(double.NaN, 10, 30).Select(x => (JsonNode)x).ToArray()),
+            ["faixa_auto"] = new JsonArray(Paleta.Faixa(new[] { 3f, float.NaN, -1f, 7f }).min, Paleta.Faixa(new[] { 3f, float.NaN, -1f, 7f }).max),
+            ["faixa_dada"] = new JsonArray(Paleta.Faixa(new[] { 3f, 7f }, 0, 100).min, Paleta.Faixa(new[] { 3f, 7f }, 0, 100).max),
+            ["rotulos"] = Lista(Paleta.Rotulos(0, 1500).ToArray()),
+        };
+
         // otimização: 1 principal + 2 trabalhadores, cada um com o seu cliente e a sua thread
         var parametros = new JsonArray(
             new JsonObject { ["nome"] = "largura", ["tipo"] = "continuo", ["minimo"] = 4.0, ["maximo"] = 12.0, ["casas"] = 2 },

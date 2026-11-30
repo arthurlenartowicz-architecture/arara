@@ -87,6 +87,24 @@ def avaliar(cena, chaves: list[str], nivel: str = "padrao", cache: Cache | None 
     return {c: cache.resultados[c] for c in chaves}
 
 
+def campos(cena, chaves: list[str], nivel: str = "padrao", cache: Cache | None = None) -> dict:
+    """{"modulo.campo": Campo} (valor por sensor; ver contrato.Campo)."""
+    if nivel not in NIVEIS:
+        raise ValueError(f"nível deve ser um de {NIVEIS}")
+    cache = cache or Cache()
+    por_mod: dict[str, set[str]] = {}
+    for c in chaves:
+        m, nome = separar(c)
+        if nome not in modulo(m).campos_info:
+            raise KeyError(f"{m!r} não tem o campo {nome!r} (tem: {sorted(modulo(m).campos_info)})")
+        por_mod.setdefault(m, set()).add(nome)
+    r = {}
+    for m, nomes in por_mod.items():
+        for nome, campo in modulo(m).campos(cena, cache, nomes, nivel).items():
+            r[f"{m}.{nome}"] = campo
+    return {c: r[c] for c in chaves}
+
+
 def avaliar_problema(cena, problema: Problema, nivel: str = "padrao", cache: Cache | None = None):
     """Objetivos já no sentido de minimização (max vira −valor) e violação das restrições.
 

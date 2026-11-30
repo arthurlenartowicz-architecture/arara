@@ -58,6 +58,9 @@ def test_esfera_10d(alg, tol):
 @pytest.mark.parametrize("alg", ["ga", "cmaes"])
 def test_rastrigin_2d_global(alg):
     """2D: ótimo global (f = 0) entre ~100 mínimos locais."""
+    # o CMA-ES do pymoo/cma também usa o gerador global do numpy: sem fixá-lo aqui o resultado
+    # dependia de quais testes rodaram antes (falhava sozinho; na 4f3 passou a falhar na suíte)
+    np.random.seed(0)
     r = otimizar(_espaco(2), rastrigin, ["f"], algoritmo=alg, populacao=50, geracoes=60)
     f, x = _melhor(r)
     print(f"\nRastrigin 2D {alg}: f = {f:.2e}, x = {x.round(4)}")

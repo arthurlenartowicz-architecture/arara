@@ -13,7 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 from otimiza.servidor import protocolo as pr
-from otimiza.servidor.servico import Servico, metricas
+from otimiza.servidor.servico import Servico, campos, metricas
 
 PORTA = 8765
 
@@ -26,7 +26,7 @@ def _rotas(servico: Servico, desligar):
 
     return {
         ("GET", "/estado"): estado,
-        ("GET", "/metricas"): lambda _: dict(versao=pr.VERSAO, metricas=metricas()),
+        ("GET", "/metricas"): lambda _: dict(versao=pr.VERSAO, metricas=metricas(), campos=campos()),
         ("GET", "/progresso"): lambda d: (dict(versao=pr.VERSAO, estado="livre") if servico.otim is None
                                           else servico.otim.progresso_dict(int(d.get("desde", 0)))),
         ("POST", "/iniciar"): servico.iniciar,

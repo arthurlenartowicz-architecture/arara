@@ -103,6 +103,39 @@ def test_cliente_cs_contra_servidor(programa, servidor, tmp_path):
     assert val["programa.atendimento_programa"][0] == pytest.approx(100 * (20 + 4 * 2.85) / 32, rel=1e-5)
     assert val["programa.adjacencia"][0] == pytest.approx(100 * 2 / 3, rel=1e-6)
 
+    # cena e análise (4f3): local do EPW = 1ª linha; métricas do componente; campos (4f3b)
+    an = rel["analise"]
+    loc = Path(EPWS_REAIS[0]).read_text(encoding="latin-1").splitlines()[0].split(",")
+    assert an["local"]["cidade"] == loc[1].strip() and an["local"]["pais"] == loc[3].strip()
+    assert [an["local"][k] for k in ("lat", "lon", "fuso", "altitude")] == pytest.approx(
+        [float(x) for x in loc[6:10]])
+    assert an["erros"] == 4
+    from otimiza.servidor.servico import campos, metricas
+    todas = sorted(f"sol_luz.{m}" for m in metricas()["sol_luz"])
+    assert an["padrao_sol_luz"] == [m for m in todas if m not in ("sol_luz.ga", "sol_luz.medi_horas")]
+    assert an["padrao_vazio"] == an["padrao_sol_luz"]
+    assert an["curtas"] == ["sol_luz.da", "sol_luz.udi"]
+    assert an["campos_sol_luz"] == list(campos()["sol_luz"]) and an["campos_programa"] == []
+    assert an["pedido_campos"] == ["termico.utci_conforto"]
+    vs, vt = an["valores_sol"], an["valores_ter"]
+    assert set(vs) == {"sol_luz.radiacao_fachada", "sol_luz.radiacao_cobertura"}
+    assert an["texto_sol"][0].startswith("sol_luz.radiacao_cobertura = ") and an["texto_sol"][0].endswith(" kWh/m²·ano")
+    # Σ campo × área ÷ Σ área (feito no C#) = a métrica do servidor
+    rad = an["rad"]
+    assert rad["unidade"] == "kWh/m²·ano" and rad["n"] > 0
+    assert rad["media_fachada"] == pytest.approx(vs["sol_luz.radiacao_fachada"][0], rel=1e-5)
+    assert rad["media_cobertura"] == pytest.approx(vs["sol_luz.radiacao_cobertura"][0], rel=1e-5)
+    assert rad["z_max"] == pytest.approx(3100, abs=0.5)            # mm: cobertura a 3 m + 0,1 m
+    assert an["utci"]["n"] > 0
+    assert an["utci"]["media"] == pytest.approx(vt["termico.utci_conforto"][0], abs=1e-3)
+    assert an["utci"]["media_entorno"] == an["utci"]["media"]
+    # paleta: as cores do ladybug.color.ColorRange (domínio 10–30), conferidas no Ladybug Tools
+    assert an["cores"] == [[75, 107, 169], [75, 107, 169], [122, 154, 208], [219, 226, 156], [248, 234, 88],
+                           [234, 40, 0], [234, 38, 0], [234, 38, 0]]
+    assert an["cor_nan"] == [160, 160, 160]
+    assert an["faixa_auto"] == [-1, 7] and an["faixa_dada"] == [0, 100]
+    assert an["rotulos"][0] == "0" and an["rotulos"][-1] == "1500" and len(an["rotulos"]) == 11
+
     # trabalhador com genoma diferente recusou entrar
     assert rel["w3"]["estado"] == "erro"
     assert any("não tem no genoma" in x for x in rel["w3"]["log"])

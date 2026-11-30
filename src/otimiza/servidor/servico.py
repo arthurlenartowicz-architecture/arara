@@ -47,6 +47,30 @@ def metricas() -> dict:
                 for k, m in mod.metricas.items()} for n, mod in sorted(registrados().items())}
 
 
+def campos() -> dict:
+    """Campos por sensor (4f3b): {módulo: {campo: {unidade, descricao}}}, só módulos que têm."""
+    from otimiza.nucleo.contrato import registrados
+    carregar_modulos()
+    return {n: {k: dict(unidade=c.unidade, descricao=c.descricao) for k, c in mod.campos_info.items()}
+            for n, mod in sorted(registrados().items()) if mod.campos_info}
+
+
+def campo_para_dict(c, n: int, escala: float) -> dict:
+    """Campo → protocolo: por variante, triângulos (base64 float32, 9 números por sensor, nas
+    unidades do modelo: metros ÷ escala), valores, áreas (m², float32) e rótulos (int32)."""
+    from otimiza.nucleo.cena import ROTULOS
+    var = c.variante.numpy()
+    tri = c.triangulos.numpy() / escala
+    saida = []
+    for i in range(n):
+        s = var == i
+        saida.append(dict(n=int(s.sum()), triangulos=pr.para_b64(tri[s].reshape(-1)),
+                          valores=pr.para_b64(c.valores.numpy()[s]),
+                          areas=pr.para_b64(c.areas.numpy()[s]),
+                          rotulos=pr.para_b64(c.rotulos.numpy()[s], "i4")))
+    return dict(unidade=c.unidade, nomes_rotulos=list(ROTULOS), variantes=saida)
+
+
 class Servico:
     """Uma otimização por vez + avaliações avulsas; uma thread para a GPU."""
 
@@ -77,13 +101,17 @@ class Servico:
 
     # ---------------------------------------------------------------- avaliação
     def avaliar_objetos(self, objetos: list, chaves: list[str], nivel: str, clima, cache,
-                        opcoes: dict | None = None):
-        """Roda na thread da GPU: {"modulo.metrica": array (n,)} ."""
-        from otimiza.nucleo.motor import avaliar
+                        opcoes: dict | None = None, nomes_campos: list[str] | None = None):
+        """Roda na thread da GPU: {"modulo.metrica": array (n,)}; com nomes_campos devolve também
+        {"modulo.campo": Campo}."""
+        from otimiza.nucleo.motor import avaliar, campos as campos_motor
         cena = self._cena(objetos, clima, opcoes)
         cache.resultados.clear()
-        vals = avaliar(cena, chaves, nivel, cache)
-        return {k: v.detach().double().cpu().numpy() for k, v in vals.items()}
+        vals = avaliar(cena, chaves, nivel, cache) if chaves else {}
+        vals = {k: v.detach().double().cpu().numpy() for k, v in vals.items()}
+        if nomes_campos is None:
+            return vals
+        return vals, campos_motor(cena, nomes_campos, nivel, cache)
 
     @staticmethod
     def _cena(objetos, clima, opcoes: dict | None = None):
@@ -102,13 +130,19 @@ class Servico:
                 for g in pedido.get("geometrias", [])]
         if not objs:
             raise pr.ErroProtocolo("'geometrias' vazio")
-        chaves = pedido.get("metricas") or cfg.problema.metricas()
+        chaves = pedido.get("metricas") or (cfg.problema.metricas() if cfg.problema else [])
+        if not chaves and not cfg.campos:
+            raise pr.ErroProtocolo("informe 'problema', 'metricas' ou 'campos'")
         t0 = time.perf_counter()
-        vals = self.gpu.submit(self.avaliar_objetos, objs, chaves, cfg.nivel, cfg.clima,
-                               cfg.cache, cfg.opcoes).result()
-        return dict(valores={k: [None if not np.isfinite(x) else float(x) for x in v]
-                             for k, v in vals.items()},
-                    tempo_s=round(time.perf_counter() - t0, 4))
+        r = self.gpu.submit(self.avaliar_objetos, objs, chaves, cfg.nivel, cfg.clima,
+                            cfg.cache, cfg.opcoes, cfg.campos or None).result()
+        vals, cps = r if cfg.campos else (r, {})
+        saida = dict(valores={k: [None if not np.isfinite(x) else float(x) for x in v]
+                              for k, v in vals.items()},
+                     tempo_s=round(time.perf_counter() - t0, 4))
+        if cps:
+            saida["campos"] = {k: campo_para_dict(c, len(objs), cfg.escala) for k, c in cps.items()}
+        return saida
 
     # ---------------------------------------------------------------- otimização
     def iniciar(self, pedido: dict) -> dict:
@@ -169,6 +203,14 @@ class Config:
                            for m in (x if isinstance(x, list) else [x]) if m]
                        for r, x in fixas.items()} if fixas else None)
         chaves = self.problema.metricas() if self.problema else list(d.get("metricas", []))
+        # campos por sensor (4f3b, só no /avaliar): ["sol_luz.radiacao", ...]
+        self.campos = list(dict.fromkeys(d.get("campos") or []))
+        disp = campos()
+        for c in self.campos:
+            m, _, nome = str(c).partition(".")
+            if nome not in disp.get(m, {}):
+                raise pr.ErroProtocolo(f"campo desconhecido {c!r} (há: "
+                                       f"{sorted(f'{a}.{b}' for a, x in disp.items() for b in x)})")
         # ajustes por módulo (só acrescentado ao v1): "carbono_custo": {"arquivo": ..., "anos": ...}
         self.opcoes = {}
         if d.get("carbono_custo"):
@@ -198,7 +240,7 @@ class Config:
         from otimiza.modulos.carbono_custo.modulo import SEM_CLIMA
         precisa_clima = any(not (c.startswith("estrutura.") or c.startswith("programa.") or
                                  (c.startswith("carbono_custo.") and c.split(".")[1] in SEM_CLIMA))
-                            for c in chaves)
+                            for c in chaves) or bool(self.campos)
         self.clima, self.cache = servico.clima(d.get("epw")) if precisa_clima else (None, None)
         if self.cache is None:
             from otimiza.nucleo.cache import Cache

@@ -67,6 +67,12 @@ namespace Otimiza.GH
             // no fim, para os .gh salvos antes continuarem abrindo com as entradas no lugar
             Textos("programa", "saída dos componentes Lote e/ou Programa (módulo programa: CA, taxa de ocupação, " +
                                "recuos, áreas por uso, adjacências); ou 'necessidades = arquivo.json' em opcoes");
+            // 4f3 (também no fim): cena (Edifício/Entorno), clima e genes
+            Lista("cena", "saídas dos componentes Edifício e Entorno (somam-se às entradas por rótulo)");
+            p[p.AddGenericParameter("clima", "clima", "componente Clima (manda no 'epw =' do painel opcoes)",
+                                    GH_ParamAccess.item)].Optional = true;
+            p[p.AddGenericParameter("genes", "genes", "componente Genes (no lugar de 'genoma'; use um ou outro)",
+                                    GH_ParamAccess.item)].Optional = true;
         }
 
         protected override void RegisterOutputParams(GH_OutputParamManager p)
@@ -104,37 +110,44 @@ namespace Otimiza.GH
             var d = new Dictionary<string, List<object?>>();
             foreach (var r in Geometria.Projeto.Concat(Geometria.Fixos).Concat(Outras))
                 d[r] = r == "secao" ? Textos(DA, r).Cast<object?>().ToList() : Objetos(DA, r);
+            List<object?> cena;
+            try { cena = Objetos(DA, "cena"); } catch { cena = new List<object?>(); }   // .gh sem a entrada
+            ParteCena.Juntar(cena, d);
             return d;
         }
 
-        // ------------------------------------------------------------ servidor e pasta do projeto
-        string Raiz(Opcoes op)
+        /// <summary>Componente Genes ligado em 'genes' (null = usar a entrada 'genoma').</summary>
+        Guid? genesFonte;
+
+        static Guid? GenesDe(IGH_DataAccess DA)
         {
-            if (op.Tem("raiz")) return op.Texto("raiz", RaizPadrao);
-            var candidatos = new List<string?>();
-            try { candidatos.Add(Grasshopper.Instances.ComponentServer.FindAssemblyByObject(this)?.Location); } catch { }
-            candidatos.Add(OnPingDocument()?.FilePath);
-            foreach (var c in candidatos)
-            {
-                if (string.IsNullOrEmpty(c)) continue;
-                for (var dir = Path.GetDirectoryName(c); !string.IsNullOrEmpty(dir); dir = Path.GetDirectoryName(dir))
-                    if (File.Exists(Path.Combine(dir, "CLAUDE.md")) && Directory.Exists(Path.Combine(dir, "src", "otimiza")))
-                        return dir;
-            }
-            return RaizPadrao;
+            IGH_Goo? g = null;
+            try { DA.GetData("genes", ref g); } catch { return null; }
+            return g?.ScriptVariable() is GenesRef r ? r.Componente : (Guid?)null;
         }
 
-        static void SubirServidor(string raiz, int porta)
+        /// <summary>Genoma: do componente Genes, se ligado; senão os sliders da entrada 'genoma'.</summary>
+        List<Gene> Genes()
         {
-            var info = new ProcessStartInfo(Path.Combine(raiz, ".venv", "Scripts", "python.exe"),
-                                            "-m otimiza.servidor --porta " + porta)
-            {
-                WorkingDirectory = raiz, UseShellExecute = false, CreateNoWindow = false,
-            };
-            info.Environment["PYTHONPATH"] = Path.Combine(raiz, "src");
-            info.Environment["PYTHONIOENCODING"] = "utf-8";
-            Process.Start(info);
+            if (genesFonte == null) return Genoma.De(this);
+            if (Params.Input.First(p => p.NickName == "genoma").SourceCount > 0)
+                throw new InvalidOperationException("ligue os sliders em 'genoma' OU o componente Genes em 'genes', não os dois");
+            var comp = OnPingDocument()?.FindObject(genesFonte.Value, true) as GH_Component
+                       ?? throw new InvalidOperationException("o componente Genes ligado em 'genes' não está no documento");
+            return Genoma.De(comp);
         }
+
+        static string? EpwDoClima(IGH_DataAccess DA)
+        {
+            IGH_Goo? g = null;
+            try { DA.GetData("clima", ref g); } catch { return null; }
+            return (g?.ScriptVariable() as ClimaEpw)?.Caminho;
+        }
+
+        // ------------------------------------------------------------ servidor e pasta do projeto
+        string Raiz(Opcoes op) => Servidor.Raiz(this, op);
+
+        static void SubirServidor(string raiz, int porta) => Servidor.Subir(raiz, porta);
 
         static JsonArray Arr(IEnumerable<string> s) => new JsonArray(s.Select(x => (JsonNode)x).ToArray());
 
@@ -210,7 +223,11 @@ namespace Otimiza.GH
             opcoesPainel = Opcoes.De(linhasOp);
             problemaPainel = Textos(DA, "problema");
             // a janela dá os padrões (nivel, populacao, geracoes, algoritmo); o painel opcoes manda
-            var op = Opcoes.De(config.ComoOpcoes().Concat(linhasOp));
+            // componente Clima ligado: o EPW dele manda (entra por último no painel opcoes)
+            var epwClima = EpwDoClima(DA);
+            var climaEpw = epwClima != null ? new[] { "epw = " + epwClima } : Array.Empty<string>();
+            genesFonte = GenesDe(DA);
+            var op = Opcoes.De(config.ComoOpcoes().Concat(linhasOp).Concat(climaEpw));
             raizVista = Raiz(op);
             bool pediu = pedidoIniciar;
             pedidoIniciar = false;
@@ -225,11 +242,11 @@ namespace Otimiza.GH
             bool iniciar = (Botao(DA, "iniciar") || pediu) && !rodando;
             if (iniciar && op.Texto("modo", "").ToLowerInvariant() == "trabalhador")
             {
-                laco = new LacoGH(this, op, null, Genoma.De(this), null);   // mesmos sliders do principal
+                laco = new LacoGH(this, op, null, Genes(), null);   // mesmos sliders do principal
             }
             else if (iniciar)
             {
-                var genes = Genoma.De(this);
+                var genes = Genes();
                 var problema = Problema(DA);
                 string raiz = Raiz(op), caso = op.Texto("caso", "gh");
                 var pedido = PedidoBase(op, problema, ProgramaDe(DA, op));
@@ -297,12 +314,22 @@ namespace Otimiza.GH
                 foreach (var kv in vs.OrderBy(kv => kv.Key, StringComparer.Ordinal))
                     valores.Add(kv.Key + " = " + J.Texto((kv.Value as JsonArray)?[0]));
             var genoma = new JsonObject();
-            try { foreach (var g in Genoma.De(this)) genoma[g.Nome] = g.Original.DeepClone(); } catch { }
+            var parametros = new JsonArray();
+            try
+            {
+                foreach (var g in Genes())
+                {
+                    genoma[g.Nome] = g.Original.DeepClone();
+                    parametros.Add(g.Protocolo.DeepClone());
+                }
+            }
+            catch { }
             string pasta = Path.Combine(raiz, "testes", "referencias", "gh");
             Directory.CreateDirectory(pasta);
             string arq = Path.Combine(pasta, "variante_" + op.Texto("caso", "gh") + ".json");
             var refe = (JsonObject)pedido.DeepClone();
             refe["genoma"] = genoma;
+            refe["parametros"] = parametros;
             refe["valores_gh"] = r["valores"]?.DeepClone();
             refe["tempo_gh_s"] = tGh;
             File.WriteAllText(arq, refe.ToJsonString(), new UTF8Encoding(false));   // escapa acentos: ASCII puro
@@ -381,7 +408,7 @@ namespace Otimiza.GH
         void IAnfitriao.Aplicar(JsonObject parametros)
         {
             if (laco != null && laco.Ciclo.Ativo) return;
-            var genes = Genoma.De(this);
+            var genes = Genes();
             var doc = OnPingDocument();
             if (doc == null) return;
             // fora da solução em curso: põe os valores e recalcula (a geometria aparece no Rhino)

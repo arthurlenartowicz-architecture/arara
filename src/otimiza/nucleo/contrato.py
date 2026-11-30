@@ -9,6 +9,10 @@ e implementa
 com um valor por variante. Só as métricas pedidas precisam ser calculadas.
 Métricas de outros módulos chegam em `cache.resultados["modulo.metrica"]`; `precisa` diz
 quais (o padrão é todas as das dependências).
+
+Campos (4f3b, opcional): `campos_info` = {nome: CampoInfo} e `campos(cena, cache, nomes, nivel)`
+-> {nome: Campo}, o valor de cada sensor (com o sub-triângulo que ele representa) para desenhar
+uma malha colorida como no Ladybug. Média de valor × área por variante = a métrica de mesmo nome.
 """
 from __future__ import annotations
 
@@ -31,10 +35,28 @@ class Metrica:
             raise ValueError(f"sentido deve ser 'min' ou 'max', não {self.sentido!r}")
 
 
+@dataclass(frozen=True)
+class CampoInfo:
+    unidade: str
+    descricao: str = ""
+
+
+@dataclass
+class Campo:
+    """Valor por sensor de todas as variantes (S sensores no total)."""
+    unidade: str
+    triangulos: torch.Tensor   # (S, 3, 3) cantos do sub-triângulo de cada sensor, metros
+    valores: torch.Tensor      # (S,)
+    areas: torch.Tensor        # (S,) m²
+    variante: torch.Tensor     # (S,) índice da variante
+    rotulos: torch.Tensor      # (S,) código do rótulo da face (cena.ROTULOS)
+
+
 class Modulo(ABC):
     nome: str = ""
     depende_de: tuple[str, ...] = ()
     metricas: dict[str, Metrica] = {}
+    campos_info: dict[str, CampoInfo] = {}
 
     @abstractmethod
     def avaliar(self, cena, cache, metricas: set[str], nivel: str = "padrao") -> dict[str, torch.Tensor]:
@@ -44,6 +66,10 @@ class Modulo(ABC):
         """Métricas das dependências que as `metricas` pedidas usam ({módulo: {métricas}}).
         None = todas as métricas de cada módulo em `depende_de` (o padrão)."""
         return None
+
+    def campos(self, cena, cache, nomes: set[str], nivel: str = "padrao") -> dict[str, Campo]:
+        """Campos por sensor (só os módulos que declaram `campos_info`)."""
+        raise NotImplementedError(f"{self.nome} não tem campos")
 
 
 _REGISTRO: dict[str, Modulo] = {}

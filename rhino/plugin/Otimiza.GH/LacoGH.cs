@@ -25,6 +25,9 @@ namespace Otimiza.GH
         /// <summary>true enquanto o próprio laço recalcula: o SolveInstance só captura a geometria.</summary>
         public bool Capturando;
         public Gerado? Captura;
+        /// <summary>true enquanto QUALQUER laço captura uma variante: os componentes de análise não
+        /// mandam pedidos nessas soluções (senão cada variante da otimização viraria um /avaliar).</summary>
+        public static bool EmCaptura { get; private set; }
 
         public LacoGH(OtimizarComponent comp, Opcoes op, JsonObject? pedido, List<Gene> genes, Action? subirServidor)
         {
@@ -118,6 +121,7 @@ namespace Otimiza.GH
         {
             Captura = null;
             Capturando = true;
+            EmCaptura = true;
             try
             {
                 Genoma.Aplicar(genes, t.Parametros);
@@ -126,6 +130,7 @@ namespace Otimiza.GH
             finally
             {
                 Capturando = false;
+                EmCaptura = false;
             }
             return Captura ?? new Gerado(null, "componente não recalculou");
         }

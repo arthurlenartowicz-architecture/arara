@@ -7,8 +7,8 @@ import torch
 from otimiza.modulos.sol_luz import motor_a, motor_b, motor_c
 from otimiza.nucleo.ceu import criar_ceu
 from otimiza.nucleo.cena import CenaLote, media_por_variante, soma_por_variante
-from otimiza.nucleo.contrato import Metrica, Modulo, registrar
-from otimiza.nucleo.geometria import sensores_de_malha
+from otimiza.nucleo.contrato import Campo, CampoInfo, Metrica, Modulo, registrar
+from otimiza.nucleo.geometria import sensores_de_malha, triangulos_de_sensores
 from otimiza.nucleo.matriz_ceu import eficacia_luminosa, matriz_ceu
 from otimiza.nucleo.sol import posicao_solar_clima
 
@@ -50,6 +50,12 @@ class SolLuz(Modulo):
         "ga": Metrica("%", "max", "autonomia de ofuscamento média (DGP < 0,4)"),
     }
 
+    campos_info = {
+        "radiacao": CampoInfo("kWh/m²·ano", "radiação incidente em fachadas, vidros e cobertura"),
+        "horas_sol": CampoInfo("h/ano", "horas de sol direto em fachadas, vidros, cobertura e entorno"),
+        "da": CampoInfo("%", "DA300 no plano de trabalho (0,8 m sobre o piso)"),
+    }
+
     # ------------------------------------------------------------------ comum
     def _clima(self, cena: CenaLote, cache, mf):
         c = cena.clima
@@ -63,8 +69,10 @@ class SolLuz(Modulo):
         return cache.obter(("matriz", id(cena.clima), mf, luz),
                            lambda: matriz_ceu(cena.clima, ceu, sol, luz=luz))
 
-    def _sensores(self, cena: CenaLote, rotulos, grade, desloc=0.0, forcar_cima=False, altura=None):
-        pts, nrm, area, var = [], [], [], []
+    def _sensores(self, cena: CenaLote, rotulos, grade, desloc=0.0, forcar_cima=False, altura=None,
+                  extras=False):
+        """(pontos, normais, áreas, variante); com extras também (triângulos, rótulos) do campo."""
+        pts, nrm, area, var, tri, rot = [], [], [], [], [], []
         for i, v in enumerate(cena.variantes):
             fs = cena.faces_com(i, *rotulos)
             if fs.numel() == 0:
@@ -79,9 +87,17 @@ class SolLuz(Modulo):
             nrm.append(n)
             area.append(s.areas)
             var.append(torch.full((s.n,), i))
+            if extras:
+                t = triangulos_de_sensores(v.vertices, v.faces[fs], grade, desloc)
+                if forcar_cima:
+                    t = t.clone()
+                    t[..., 2] += altura
+                tri.append(t)
+                rot.append(v.rotulos[fs][s.face])
         if not pts:
             return None
-        return torch.cat(pts), torch.cat(nrm), torch.cat(area), torch.cat(var)
+        r = (torch.cat(pts), torch.cat(nrm), torch.cat(area), torch.cat(var))
+        return r + (torch.cat(tri), torch.cat(rot)) if extras else r
 
     # ------------------------------------------------------------------ avaliação
     def avaliar(self, cena: CenaLote, cache, metricas: set[str], nivel: str = "padrao"):
@@ -97,6 +113,43 @@ class SolLuz(Modulo):
         if "C" in grupos:
             r.update(self._grupo_c(cena, cache, cfg))
         return {m: r[m] for m in metricas}
+
+    def campos(self, cena: CenaLote, cache, nomes: set[str], nivel: str = "padrao"):
+        """Valor por sensor, com os mesmos sensores e motores das métricas (média ponderada pela
+        área por variante = radiacao_fachada / radiacao_cobertura / da)."""
+        cfg = NIVEIS[nivel]
+        r = {}
+        if "radiacao" in nomes:
+            m = self._matriz(cena, cache, cfg["mf"], False)
+            ceu_dir = cache.obter(("ceu_dir", id(cena.clima), cfg["mf"]), lambda: motor_a.ceu_direcional(m))
+            partes = []
+            for rot in (("fachada", "vidro"), ("cobertura",)):
+                s = self._sensores(cena, rot, cfg["grade_ext"], DESLOC_EXTERNO, extras=True)
+                if s:
+                    partes.append((motor_a.radiacao_incidente(cena.raios(), s[0], s[1], ceu_dir,
+                                                              variante=s[3]),) + s)
+            r["radiacao"] = _campo("kWh/m²·ano", partes, cena)
+        if "horas_sol" in nomes:
+            sol, _ = self._clima(cena, cache, cfg["mf"])
+            vs = sol.vetores[sol.altitude > 0]
+            s = self._sensores(cena, ("fachada", "vidro", "cobertura", "entorno"), cfg["grade_ext"],
+                               DESLOC_EXTERNO, extras=True)
+            partes = [(motor_a.horas_de_sol(cena.raios(), s[0], s[1], vs, variante=s[3]),) + s] if s else []
+            r["horas_sol"] = _campo("h/ano", partes, cena)
+        if "da" in nomes:
+            sol, ceu, m, e_sol, horas = self._luz_comum(cena, cache, cfg)
+            s = self._sensores(cena, ("piso",), cfg["grade_int"], forcar_cima=True,
+                               altura=ALTURA_TRABALHO, extras=True)
+            partes = []
+            if s:
+                raios, mat = cena.raios(), cena.materiais()
+                coef = motor_b.coeficientes_luz(raios, mat, ceu, s[0], s[1], variante=s[3],
+                                                n_raios=cfg["raios"], max_reflexoes=cfg["reflexoes"])
+                fs = motor_b.fator_sol_direto(raios, mat, s[0], s[1], sol.vetores[horas], variante=s[3])
+                e = motor_b.iluminancia_anual(coef, m, fs, e_sol, horas)
+                partes.append((motor_b.metricas_anuais(e, motor_b.horas_ocupadas(cena.clima))["da"],) + s)
+            r["da"] = _campo("%", partes, cena)
+        return r
 
     def _grupo_a(self, cena, cache, metricas, cfg):
         n = cena.n
@@ -204,6 +257,16 @@ class SolLuz(Modulo):
             _, g = motor_c.dgp_anual(raios, mat, v, m, sol.vetores, e_sol, occ)
             ga.append(motor_c.autonomia_ofuscamento(g))
         return {"ga": media_por_variante(torch.cat(ga), var, n)}
+
+
+def _campo(unidade, partes, cena) -> Campo:
+    """Junta (valores, pontos, normais, áreas, variante, triângulos, rótulos) num Campo (vazio se
+    não houver sensores)."""
+    if not partes:
+        z = torch.zeros(0)
+        return Campo(unidade, torch.zeros(0, 3, 3), z, z, z.long(), z.long())
+    cat = lambda k: torch.cat([p[k].detach().cpu() for p in partes])   # noqa: E731
+    return Campo(unidade, cat(5).double(), cat(0).double(), cat(3).double(), cat(4).long(), cat(6).long())
 
 
 SOL_LUZ = registrar(SolLuz())

@@ -85,14 +85,8 @@ def sensores_de_malha(
     Assim todo sensor representa a mesma fração da área do seu triângulo, e
     somar valor × área dá o total na superfície.
     """
-    if espacamento <= 0:
-        raise ValueError("espacamento precisa ser > 0")
-    normal_f, area_f = normais_e_areas(vertices, faces)
+    normal_f, area_f, n_div = _divisoes(vertices, faces, espacamento)
     a, b, c = (vertices[faces[:, i]] for i in range(3))
-    aresta = torch.stack([(b - a).norm(dim=1), (c - b).norm(dim=1), (a - c).norm(dim=1)], 1).amax(1)
-    # folga relativa de 1e-6: 6,0000001 (ruído de float, ex.: geometria do GH em mm) dá 6, não 7
-    n_div = torch.ceil(torch.maximum(area_f.sqrt() / espacamento,
-                                     aresta / (3 * espacamento)) * (1 - 1e-6)).clamp(min=1).long()
 
     pontos, face_idx, area = [], [], []
     # agrupa triângulos com o mesmo n para fazer tudo em lote
@@ -109,6 +103,49 @@ def sensores_de_malha(
     normais = normal_f[face_idx]
     pontos = torch.cat(pontos) + deslocamento * normais
     return Sensores(pontos, normais, torch.cat(area), face_idx)
+
+
+def _divisoes(vertices, faces, espacamento):
+    """Normal e área de cada triângulo e o nº de divisões n por lado (n² sensores)."""
+    if espacamento <= 0:
+        raise ValueError("espacamento precisa ser > 0")
+    normal_f, area_f = normais_e_areas(vertices, faces)
+    a, b, c = (vertices[faces[:, i]] for i in range(3))
+    aresta = torch.stack([(b - a).norm(dim=1), (c - b).norm(dim=1), (a - c).norm(dim=1)], 1).amax(1)
+    # folga relativa de 1e-6: 6,0000001 (ruído de float, ex.: geometria do GH em mm) dá 6, não 7
+    n_div = torch.ceil(torch.maximum(area_f.sqrt() / espacamento,
+                                     aresta / (3 * espacamento)) * (1 - 1e-6)).clamp(min=1).long()
+    return normal_f, area_f, n_div
+
+
+def triangulos_de_sensores(vertices: torch.Tensor, faces: torch.Tensor, espacamento: float,
+                           deslocamento: float = 0.0) -> torch.Tensor:
+    """(S, 3, 3) cantos do sub-triângulo de cada sensor, na MESMA ordem de `sensores_de_malha`
+    (o sensor é o centro do seu sub-triângulo). Serve para desenhar o campo como malha colorida."""
+    normal_f, _, n_div = _divisoes(vertices, faces, espacamento)
+    a, b, c = (vertices[faces[:, i]] for i in range(3))
+    tri, face_idx = [], []
+    for n in torch.unique(n_div).tolist():
+        sel = (n_div == n).nonzero(as_tuple=True)[0]
+        bar = _baricentros_cantos(n, vertices.dtype, vertices.device)  # (n², 3 cantos, 3)
+        t = (bar[None, :, :, 0:1] * a[sel, None, None] + bar[None, :, :, 1:2] * b[sel, None, None]
+             + bar[None, :, :, 2:3] * c[sel, None, None])               # (k, n², 3, 3)
+        tri.append(t.reshape(-1, 3, 3))
+        face_idx.append(sel.repeat_interleave(n * n))
+    return torch.cat(tri) + deslocamento * normal_f[torch.cat(face_idx)][:, None, :]
+
+
+def _baricentros_cantos(n: int, dtype, device) -> torch.Tensor:
+    """Baricêntricas dos cantos dos n² sub-triângulos (mesma ordem de `_baricentros_centros`,
+    mesma orientação do triângulo original)."""
+    lista = []
+    for i in range(n):
+        for j in range(n - i):
+            lista.append(((i, j), (i + 1, j), (i, j + 1)))
+            if i + j < n - 1:
+                lista.append(((i + 1, j), (i + 1, j + 1), (i, j + 1)))
+    uv = torch.tensor(lista, dtype=dtype, device=device) / n          # (n², 3, 2)
+    return torch.stack([1 - uv[..., 0] - uv[..., 1], uv[..., 0], uv[..., 1]], dim=-1)
 
 
 def _baricentros_centros(n: int, dtype, device) -> torch.Tensor:

@@ -1,7 +1,9 @@
 # Plugin C# do Grasshopper (Etapa 4c)
 
 `Otimiza.gha` traz o componente **Otimizar** (aba *Otimiza → Otimização*) e, desde a 4e, os
-componentes **Lote**, **Programa** e **Ambiente** (aba *Otimiza → Programa*, ver abaixo). O Otimizar é o mesmo do
+componentes **Lote**, **Programa** e **Ambiente** (aba *Otimiza → Programa*, ver abaixo) e, desde a 4f3, os de cena
+(**Clima**, **Edifício**, **Entorno**, **Genes**) e de análise (**Sol e luz**, **Térmico**, **Carbono e custo**,
+**Programa (análise)**, **Estrutura (análise)**). O Otimizar é o mesmo do
 `rhino/grasshopper/otimizar_gh.py`, com as mesmas entradas, saídas e opções (ver
 `rhino/grasshopper/LEIAME.md`, Etapa 3b), falando o mesmo protocolo v1 com o servidor
 Python. O `otimizar_gh.py` continua funcionando.
@@ -95,3 +97,40 @@ Conferência: `rhino/grasshopper/conferir_programa.py` monta uma definição com
 24 × 30 m). Aperte `avaliar` e rode `.venv\Scripts\python.exe scripts\conferir_programa.py`:
 compara as 10 métricas com a conta à mão (precisa dizer TUDO CERTO). O `avaliar` grava
 `testes/referencias/gh/variante_programa_gh.json` (não precisa ir para o git).
+
+## Cena e análise (4f3)
+
+Aba *Otimiza → Cena*. A cena é só uma etiqueta: nada é copiado, apagado nem alterado no Rhino.
+
+- **Clima**: `epw` (caminho) → `clima` e `local` (cidade, latitude, longitude, fuso e altitude
+  do cabeçalho do EPW; para mudar o local, troque o arquivo).
+- **Edifício**: uma entrada por rótulo (`fachada`, `vidro`, `cobertura`, `piso`, `interno`;
+  `piso` aceita o Ambiente) → `cena`. Geometria do GH ou do Rhino, sem bake; a pré-visualização
+  pinta cada rótulo de uma cor.
+- **Entorno**: `entorno` (chão e praças avaliados: UTCI, perda de sol) e `contexto` (só
+  sombra) → `cena`. Fixo: vai uma vez só ao servidor na otimização.
+- **Genes**: ligue os sliders e Value Lists (mesmas regras do `genoma`) → `genes` e os
+  `parametros` como vão ao servidor.
+- **Otimizar** ganhou `cena`, `clima` e `genes` (no fim, depois de `programa`). A cena se soma
+  às entradas por rótulo; o Clima manda no `epw =` do painel; `genes` substitui `genoma`
+  (ligar os dois dá erro). Nada muda para os `.gh` antigos.
+
+Aba *Otimiza → Análise*: um componente por módulo, para a variante do canvas. Entradas
+`cena`, `clima`, `metricas` (vazio = todas do módulo, menos `ga` e `medi_horas`, que são
+lentas; aceita `da` ou `sol_luz.da`), `nivel` (padrão rápido), `opcoes` (as mesmas chaves do
+Otimizar; `caso = nome` grava `resultados/<caso>/analise_<módulo>.json`) e `ao_vivo`. O
+`/avaliar` roda em segundo plano: o Grasshopper não trava, a mensagem "calculando…" aparece e
+vale só o último pedido. Durante uma otimização as análises ficam paradas.
+
+Campos (4f3b): **Sol e luz** e **Térmico** têm `campo`, `min` e `max` e devolvem `malha`
+(colorida com a paleta do Ladybug), `campo` (valor por sensor) e `legenda` (também desenhada
+à esquerda da vista). Campos: `radiacao` (padrão; fachada, vidro e cobertura), `horas_sol`
+(fachada, vidro, cobertura e entorno), `da` (plano de trabalho a 0,8 m), `utci_conforto`
+(padrão do Térmico se houver entorno), `utci_calor`, `utci_frio` (pessoas na praça, desenhadas
+no chão). `campo = nenhum` desliga.
+
+Conferência: `rhino/grasshopper/conferir_cena.py` monta a sala de exemplo com os componentes
+novos, as duas análises e dois Otimizar (um com cena + clima + genes, outro com as entradas
+antigas). Aperte `avaliar` nos dois e rode `.venv\Scripts\python.exe scripts\conferir_cena.py`
+(precisa dizer TUDO CERTO). Os `avaliar` gravam `testes/referencias/gh/variante_cena_gh.json`
+e `variante_cena_rotulos_gh.json` (não precisam ir para o git).

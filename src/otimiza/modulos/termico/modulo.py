@@ -22,8 +22,8 @@ from otimiza.modulos.termico import rc, zona
 from otimiza.modulos.termico.envoltoria import ORIENTACOES, envoltoria, orientacao
 from otimiza.nucleo.cena import CenaLote, media_por_variante, soma_por_variante
 from otimiza.nucleo.ceu import criar_ceu
-from otimiza.nucleo.contrato import Metrica, Modulo, registrar
-from otimiza.nucleo.geometria import sensores_de_malha
+from otimiza.nucleo.contrato import Campo, CampoInfo, Metrica, Modulo, registrar
+from otimiza.nucleo.geometria import sensores_de_malha, triangulos_de_sensores
 
 ALTURA_PESSOA = 0.018 + 0.9   # m: meio de uma pessoa de 1,8 m (LB Human to Sky Relation, 1 ponto)
 LOTE_PESSOAS = 2048
@@ -66,6 +66,27 @@ class Termico(Modulo):
         "graus_hora_calor": Metrica("°C·h", "min", "graus-hora acima da faixa adaptativa (ocupadas)"),
         "graus_hora_frio": Metrica("°C·h", "min", "graus-hora abaixo da faixa adaptativa (ocupadas)"),
     }
+
+    campos_info = {
+        "utci_conforto": CampoInfo("%", "% das horas do ano com UTCI 9–26 °C (pessoas sobre o entorno)"),
+        "utci_calor": CampoInfo("%", "% das horas do ano com UTCI > 26 °C"),
+        "utci_frio": CampoInfo("%", "% das horas do ano com UTCI < 9 °C"),
+    }
+
+    def campos(self, cena: CenaLote, cache, nomes: set[str], nivel: str = "padrao"):
+        """UTCI por pessoa; o sub-triângulo é desenhado no chão (+ 0,1 m), não na altura da pessoa."""
+        cfg = NIVEIS[nivel]
+        s = self._utci_sensores(cena, cache, cfg, extras=True)
+        r = {}
+        for nome in nomes:
+            if s is None:
+                z = torch.zeros(0)
+                r[nome] = Campo("%", torch.zeros(0, 3, 3), z, z, z.long(), z.long())
+                continue
+            faixas, area, var, tri, rot = s
+            r[nome] = Campo("%", tri.double().cpu(), faixas[nome.split("_", 1)[1]].double(),
+                            area.double().cpu(), var.long().cpu(), rot.long().cpu())
+        return r
 
     def precisa(self, metricas):
         r = {}
@@ -175,9 +196,10 @@ class Termico(Modulo):
         return r
 
     # ------------------------------------------------------------------ UTCI
-    def _pessoas(self, cena, grade):
-        """Pessoas sobre as faces de entorno voltadas para cima (ponto a 0,92 m)."""
-        pts, area, var = [], [], []
+    def _pessoas(self, cena, grade, extras=False):
+        """Pessoas sobre as faces de entorno voltadas para cima (ponto a 0,92 m).
+        Com extras também (triângulos no chão + 0,1 m, rótulos) para o campo."""
+        pts, area, var, tri, rot = [], [], [], [], []
         for i, v in enumerate(cena.variantes):
             fs = cena.faces_com(i, "entorno")
             if fs.numel() == 0:
@@ -189,17 +211,28 @@ class Termico(Modulo):
             pts.append(p)
             area.append(s.areas[cima])
             var.append(torch.full((int(cima.sum()),), i))
+            if extras:
+                tri.append(triangulos_de_sensores(v.vertices, v.faces[fs], grade, DESLOC_EXTERNO)[cima])
+                rot.append(v.rotulos[fs][s.face][cima])
         if not pts or sum(p.shape[0] for p in pts) == 0:
             return None
-        return torch.cat(pts), torch.cat(area), torch.cat(var)
+        r = (torch.cat(pts), torch.cat(area), torch.cat(var))
+        return r + (torch.cat(tri), torch.cat(rot)) if extras else r
 
     def _utci(self, cena, cache, cfg):
         n = cena.n
-        nan = torch.full((n,), float("nan"), dtype=torch.float64)
-        s = self._pessoas(cena, cfg["grade_ext"])
+        s = self._utci_sensores(cena, cache, cfg)
         if s is None:
-            return {k: nan.clone() for k in _UTCI}
-        pts, area, var = s
+            return {k: torch.full((n,), float("nan"), dtype=torch.float64) for k in _UTCI}
+        faixas, area, var = s
+        return {f"utci_{k}": media_por_variante(v, var, n, area.double()) for k, v in faixas.items()}
+
+    def _utci_sensores(self, cena, cache, cfg, extras=False):
+        """({conforto, calor, frio}: % das horas por pessoa, área, variante[, triângulos, rótulos])."""
+        s = self._pessoas(cena, cfg["grade_ext"], extras)
+        if s is None:
+            return None
+        pts, area, var = s[:3]
         c = cena.clima
         sol, _ = SOL_LUZ._clima(cena, cache, 1)
         ceu = cache.obter(("ceu", 1), lambda: criar_ceu(1))
@@ -220,8 +253,8 @@ class Termico(Modulo):
             u = ce.utci_de_delta(coef, mrt - ta.to(mrt))
             for k, val in ce.faixas_utci(u).items():
                 faixas[k].append(val.cpu())
-        return {f"utci_{k}": media_por_variante(torch.cat(v), var, n, area.double())
-                for k, v in faixas.items()}
+        faixas = {k: torch.cat(v) for k, v in faixas.items()}
+        return (faixas, area, var) + tuple(s[3:])
 
 
 TERMICO = registrar(Termico())
