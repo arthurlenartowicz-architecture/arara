@@ -219,14 +219,24 @@ contexto, entorno.
 | `GET /estado` | | `estado` (livre, gerando, avaliando, fim, erro), `rodada`, `parametros` (nomes), `geracao`, `geracoes`, `lote`, `faltam`, `avaliacoes`, `no_cache`, `erro`, `arquivo`, tempos |
 | `GET /metricas` | | `{"metricas": {modulo: {metrica: {unidade, sentido, descricao}}}}` |
 | `GET /progresso` | `?desde=g` (opcional) | o mesmo do `/estado` + `parametros_espaco`, `objetivos` [{nome, sentido}], `geracoes_registradas`, `historico` (por geração a partir de `desde`: `avaliacoes`, `viaveis`, `n_frente`, `melhor` por objetivo, `hipervolume` com normalização fixa da 1ª geração; 1 objetivo: null), `frente` (até 300: `indice`, `geracao`, `cluster`, `objetivos` em lista, `parametros`), `n_frente`. Usado pelos gráficos da janela de Otimização (4f2); só acrescentado, versão continua 1 |
-| `POST /iniciar` | `parametros`, `problema`, `nivel`, `algoritmo`, `populacao`, `geracoes`, `semente`, `epw`, `escala`, `materiais`, `fixas`, `carbono_custo`, `programa`, `caso`, `saida`, `cliente`, `reatribuir_s` | estado (substitui a otimização anterior) |
+| `POST /iniciar` | `parametros`, `problema`, `gerador`?, `fixos`?, `nivel`, `algoritmo`, `populacao`, `geracoes`, `semente`, `epw`, `escala`, `materiais`, `fixas`, `carbono_custo`, `programa`, `caso`, `saida`, `cliente`, `reatribuir_s` | estado (substitui a otimização anterior) |
 | `POST /tarefas` | `{"maximo": 16}` (0 = todas) | estado + `tarefas: [{"id", "parametros": {nome: valor}}]`; lista vazia = aguardar (GPU avaliando ou outro cliente terminando) |
 | `POST /resultados` | `{"resultados": [{"id", "geometria", "tempo_s"?} \| {"id", "erro"}]}` | estado + `aceitos`, `erros` |
 | `POST /parar` | | estado (grava o que já foi avaliado) |
 | `POST /devolver` | `{"ids": [...]}` | estado + `devolvidas`: tarefas pegas e não feitas voltam já à fila |
 | `POST /avaliar` | `geometrias: [...]`, `metricas` ou `problema`, `nivel`, `epw`, `escala`, `materiais`, `fixas`, `carbono_custo`, `programa` | `{"valores": {"modulo.metrica": [...]}, "tempo_s"}` |
 | `POST /encerrar` | | desliga o servidor |
+| `GET /geradores` | | 4f5: `{"geradores": {"predio" \| "trelica": {titulo, descricao, objeto, fixas, genoma_padrao, parametros: [{nome, tipo, minimo, maximo, casas, opcoes, padrao, descricao}]}}}` |
+| `POST /gerar` | `gerador`, `fixos`?, `parametros: [{nome: valor}, ...]`, `escala`?, `materiais`? | 4f5: `{"geometrias": [...]}` (malhas por rótulo em base64 f8, ou estrutura), nas unidades do modelo, sem contexto: o que o Rhino desenha |
 
+- **Parâmetros nativos (4f5, só acrescentado):** com `"gerador": "predio" | "trelica"` no `/iniciar`, o
+  **servidor gera** a geometria de cada variante (`nucleo.prototipos.predio_de`,
+  `estrutura.prototipos.trelica_pratt_de`) e avalia, sem cliente: `/tarefas` fica vazio e o cliente só
+  acompanha (`/estado`, `/progresso`). `parametros` = o genoma (nomes do catálogo, com as faixas);
+  `fixos` = `{nome: valor}` dos outros (sem ele, o padrão do catálogo: prédio = a sala de exemplo,
+  6 × 12 × 3 m, janela norte 40%). No prédio, `fixas` traz contexto/entorno (em metros × `escala`, como
+  sempre); a treliça não aceita `fixas`. Nome fora do catálogo = erro 400. Variante que o gerador não
+  monta = inviável, como no GH. O `/estado` e o `resultado.json` (`info`) dizem o `gerador`.
 - `parametros`: `[{"nome", "tipo": "continuo", "minimo", "maximo", "casas"?} |
   {"nome", "tipo": "inteiro", "minimo", "maximo"} | {"nome", "tipo": "categorico",
   "opcoes": [...]}]`. Com `casas`, o valor já vem arredondado como no slider.

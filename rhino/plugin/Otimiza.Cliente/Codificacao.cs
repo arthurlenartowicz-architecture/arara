@@ -39,6 +39,16 @@ namespace Otimiza.Cliente
             return a;
         }
 
+        /// <summary>base64 → float64 (vértices do POST /gerar, "tipo_vertices": "f8").</summary>
+        public static double[] Doubles(string b64)
+        {
+            ConferirOrdem();
+            var b = Convert.FromBase64String(b64);
+            var a = new double[b.Length / 8];
+            Buffer.BlockCopy(b, 0, a, 0, a.Length * 8);
+            return a;
+        }
+
         public static int[] Ints(string b64)
         {
             ConferirOrdem();

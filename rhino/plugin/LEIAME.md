@@ -69,6 +69,12 @@ O componente acha a pasta do projeto subindo a partir do `.gha` (ou do `.gh`) at
   `resultados/<caso>/resultado.json`.
 - Clique numa solução (ponto ou linha da tabela) e em **Aplicar no Grasshopper**: os
   sliders recebem os valores e a geometria aparece no Rhino (só com a otimização parada).
+- **Modo** (4f5): *GH* (o Grasshopper gera cada variante, como antes) ou *nativo: prédio / treliça* (o
+  servidor gera a geometria e avalia; o GH não recalcula nada durante a otimização). No nativo, os
+  sliders só definem o genoma: os nomes deles são os parâmetros do gerador (`janela_N`, `rotacao_graus`…,
+  veja `GET /geradores`), e os outros parâmetros vêm de linhas `fixo.<nome> = valor` no painel `opcoes`
+  (sem elas, o padrão: a sala de exemplo). Também dá para escrever `gerador = predio` no painel `opcoes`.
+  Na sala de exemplo 48 × 20: ~2,4 s no servidor contra 20,3 s pelo GH.
 
 Conferência: `rhino/grasshopper/conferir_janela.py` (roteiro no próprio arquivo).
 
@@ -177,15 +183,25 @@ Instalar (uma vez): com o Rhino aberto, arraste `rhino\plugin\bin\Otimiza.Rhino.
   ganhou `"detalhes": ["programa"]`, só acrescentado ao protocolo v1). Importa/exporta `programa.json`.
 - **Estrutura**: rótulos Barra (curvas), Apoio e Carga (pontos); seção, pórtico/treliça, apoios, força,
   gravidade.
-- **Otimização**: até a 4f5 quem gera os projetos é um componente **Otimizar** aberto no Grasshopper (ele
-  se registra no painel). Genes (marcar quais sliders entram; mín./máx. mudam o slider), objetivos
+- **Otimização**, **Modo Grasshopper**: quem gera os projetos é um componente **Otimizar** aberto no
+  Grasshopper (ele se registra no painel). Genes (marcar quais sliders entram; mín./máx. mudam o slider),
+  geometria (o GH gera, ou o servidor com os sliders como genoma: o modo nativo da janela), objetivos
   (min/máx), restrições, algoritmo, população, gerações, semente, precisão, principal/trabalhador,
   Iniciar/Parar e os gráficos ao vivo; clicar numa solução e **Aplicar** leva os valores aos sliders. É a
   mesma configuração da janela da 4f2 (salva no `.gh`).
+- **Otimização**, **Modo Nativo** (4f5, sem Grasshopper): escolha o gerador (**Prédio** ou **Treliça**) e
+  marque na tabela os parâmetros que o otimizador mexe (mín./máx., em metros); os desmarcados ficam no
+  valor fixo. Contexto e entorno do prédio = os objetos marcados assim na aba Cena (o edifício marcado não
+  entra: o servidor gera o prédio). O servidor gera e avalia tudo; clicar num ponto do Pareto **mostra** a
+  solução na vista (DisplayConduit, nada vai para o documento); **Criar no Rhino** põe a solução numa
+  **layer nova** (`Otimiza nativo · solução N`), com a etiqueta de cada rótulo, e só quando você pede (o
+  Ctrl+Z tira). A configuração fica no `.3dm`; o resultado em `resultados/nativo/`.
 
 Comandos (também para scripts): `Otimiza` (abre o painel), `-OtimizaRotulo <rótulo|nenhum>`,
 `-OtimizaAmbiente <uso|nenhum>`, `-OtimizaCalcular <módulo>`, `-OtimizaAjuste <seção> <chave> <valor>`,
-`-OtimizaCena <caso> <arquivo>` (grava a cena lida) e `OtimizaLimpar`.
+`-OtimizaCena <caso> <arquivo>` (grava a cena lida), `OtimizaLimpar` e (4f5) `-OtimizaNativo <ação>`:
+`modo gh|nativo`, `gerador predio|trelica`, `config <arquivo.json>`, `pedido` (grava o `/iniciar` em
+`resultados/nativo/pedido_painel.json`), `iniciar` (espera o fim), `mostrar <i>`, `criar <i>`, `limpar`.
 
 Maquete fora do Rhino: `web/maquete.html` (vista falsa + painel com dados de exemplo; sirva a pasta
 `web/` por HTTP, ex. `python -m http.server`).
@@ -194,3 +210,8 @@ Conferência: num arquivo novo, `_-RunPythonScript` em `rhino/grasshopper/confer
 geometria de teste numa layer própria, marca, desfaz, esconde/tranca layers, calcula e monta o
 Grasshopper com as análises da 4f3 nos mesmos objetos). Quando as análises calcularem:
 `.venv\Scripts\python.exe scripts\conferir_painel.py` (precisa dizer TUDO CERTO).
+
+Conferência do modo nativo (4f5): num arquivo novo (metros), `_-RunPythonScript` em
+`rhino/grasshopper/conferir_nativo.py` (roteiro no arquivo: painel nativo, mostrar, Criar no Rhino, sala do
+GH com os mesmos genomas e o componente Otimizar nos dois modos, com tempos). Depois:
+`.venv\Scripts\python.exe scripts\conferir_nativo.py` (precisa dizer TUDO CERTO).

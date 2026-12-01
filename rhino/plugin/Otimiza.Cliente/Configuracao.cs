@@ -68,6 +68,10 @@ namespace Otimiza.Cliente
         public string Modo = "principal";
         /// <summary>InstanceGuid dos sliders/Value Lists ligados que NÃO entram no genoma.</summary>
         public List<string> GenesFora = new List<string>();
+        // 4f5: quem gera a geometria ("gh" = o Grasshopper; "predio"/"trelica" = o servidor) e, no painel
+        // do Rhino sem GH, as escolhas da tabela de parâmetros [{nome, usar, min, max, valor}]
+        public string Gerador = "gh";
+        public JsonArray Nativo = new JsonArray();
 
         /// <summary>Linhas do problema do protocolo v1 ("max x.y", "x.y &lt;= v").</summary>
         public List<string> Problema()
@@ -102,6 +106,9 @@ namespace Otimiza.Cliente
                 e.Add(Algoritmo + " é para 1 objetivo");
             if ((Algoritmo == "nsga3" || Algoritmo == "rvea") && Objetivos.Count == 1)
                 e.Add(Algoritmo + " precisa de 2 ou mais objetivos");
+            if (!Otimiza.Cliente.Nativo.Geradores.Contains(Gerador)) e.Add("gerador inválido: " + Gerador);
+            if (Gerador != "gh" && Modo == "trabalhador")
+                e.Add("no modo nativo o servidor gera tudo: não há trabalho para um Rhino trabalhador");
             return e;
         }
 
@@ -120,9 +127,10 @@ namespace Otimiza.Cliente
             "algoritmo = " + Algoritmo,
             "semente = " + Semente.ToString(CultureInfo.InvariantCulture),
             "modo = " + (Modo == "trabalhador" ? "trabalhador" : "principal"),
+            "gerador = " + Gerador,
         };
 
-        public static readonly string[] ChavesOpcoes = { "nivel", "populacao", "geracoes", "algoritmo", "semente", "modo" };
+        public static readonly string[] ChavesOpcoes = { "nivel", "populacao", "geracoes", "algoritmo", "semente", "modo", "gerador" };
 
         // ------------------------------------------------------------ JSON (salvo no .gh)
         public JsonObject ParaJson() => new JsonObject
@@ -135,6 +143,7 @@ namespace Otimiza.Cliente
             ["nivel"] = Nivel, ["populacao"] = Populacao, ["geracoes"] = Geracoes, ["algoritmo"] = Algoritmo,
             ["semente"] = Semente, ["modo"] = Modo,
             ["genes_fora"] = new JsonArray(GenesFora.Select(g => (JsonNode)g).ToArray()),
+            ["gerador"] = Gerador, ["nativo"] = Nativo.DeepClone(),
         };
 
         public static Configuracao DeJson(JsonNode? n)
@@ -158,6 +167,9 @@ namespace Otimiza.Cliente
             c.Semente = J.Int(d["semente"], 0);
             c.Modo = J.Texto(d["modo"]) == "trabalhador" ? "trabalhador" : "principal";
             if (d["genes_fora"] is JsonArray gf) c.GenesFora = gf.Select(x => J.Texto(x) ?? "").Where(s => s != "").ToList();
+            var g = J.Texto(d["gerador"]);                 // .gh/.3dm de antes da 4f5 = "gh"
+            c.Gerador = g != null && Otimiza.Cliente.Nativo.Geradores.Contains(g) ? g : "gh";
+            if (d["nativo"] is JsonArray nv) c.Nativo = (JsonArray)nv.DeepClone();
             return c;
         }
 

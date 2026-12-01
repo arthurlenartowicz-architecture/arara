@@ -16,6 +16,8 @@ namespace Otimiza.Plugin
         public Dictionary<string, Color> CorUso = new Dictionary<string, Color>();
         public ResultadoModulo? Ativo;
         public Color CorTema = Desenho.Vermelho;
+        /// <summary>4f5: solução do modo nativo (POST /gerar), cor por rótulo; só desenho.</summary>
+        public List<(GeometryBase g, string rotulo)>? Solucao;
 
         static readonly Dictionary<string, Color> Temas = new Dictionary<string, Color>
         {
@@ -31,6 +33,8 @@ namespace Otimiza.Plugin
             if (Ativo?.Malha != null) e.IncludeBoundingBox(Ativo.Malha.GetBoundingBox(false));
             if (Cena != null && (MostrarRotulos || MostrarAmbientes))
                 foreach (var (g, _) in Cena.Desenho) e.IncludeBoundingBox(g.GetBoundingBox(false));
+            if (Solucao != null)
+                foreach (var (g, _) in Solucao) e.IncludeBoundingBox(g.GetBoundingBox(false));
         }
 
         protected override void PostDrawObjects(DrawEventArgs e)
@@ -50,6 +54,14 @@ namespace Otimiza.Plugin
                     d.DrawDot(a.Geometria.GetBoundingBox(false).Center, a.Nome, cor, Desenho.Tinta);
                 }
             if (Ativo?.Malha != null) d.DrawMeshFalseColors(Ativo.Malha);
+            if (Solucao != null)
+                foreach (var (g, r) in Solucao)
+                {
+                    var cor = LeitorCena.Cores.TryGetValue(r, out var c) ? c : Desenho.Vermelho;
+                    Pintar(d, g, cor, r == "vidro" ? 0.55 : 0.15);
+                    if (g is Mesh m)        // contorno (sem as diagonais da triangulação)
+                        foreach (var pl in m.GetNakedEdges() ?? System.Array.Empty<Polyline>()) d.DrawPolyline(pl, cor, 2);
+                }
         }
 
         static void Pintar(DisplayPipeline d, GeometryBase g, Color cor, double transp)

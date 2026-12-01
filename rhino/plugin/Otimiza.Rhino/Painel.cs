@@ -20,6 +20,8 @@ namespace Otimiza.Plugin
         public PainelOtimiza(uint documentSerialNumber)
         {
             BackgroundColor = Color.FromArgb(59, 59, 58);
+            // sem isso, solto da lateral o painel podia abrir como uma janelinha de ~100 px (só o trilho)
+            MinimumSize = new Size(380, 520);
             Content = web;
             // fora do evento do WebView: as ações podem rodar comandos (seleção no Rhino) e abrir diálogos
             web.MessageReceived += (s, e) => { var m = e.Message; Application.Instance.AsyncInvoke(() => EstadoPainel.Atual?.Receber(m)); };

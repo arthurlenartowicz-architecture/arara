@@ -60,6 +60,7 @@ namespace Otimiza.UI
         readonly ObservableCollection<LinhaRestricao> restricoes = new ObservableCollection<LinhaRestricao>();
         readonly DropDown nivel = new DropDown();
         readonly DropDown algoritmo = new DropDown();
+        readonly DropDown gerador = new DropDown();     // 4f5: Modo GH | nativo
         readonly NumericStepper populacao = new NumericStepper { MinValue = 2, MaxValue = 100000, DecimalPlaces = 0 };
         readonly NumericStepper geracoes = new NumericStepper { MinValue = 1, MaxValue = 100000, DecimalPlaces = 0 };
         readonly Label efetivo = new Label();
@@ -179,6 +180,10 @@ namespace Otimiza.UI
 
             foreach (var n in Configuracao.Niveis) nivel.Items.Add(n);
             foreach (var a in Configuracao.Algoritmos) algoritmo.Items.Add(a);
+            gerador.Items.Add(new ListItem { Key = "gh", Text = "GH: o Grasshopper gera" });
+            gerador.Items.Add(new ListItem { Key = "predio", Text = "nativo: prédio (servidor gera)" });
+            gerador.Items.Add(new ListItem { Key = "trelica", Text = "nativo: treliça (servidor gera)" });
+            gerador.SelectedIndexChanged += (s, e) => SalvarConfig();
             nivel.SelectedIndexChanged += (s, e) => SalvarConfig();
             algoritmo.SelectedIndexChanged += (s, e) => SalvarConfig();
             populacao.ValueChanged += (s, e) => SalvarConfig();
@@ -195,6 +200,7 @@ namespace Otimiza.UI
                 Spacing = new Size(6, 4),
                 Rows =
                 {
+                    new TableRow(new Label { Text = "modo" }, gerador),
                     new TableRow(new Label { Text = "nível" }, nivel),
                     new TableRow(new Label { Text = "população" }, populacao),
                     new TableRow(new Label { Text = "gerações" }, geracoes),
@@ -228,6 +234,7 @@ namespace Otimiza.UI
             try
             {
                 var c = host.Config;
+                gerador.SelectedKey = c.Gerador;
                 nivel.SelectedKey = c.Nivel;
                 algoritmo.SelectedKey = c.Algoritmo;
                 populacao.Value = c.Populacao;
@@ -278,6 +285,7 @@ namespace Otimiza.UI
                 Chave = r.Chave, Operador = r.Operador,
                 Valor = double.TryParse(r.Valor.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : double.NaN,
             }).ToList();
+            c.Gerador = gerador.SelectedKey ?? c.Gerador;
             c.Nivel = nivel.SelectedKey ?? c.Nivel;
             c.Algoritmo = algoritmo.SelectedKey ?? c.Algoritmo;
             c.Populacao = (int)populacao.Value;
@@ -299,6 +307,9 @@ namespace Otimiza.UI
             if (sobra.Count > 0)
                 l.Add("O painel 'opcoes' sobrescreve: " + string.Join(", ", sobra) + ".");
             if (host.ProblemaDoPainel.Count == 0) l.AddRange(c.Validar());
+            if (c.Gerador != "gh")
+                l.Add("Modo nativo: o servidor gera a geometria; os sliders só definem o genoma (os nomes deles são os "
+                      + "parâmetros do " + c.Gerador + "). Os outros parâmetros: 'fixo.<nome> = valor' no painel opcoes.");
             avisos.Text = string.Join("\n", l);
         }
 

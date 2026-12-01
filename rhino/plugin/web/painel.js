@@ -13,7 +13,7 @@ const otimiza = (() => {
     { id: "carbono_custo", nome: "Carbono e custo", sub: "Carbono incorporado e operacional, custo de construção, operação e ciclo de vida." },
     { id: "programa", nome: "Programa", sub: "Lote, índices urbanísticos e o programa de necessidades: áreas, adjacências e distâncias." },
     { id: "estrutura", nome: "Estrutura", sub: "FEM de barras: deslocamento, utilização, massa, energia e flambagem." },
-    { id: "otimizacao", nome: "Otimização", sub: "Objetivos, restrições e genes; o otimizador pede projetos ao Grasshopper e a GPU avalia." },
+    { id: "otimizacao", nome: "Otimização", sub: "Objetivos, restrições e genes; quem gera os projetos é o Grasshopper ou o próprio servidor (nativo), e a GPU avalia." },
   ];
   const ICONES = {
     cena: '<path d="M3 17l9 4 9-4M3 17V8l9-4 9 4v9M3 8l9 4 9-4M12 12v9"/>',
@@ -49,7 +49,8 @@ const otimiza = (() => {
     config: {},
     resultados: {},
     calculando: {},
-    otimizacao: { hospedeiros: [], escolhido: null, genes: [], rodando: false, progresso: null, sel: null },
+    otimizacao: { hospedeiros: [], escolhido: null, genes: [], rodando: false, progresso: null, sel: null,
+                  modo: "gh", geradores: [], fixas: {}, solucao: null },
   };
   const ui = { graf: "conv", paletaAberta: null, modoDiagrama: "mover", origem: null, ligSel: null, rolagem: {} };
 
@@ -79,6 +80,8 @@ const otimiza = (() => {
         if (estado.pagina === "otimizacao") { grafico(); barraOtim(); } barra(); break;
       case "config": estado.config[msg.modulo] = msg.config; desenhar(); break;
       case "erro": estado.erro = msg.texto; barra(); break;
+      case "aviso": estado.erro = null; estado.servidor = Object.assign({}, estado.servidor, { texto: msg.texto }); barra(); break;
+      case "solucao_nativa": estado.otimizacao.solucao = msg.nome; if (estado.pagina === "otimizacao") solucao(); break;
     }
   }
 
@@ -602,24 +605,55 @@ const otimiza = (() => {
 
   // ================================================================ OTIMIZAÇÃO
   function paginaOtimizacao(pag) {
-    const o = estado.otimizacao, c = cfg("otimizacao");
+    const o = estado.otimizacao, c = cfg("otimizacao"), nativo = o.modo === "nativo";
+    const fx = o.fixas || {};
     pag.append(secao("Gerador de projetos", [
-      o.hospedeiros.length ? h("select", { onchange: e => enviar("escolher_otimizar", { id: e.target.value }) },
-          o.hospedeiros.map(x => h("option", { value: x.id, selected: x.id === o.escolhido || null }, x.titulo)))
-        : h("div", { class: "aviso" }, "Nenhum componente Otimizar aberto no Grasshopper."),
-      o.problema_painel ? h("div", { class: "aviso" }, "Um Panel está ligado em 'problema' no Otimizar: ele manda nos objetivos (desligue-o para usar esta aba).") : null,
-      h("p", { class: "nota" }, "Por enquanto o Grasshopper gera cada projeto (sliders → geometria) e a GPU avalia a geração inteira. Parâmetros nativos, sem o Grasshopper, chegam na 4f5."),
+      h("div", { class: "campos" }, h("label", {}, "Modo"),
+        segmentado([["gh", "Grasshopper"], ["nativo", "Nativo"]], nativo ? "nativo" : "gh", v => mudar("otimizacao", "modo_painel", v, true))),
+      nativo ? [
+        o.geradores.length
+          ? h("div", { class: "campos" }, h("label", {}, "Gerador"),
+              segmentado(o.geradores.map(g => [g.id, g.titulo || g.id]), c.gerador || "predio", v => mudar("otimizacao", "gerador", v, true)))
+          : [h("div", { class: "aviso" }, "Servidor desligado: ligue-o para ver os geradores."),
+             h("div", { class: "acoes-linha" }, h("button", { class: "btn", onclick: () => enviar("ligar_servidor") }, "Ligar servidor"))],
+        h("p", { class: "nota" }, ((o.geradores.find(g => g.id === (c.gerador || "predio")) || {}).descricao) || ""),
+        (c.gerador || "predio") === "predio"
+          ? h("p", { class: "nota" }, "Contexto: ", h("b", {}, fx.contexto || 0), " · entorno: ", h("b", {}, fx.entorno || 0),
+              " objeto(s) marcados na aba Cena (entram como estão).",
+              fx.edificio ? " O edifício marcado na Cena não entra: o servidor gera o prédio." : "")
+          : h("p", { class: "nota" }, "Apoios e cargas do protótipo (biapoiada, carga nos nós de baixo)."),
+        h("p", { class: "nota" }, "O servidor gera e avalia cada projeto, sem o Grasshopper. O Rhino só mostra a solução escolhida; ",
+          h("b", {}, "Criar no Rhino"), " põe numa layer nova, e só quando você pede."),
+        o.erro_nativo ? h("div", { class: "aviso" }, o.erro_nativo) : null,
+      ] : [
+        o.hospedeiros.length ? h("select", { onchange: e => enviar("escolher_otimizar", { id: e.target.value }) },
+            o.hospedeiros.map(x => h("option", { value: x.id, selected: x.id === o.escolhido || null }, x.titulo)))
+          : h("div", { class: "aviso" }, "Nenhum componente Otimizar aberto no Grasshopper."),
+        o.problema_painel ? h("div", { class: "aviso" }, "Um Panel está ligado em 'problema' no Otimizar: ele manda nos objetivos (desligue-o para usar esta aba).") : null,
+        o.hospedeiros.length ? h("div", { class: "campos" }, h("label", {}, "Geometria"),
+          segmentado([["gh", "GH gera"], ["predio", "servidor · prédio"], ["trelica", "servidor · treliça"]], c.gerador || "gh",
+            v => mudar("otimizacao", "gerador", v, true))) : null,
+        h("p", { class: "nota" }, (c.gerador || "gh") === "gh"
+          ? "O Grasshopper gera cada projeto (sliders → geometria) e a GPU avalia a geração inteira."
+          : "Os sliders só definem o genoma (os nomes são os parâmetros do gerador); o servidor gera a geometria. Os outros parâmetros: 'fixo.<nome> = valor' no painel opcoes."),
+      ],
     ]));
     const genes = o.genes || [];
-    pag.append(dobravel("Genes · " + genes.filter(g => g.usar).length + " de " + genes.length, [
-      genes.length ? h("table", {}, h("tr", {}, h("th", {}), h("th", {}, "slider"), h("th", { class: "num" }, "mín."), h("th", { class: "num" }, "máx."), h("th", { class: "num" }, "atual")),
+    const valorFixo = g => g.opcoes
+      ? h("select", { onchange: e => { g.valor = e.target.value; enviar("gene", g); } }, g.opcoes.map(x => h("option", { selected: x === g.valor || null }, x)))
+      : campoNum(g.valor, v => { g.valor = v; enviar("gene", g); }, { style: { textAlign: "right" } });
+    pag.append(dobravel((nativo ? "Parâmetros · " : "Genes · ") + genes.filter(g => g.usar).length + " de " + genes.length, [
+      genes.length ? h("table", {}, h("tr", {}, h("th", {}), h("th", {}, nativo ? "parâmetro" : "slider"), h("th", { class: "num" }, "mín."), h("th", { class: "num" }, "máx."), h("th", { class: "num" }, nativo ? "fixo" : "atual")),
         genes.map(g => h("tr", {}, h("td", { style: { width: "16px" } }, h("input", { type: "checkbox", marcado: g.usar, onchange: e => { g.usar = e.target.checked; enviar("gene", g); desenhar(); } })),
-          h("td", {}, g.nome, h("div", { class: "nota", style: { margin: 0, fontSize: "11px" } }, g.tipo)),
+          h("td", { title: g.descricao || null }, g.nome, h("div", { class: "nota", style: { margin: 0, fontSize: "11px" } }, nativo && g.descricao ? g.descricao : g.tipo)),
           g.opcoes ? h("td", { class: "num", colspan: 2 }, g.opcoes.length + " opções") : [
             h("td", { class: "num", style: { width: "56px" } }, campoNum(g.min, v => { g.min = v; enviar("gene", g); }, { style: { textAlign: "right" } })),
             h("td", { class: "num", style: { width: "56px" } }, campoNum(g.max, v => { g.max = v; enviar("gene", g); }, { style: { textAlign: "right" } }))],
-          h("td", { class: "num" }, fmt(g.valor))))) : h("div", { class: "nota" }, "Os sliders e Value Lists ligados no Otimizar (ou no componente Genes)."),
-      h("p", { class: "nota" }, "Desmarcar tira o slider do genoma; mín. e máx. mudam o próprio slider no Grasshopper."),
+          h("td", { class: "num", style: nativo ? { width: "64px" } : null }, nativo ? (g.usar ? "—" : valorFixo(g)) : fmt(g.valor)))))
+        : h("div", { class: "nota" }, nativo ? "Ligue o servidor para ver os parâmetros do gerador." : "Os sliders e Value Lists ligados no Otimizar (ou no componente Genes)."),
+      h("p", { class: "nota" }, nativo
+        ? "Marcado = o otimizador mexe, entre mín. e máx. Desmarcado = fica no valor fixo. Medidas em metros."
+        : "Desmarcar tira o slider do genoma; mín. e máx. mudam o próprio slider no Grasshopper."),
     ], true, "ot:genes"));
     // objetivos
     const objs = c.objetivos || [];
@@ -661,8 +695,8 @@ const otimiza = (() => {
       h("label", {}, "Gerações"), campoNum(c.geracoes ?? 20, v => mudar("otimizacao", "geracoes", v), { min: 1, step: 1 }),
       h("label", {}, "Semente"), campoNum(c.semente ?? 0, v => mudar("otimizacao", "semente", v), { step: 1 }),
       h("label", {}, "Precisão"), segmentado(NIVEIS, c.nivel || "rapido", v => mudar("otimizacao", "nivel", v, true)),
-      h("label", {}, "Este Rhino"), segmentado([["principal", "Principal"], ["trabalhador", "Trabalhador"]], c.modo || "principal", v => mudar("otimizacao", "modo", v, true))),
-      h("p", { class: "nota" }, "Trabalhador: este Rhino ajuda outro que já está otimizando (mesmos sliders).")]));
+      nativo ? null : [h("label", {}, "Este Rhino"), segmentado([["principal", "Principal"], ["trabalhador", "Trabalhador"]], c.modo || "principal", v => mudar("otimizacao", "modo", v, true))]),
+      nativo ? null : h("p", { class: "nota" }, "Trabalhador: este Rhino ajuda outro que já está otimizando (mesmos sliders).")]));
     pag.append(h("section", { id: "sec-iniciar" }));
     pag.append(secao("Gráficos", [
       h("div", { class: "abas-graf" }, [["conv", "Convergência"], ["pareto", "Pareto"], ["paralelas", "Coordenadas"]].map(([v, t]) =>
@@ -726,7 +760,10 @@ const otimiza = (() => {
     Plotly.react(div, dados, L, { displayModeBar: false, responsive: true });
     if (ui.graf === "pareto" && !div._otimizaClique) {
       div._otimizaClique = true;
-      div.on("plotly_click", ev => { estado.otimizacao.sel = ev.points[0].pointIndex; grafico(); solucao(); });
+      div.on("plotly_click", ev => {
+        estado.otimizacao.sel = ev.points[0].pointIndex; grafico(); solucao();
+        if (estado.otimizacao.modo === "nativo") enviar("mostrar", { indice: estado.otimizacao.sel });
+      });
     }
     solucao();
   }
@@ -739,7 +776,14 @@ const otimiza = (() => {
     box.append(h("div", { class: "solucao" },
       (p.objetivos || []).map((n, k) => [h("span", { class: "k" }, n), h("b", { class: "num" }, fmt(f[k]))]),
       Object.entries(par).map(([k, v]) => [h("span", { class: "k" }, k), h("span", { class: "num" }, typeof v === "number" ? fmt(v) : v)])),
-      h("button", { class: "principal escuro", style: { marginTop: "8px" }, disabled: o.rodando || null,
+      o.modo === "nativo" ? h("div", {}, [
+        h("div", { class: "acoes-linha", style: { marginTop: "8px" } },
+          h("button", { class: "btn", onclick: () => enviar("mostrar", { indice: o.sel }) }, "Mostrar na vista"),
+          o.solucao ? h("button", { class: "btn", onclick: () => enviar("limpar_solucao") }, "Limpar a vista") : null),
+        o.solucao ? h("p", { class: "nota" }, "Na vista: ", h("b", {}, o.solucao), " (só desenho; nada entrou no documento).") : null,
+        h("button", { class: "principal escuro", style: { marginTop: "8px" }, disabled: o.rodando || null,
+          onclick: () => enviar("criar", { indice: o.sel }) }, "Criar no Rhino (layer nova)", h("span", { class: "seta" }, "→"))])
+      : h("button", { class: "principal escuro", style: { marginTop: "8px" }, disabled: o.rodando || null,
         onclick: () => enviar("aplicar", { indice: o.sel }) }, "Aplicar no Grasshopper", h("span", { class: "seta" }, "→")));
   }
 

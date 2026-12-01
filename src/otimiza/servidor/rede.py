@@ -13,6 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 from otimiza.servidor import protocolo as pr
+from otimiza.servidor.geradores import catalogo as catalogo_geradores
 from otimiza.servidor.servico import Servico, campos, metricas
 
 PORTA = 8765
@@ -35,6 +36,8 @@ def _rotas(servico: Servico, desligar):
         ("POST", "/parar"): lambda _: servico.exigir().parar(),
         ("POST", "/devolver"): lambda d: servico.exigir().devolver(d.get("ids", [])),
         ("POST", "/avaliar"): servico.avaliar,
+        ("GET", "/geradores"): lambda _: catalogo_geradores(),      # 4f5
+        ("POST", "/gerar"): servico.gerar,                           # 4f5
         ("POST", "/encerrar"): lambda _: (desligar(), dict(estado="encerrando"))[1],
     }
 

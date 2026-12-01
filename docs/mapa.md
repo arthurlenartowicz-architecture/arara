@@ -20,16 +20,16 @@ Onde fica cada coisa. Leia só a parte que interessa à tarefa; os porquês de c
 | `modulos/programa/` | `necessidades.py` (programa.json), `modulo` (índices, adjacências, `detalhes_programa`) |
 | `otimizacao/otimizador.py` | `otimizar`, `Sessao` (ask/tell), GA, CMA-ES, NSGA-II/III, RVEA, `Resultado` |
 | `otimizacao/pareto.py`, `progresso.py` | frente, hipervolume, clusters, `exportar`; progresso por geração |
-| `servidor/` | `protocolo.py` (JSON ↔ objetos, v1), `servico.py` (fila, thread da GPU, `/avaliar`), `rede.py` (HTTP 127.0.0.1:8765) |
+| `servidor/` | `protocolo.py` (JSON ↔ objetos, v1), `servico.py` (fila, thread da GPU, `/avaliar`, `/gerar`), `rede.py` (HTTP 127.0.0.1:8765), `geradores.py` (4f5: catálogo e `Gerador` nativo, prédio e treliça) |
 
 Rodar o servidor: `.venv\Scripts\python.exe -m otimiza.servidor` (com `PYTHONPATH=src`; o Rhino sobe sozinho).
 
 ## Rhino / Grasshopper (`rhino/`)
 | pasta | o que faz |
 |---|---|
-| `plugin/Otimiza.Cliente/` | C# sem Rhino: protocolo (`Cliente.cs`), `Ciclo.cs` (laço da otimização), `Opcoes`, `Configuracao` (janela 4f2), `Analise`, `Paletas`, `ProgramaJson`, `ConfigPainel` (4f4) |
+| `plugin/Otimiza.Cliente/` | C# sem Rhino: protocolo (`Cliente.cs`), `Ciclo.cs` (laço da otimização), `Opcoes`, `Configuracao` (janela 4f2), `Analise`, `Paletas`, `ProgramaJson`, `ConfigPainel` (4f4), `Nativo` (4f5: tabela de parâmetros e pedido nativo) |
 | `plugin/Otimiza.UI/` | janela de Otimização (Eto) |
-| `plugin/Otimiza.Rhino/` | `.rhp`: painel (`Painel.cs`, `Estado.cs`), cena por etiquetas (`Cena.cs`), `Calculo.cs`, `Conduit.cs`, `Comandos.cs`, comum (`Geometria.cs`, `Comum.cs`) |
+| `plugin/Otimiza.Rhino/` | `.rhp`: painel (`Painel.cs`, `Estado.cs`), cena por etiquetas (`Cena.cs`), `Calculo.cs`, `Conduit.cs`, `Comandos.cs`, `Nativo.cs` (4f5: modo nativo, desenho e "Criar no Rhino"), comum (`Geometria.cs`, `Comum.cs`) |
 | `plugin/Otimiza.GH/` | `.gha`: Otimizar, componentes de cena/análise/programa/Cores, genoma |
 | `plugin/Otimiza.Testes/` | console C# que faz o papel do Rhino (rodado por `testes/test_cliente_cs.py`) |
 | `plugin/web/` | página do painel (`painel.*`), gráficos da janela (`janela.html`, `graficos.js`), plotly local, maquete |
@@ -43,10 +43,11 @@ Compilar (Rhino fechado): `dotnet build rhino\plugin\Otimiza.GH -c Release` → 
   carbono_custo, programa, campos, cliente_cs…). Gabaritos versionados em `testes/referencias/`.
   Tudo: `.venv\Scripts\python.exe -m pytest` (~70 s).
 - `scripts/`: `conferir_*.py` (comparam o que o Rhino gravou com a conta em Python), `gerar_ref_*.py`
-  (gabaritos com o Ladybug Tools/EnergyPlus), `otimizar_exemplo.py`, `check_gpu.py`.
+  (gabaritos com o Ladybug Tools/EnergyPlus), `otimizar_exemplo.py`, `medir_nativo.py` (4f5: sala 48 × 20 nativa),
+  `check_gpu.py`.
 - `data/epw/`: arquivo climático de Curitiba. `resultados/`: saídas (fora do git).
 
 ## Decisões por etapa (`docs/decisoes/`)
 `0-ambiente` · `1-sol-luz` · `2-estrutura` · `3-otimizador-e-gh` · `4ab-termico` · `4c-plugin-csharp` ·
-`4d-carbono-custo` · `4e-programa` · `4f1-4f2-otimizacao` · `4f3-cena-analise` · `4f4-painel` ·
+`4d-carbono-custo` · `4e-programa` · `4f1-4f2-otimizacao` · `4f3-cena-analise` · `4f4-painel` · `4f5-nativos` ·
 `plano-interface-e-etapas` (o plano original detalhado de cada subetapa).

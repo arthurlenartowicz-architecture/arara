@@ -272,6 +272,10 @@ namespace Otimiza.GH
                 };
                 var fixas = Geometria.Malhas(Entradas(DA), Geometria.Fixos, Geometria.Parametros(op.Texto("malha", "minima")));
                 if (fixas.Count > 0) pedido["fixas"] = new JsonObject { ["malhas"] = fixas };
+                // 4f5: "gerador = predio|trelica" (janela ou painel opcoes) → o servidor gera a geometria com os
+                // nomes dos sliders; o GH não recalcula nada durante a otimização (o laço só acompanha)
+                Nativo.NoPedido(pedido, op);
+                if (pedido["gerador"] != null && J.Texto(pedido["gerador"]) == "trelica") pedido.Remove("fixas");
                 laco = new LacoGH(this, op, pedido, genes, () => SubirServidor(raiz, porta));
             }
             var valores = new List<string>();

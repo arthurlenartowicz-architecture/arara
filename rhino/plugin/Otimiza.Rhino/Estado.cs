@@ -43,6 +43,13 @@ namespace Otimiza.Plugin
         readonly HashSet<string> calculando = new HashSet<string>(), pendentes = new HashSet<string>();
         public string Pagina = "cena";
         string? otimizar;                         // id do componente Otimizar escolhido
+        HospedeiroNativo? nativo;                 // 4f5: modo nativo (o servidor gera; sem GH)
+        public HospedeiroNativo Nativo => nativo ??= new HospedeiroNativo(this);
+        public bool ModoNativo => J.Texto(Config.Secao("otimizacao")["modo_painel"]) == "nativo";
+        /// <summary>Quem gera os projetos: o hospedeiro nativo ou o componente Otimizar escolhido.</summary>
+        public IHospedeiroPainel? Host() => ModoNativo ? Nativo : Hospedeiros.Achar(otimizar);
+        List<(Rhino.Geometry.GeometryBase g, string rotulo)>? solucao;   // solução nativa desenhada
+        string solucaoNome = "";
         bool cenaSuja, servidorOk;
         DateTime ultimaMudanca, proximaConsulta;
         bool consultando;
@@ -199,22 +206,34 @@ namespace Otimiza.Plugin
                 // ---------------- otimização
                 case "escolher_otimizar": otimizar = J.Texto(m["id"]); EnviarOtimizacao(); break;
                 case "gene":
-                    Hospedeiros.Achar(otimizar)?.MudarGene(m);
+                    Host()?.MudarGene(m);
                     EnviarOtimizacao();
                     break;
                 case "iniciar":
-                    var h = Hospedeiros.Achar(otimizar) ?? throw new InvalidOperationException("abra no Grasshopper uma definição com o componente Otimizar");
+                    var h = Host() ?? throw new InvalidOperationException("abra no Grasshopper uma definição com o componente Otimizar (ou use o modo Nativo)");
                     var erros = h.ProblemaDoPainel.Count > 0 ? new List<string>() : h.Config.Validar();
                     if (erros.Count > 0) throw new InvalidOperationException(string.Join("; ", erros));
+                    if (h is HospedeiroNativo) LimparSolucao();
                     h.Iniciar();
                     ultimoProgresso = "";
+                    EnviarOtimizacao();
                     break;
-                case "parar": Hospedeiros.Achar(otimizar)?.Parar(); break;
-                case "aplicar":
-                    var hh = Hospedeiros.Achar(otimizar);
+                case "parar": Host()?.Parar(); break;
+                case "aplicar":                       // GH: leva aos sliders; nativo: desenha a solução
+                case "mostrar":
+                    var hh = Host();
                     if (hh != null && ultimaFrente?[J.Int(m["indice"], -1)] is JsonObject sol && sol["parametros"] is JsonObject par)
+                    {
+                        solucaoNome = "solução " + (J.Int(m["indice"]) + 1);
                         hh.Aplicar((JsonObject)par.DeepClone());
+                    }
                     break;
+                case "criar":                         // 4f5: só no modo nativo e só quando o usuário pede
+                    if (ultimaFrente?[J.Int(m["indice"], -1)] is JsonObject sc && sc["parametros"] is JsonObject pc)
+                        CriarSolucao((JsonObject)pc.DeepClone(), J.Int(m["indice"]) + 1);
+                    break;
+                case "limpar_solucao": LimparSolucao(); break;
+                case "ligar_servidor": (Host() ?? Nativo).LigarServidor(); break;
             }
         }
 
@@ -318,6 +337,8 @@ namespace Otimiza.Plugin
         {
             Resultados.Clear();
             conduit.Ativo = null;
+            conduit.Solucao = null;
+            solucao = null;
             Doc.Views.Redraw();
             EnviarTudo();
         }
@@ -416,7 +437,72 @@ namespace Otimiza.Plugin
             ["texto"] = servidorOk ? "servidor 127.0.0.1:" + Porta + " · conectado" : "servidor desligado · liga sozinho ao calcular",
         };
 
-        int Porta => Config.Opcoes("sol_luz").Int("porta", 8765);
+        public int Porta => Config.Opcoes("sol_luz").Int("porta", 8765);
+
+        public void AvisarErro(string texto) => Enviar(new JsonObject { ["tipo"] = "erro", ["texto"] = texto });
+
+        // ------------------------------------------------------------ 4f5: solução nativa na vista
+        /// <summary>Pede ao servidor a geometria da solução (POST /gerar) e desenha no DisplayConduit.</summary>
+        public void MostrarSolucao(JsonObject parametros)
+        {
+            var pedido = Nativo.PedidoGerar(parametros);
+            int porta = Porta;
+            string raiz = Calculo.Raiz(Doc, Config.Opcoes("sol_luz"));
+            Task.Run(() =>
+            {
+                using var cli = new ClienteProtocolo(porta);
+                Servidor.Garantir(cli, raiz, porta);
+                return cli.Gerar(pedido);
+            }).ContinueWith(t => RhinoApp.InvokeOnUiThread((Action)(() =>
+            {
+                if (t.IsFaulted) { AvisarErro("Mostrar solução: " + t.Exception?.GetBaseException().Message); return; }
+                Desenhar(t.Result, parametros);
+            })));
+        }
+
+        /// <summary>O mesmo, esperando (comando -OtimizaNativo e "Criar no Rhino").</summary>
+        public void MostrarSolucaoAgora(JsonObject parametros)
+        {
+            using var cli = new ClienteProtocolo(Porta);
+            Servidor.Garantir(cli, Calculo.Raiz(Doc, Config.Opcoes("sol_luz")), Porta);
+            Desenhar(cli.Gerar(Nativo.PedidoGerar(parametros)), parametros);
+        }
+
+        void Desenhar(JsonObject resposta, JsonObject parametros)
+        {
+            var geo = (resposta["geometrias"] as JsonArray)?.FirstOrDefault() as JsonObject
+                      ?? throw new InvalidOperationException("o servidor não devolveu a geometria");
+            solucao = GeometriaNativa.De(geo);
+            conduit.Solucao = solucao;
+            Doc.Views.Redraw();
+            Enviar(new JsonObject
+            {
+                ["tipo"] = "solucao_nativa", ["nome"] = solucaoNome, ["n"] = solucao.Count,
+                ["parametros"] = parametros.DeepClone(),
+            });
+        }
+
+        public void LimparSolucao()
+        {
+            solucao = null;
+            conduit.Solucao = null;
+            Doc.Views.Redraw();
+            Enviar(new JsonObject { ["tipo"] = "solucao_nativa", ["nome"] = null });
+        }
+
+        /// <summary>"Criar no Rhino": a solução numa layer nova (só objetos novos; o resto do documento fica igual).</summary>
+        public (string layer, int n) CriarSolucao(JsonObject parametros, int numero)
+        {
+            solucaoNome = "solução " + numero;
+            MostrarSolucaoAgora(parametros);
+            var r = GeometriaNativa.Criar(Doc, solucao!, "Otimiza nativo · solução " + numero);
+            RhinoApp.WriteLine("Otimiza: " + r.n + " objetos na layer nova \"" + r.layer + "\".");
+            Enviar(new JsonObject { ["tipo"] = "aviso", ["texto"] = r.n + " objetos criados na layer \"" + r.layer + "\"." });
+            return r;
+        }
+
+        /// <summary>Frente de Pareto vista por último (do /progresso ou do resultado.json).</summary>
+        public JsonArray? UltimaFrente => ultimaFrente;
 
         /// <summary>Servidor vivo? catálogo; e, na aba Otimização, o progresso (em segundo plano, sem travar).</summary>
         void Consultar()
@@ -424,27 +510,31 @@ namespace Otimiza.Plugin
             consultando = true;
             int porta = Porta;
             bool querProgresso = Pagina == "otimizacao";
-            var h = querProgresso ? Hospedeiros.Achar(otimizar) : null;
+            var h = querProgresso ? Host() : null;
+            bool querGeradores = HospedeiroNativo.Catalogo == null;
             string? arquivo = h?.ArquivoResultado;
             int geracoes = h?.Config.Geracoes ?? 0;
             Task.Run(() =>
             {
-                bool ok; JsonObject? cat = null, prog = null;
+                bool ok; JsonObject? cat = null, prog = null, ger = null;
                 using (var cli = new ClienteProtocolo(porta))
                 {
                     try { prog = cli.Pedir("GET", "/progresso", null, 800); ok = true; }
                     catch (Exception) { ok = false; }
                     if (ok && Calculo.CatalogoEmCache == null) try { cat = Calculo.Catalogo(cli); } catch { }
+                    if (ok && querGeradores) try { ger = cli.Geradores(); } catch { }
                 }
                 if (querProgresso && (!ok || J.Texto(prog?["estado"]) == "livre") && arquivo != null && File.Exists(arquivo))
                     try { prog = DadosGraficos.DeResultadoJson(arquivo); } catch { prog = null; }
-                return (ok, cat, prog);
+                return (ok, cat, prog, ger);
             }).ContinueWith(t => RhinoApp.InvokeOnUiThread((Action)(() =>
             {
                 consultando = false;
                 proximaConsulta = DateTime.Now.AddSeconds(querProgresso ? 0.5 : 2);
                 if (t.IsFaulted) return;
-                var (ok, cat, prog) = t.Result;
+                var (ok, cat, prog, ger) = t.Result;
+                if (h is HospedeiroNativo hn) hn.Viu(prog);
+                if (ger != null) { HospedeiroNativo.Catalogo = ger; if (cat == null) EnviarOtimizacao(); }
                 if (ok != servidorOk) { servidorOk = ok; Enviar(new JsonObject { ["tipo"] = "servidor", ["servidor"] = ServidorParaPagina() }); }
                 if (cat != null) EnviarTudo();
                 if (querProgresso && prog != null) EnviarProgresso(prog, geracoes);
@@ -472,7 +562,7 @@ namespace Otimiza.Plugin
                 },
                 ["origem"] = J.Texto(pg["estado"]) ?? "",
             };
-            bool rodando = Hospedeiros.Achar(otimizar)?.Rodando ?? false;
+            bool rodando = Host()?.Rodando ?? false;
             var txt = p.ToJsonString() + rodando;
             if (txt == ultimoProgresso) return;
             ultimoProgresso = txt;
@@ -482,7 +572,7 @@ namespace Otimiza.Plugin
         JsonObject OtimizacaoParaPagina()
         {
             var hs = Hospedeiros.Todos;
-            var h = Hospedeiros.Achar(otimizar);
+            var h = Host();
             JsonArray genes;
             try { genes = h?.Genes() ?? new JsonArray(); }
             catch (Exception ex) { genes = new JsonArray(); Enviar(new JsonObject { ["tipo"] = "erro", ["texto"] = ex.Message }); }
@@ -491,6 +581,20 @@ namespace Otimiza.Plugin
                 ["hospedeiros"] = new JsonArray(hs.Select(x => (JsonNode)new JsonObject { ["id"] = x.Id, ["titulo"] = x.Titulo }).ToArray()),
                 ["escolhido"] = h?.Id, ["genes"] = genes, ["rodando"] = h?.Rodando ?? false,
                 ["problema_painel"] = h != null && h.ProblemaDoPainel.Count > 0,
+                // 4f5
+                ["modo"] = ModoNativo ? "nativo" : "gh",
+                ["geradores"] = new JsonArray((HospedeiroNativo.Catalogo?["geradores"] as JsonObject ?? new JsonObject())
+                    .Select(kv => (JsonNode)new JsonObject
+                    {
+                        ["id"] = kv.Key, ["titulo"] = kv.Value?["titulo"]?.DeepClone(), ["descricao"] = kv.Value?["descricao"]?.DeepClone(),
+                    }).ToArray()),
+                ["fixas"] = new JsonObject
+                {
+                    ["contexto"] = Cena.Objetos.Count(o => o.rotulo == "contexto"), ["entorno"] = Cena.Objetos.Count(o => o.rotulo == "entorno"),
+                    ["edificio"] = Cena.Objetos.Count(o => Geometria.Projeto.Contains(o.rotulo) || o.rotulo == "automatico"),
+                },
+                ["erro_nativo"] = ModoNativo ? Nativo.Erro : null,
+                ["solucao"] = solucao != null ? solucaoNome : null,
             };
         }
 
@@ -502,17 +606,26 @@ namespace Otimiza.Plugin
 
         JsonObject ConfigOtimizacao()
         {
-            var c = Hospedeiros.Achar(otimizar)?.Config;
-            if (c == null) return new JsonObject();
-            var d = c.ParaJson();
+            var c = Host()?.Config;
+            var d = c?.ParaJson() ?? new JsonObject();
             d.Remove("versao");
             d.Remove("genes_fora");
+            d.Remove("nativo");
+            d["modo_painel"] = ModoNativo ? "nativo" : "gh";
             return d;
         }
 
         void MudarOtimizacao(string chave, JsonNode? valor)
         {
-            var h = Hospedeiros.Achar(otimizar);
+            if (chave == "modo_painel")       // 4f5: Modo GH | nativo (salvo no .3dm)
+            {
+                Config.Mudar("otimizacao", "modo_painel", J.Texto(valor) == "nativo" ? "nativo" : "gh");
+                Salvar();
+                ultimoProgresso = "";
+                EnviarOtimizacao();
+                return;
+            }
+            var h = Host();
             if (h == null) return;
             var d = h.Config.ParaJson();
             d[chave] = valor?.DeepClone();
@@ -520,7 +633,9 @@ namespace Otimiza.Plugin
             var c = h.Config;
             c.Objetivos = nova.Objetivos; c.Restricoes = nova.Restricoes; c.Nivel = nova.Nivel; c.Populacao = nova.Populacao;
             c.Geracoes = nova.Geracoes; c.Algoritmo = nova.Algoritmo; c.Semente = nova.Semente; c.Modo = nova.Modo;
+            c.Gerador = h is HospedeiroNativo && !Otimiza.Cliente.Nativo.Ativo(nova.Gerador) ? c.Gerador : nova.Gerador;
             h.ConfigMudou();
+            if (chave == "gerador") EnviarOtimizacao();
         }
     }
 }

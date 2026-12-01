@@ -40,7 +40,7 @@ Níveis: `rapido` | `padrao` | `validacao`. Um problema = objetivos e restriçõ
 2. Componentes do Grasshopper (4f3, pronto): Clima, Edifício, Entorno, Genes, análise por módulo.
 3. Otimização (4f2, pronto): objetivos, restrições, gráficos ao vivo, aplicar nos sliders.
 Geração de variantes: via Grasshopper (pronto; gargalo = recálculo do GH, ~13 ms/variante) e
-parâmetros nativos (4f5, a fazer). Plano original detalhado: `docs/decisoes/plano-interface-e-etapas.md`.
+parâmetros nativos (4f5, pronto: o servidor gera, ~2,6 s na sala 48 × 20). Plano original detalhado: `docs/decisoes/plano-interface-e-etapas.md`.
 
 ## Stack
 Python 3 · PyTorch (CUDA 12.8+) · NVIDIA Warp · XLB (vento/LBM) ·
@@ -59,12 +59,7 @@ PhysicsNeMo (IA) · pymoo (otimização) · C# / RhinoCommon / Eto.Forms + WebVi
   - [x] 4f1 1 objetivo (GA/CMA-ES) · [x] 4f2 janela de Otimização (`4f1-4f2-otimizacao.md`)
   - [x] 4f3 componentes de cena e análise, campos, Cores (`4f3-cena-analise.md`)
   - [x] 4f4 painel no Rhino (`4f4-painel.md`)
-  - [ ] 4f5 · Parâmetros nativos: `/iniciar` com `gerador` ("predio", "trelica") e faixas;
-    o servidor gera e avalia sem o GH; Rhino só mostra (DisplayConduit; bake em layer nova
-    só se o usuário pedir); "Modo: GH | nativo" na aba Otimização do painel (e na janela).
-    Validação: nativo = `otimizar_problema` direto (mesma semente); mesmo genoma → mesma
-    geometria nos dois modos. Medir: sala 48 × 20 via GH 20,3 s × nativo (previsto ~3 s).
-    Base: `prototipos.predio_de`, `estrutura.prototipos.trelica_pratt_de`.
+  - [x] 4f5 parâmetros nativos: o servidor gera e avalia, sem o GH; sala 48 × 20 em ~2,6 s (`4f5-nativos.md`)
 - [ ] 5. Vento (XLB) + IA substituta
 
 ## Regras de trabalho
@@ -82,7 +77,7 @@ PhysicsNeMo (IA) · pymoo (otimização) · C# / RhinoCommon / Eto.Forms + WebVi
 
 ## Fatos que valem para tudo (detalhes em `docs/decisoes/`)
 - Repositório privado github.com/arthurlenartowicz-architecture/plugin-otimizacao, branch `main`.
-- Testes: `.venv\Scripts\python.exe -m pytest` (config no `pyproject.toml`; ~70 s, 236 testes).
+- Testes: `.venv\Scripts\python.exe -m pytest` (config no `pyproject.toml`; ~70 s, 243 testes).
 - Convenções: azimute a partir do norte, horário; vetor solar do ponto para o sol; eixos do Rhino
   (x leste, y norte, z cima); geometria em metros no motor (o protocolo leva a `escala`).
 - Clima de referência: Curitiba (`data/epw/`); ano fixo 2017; sol no meio da hora.

@@ -176,7 +176,8 @@ namespace Otimiza.Cliente
                 r = Cli.Iniciar(pedido!);
                 Rodada = J.Texto(r["rodada"]);
                 Escrever("Otimização iniciada: " + J.Texto(r["algoritmo"]) + ", " + J.Texto(pedido!["populacao"])
-                         + " × " + J.Texto(pedido!["geracoes"]) + ".");
+                         + " × " + J.Texto(pedido!["geracoes"])
+                         + (pedido!["gerador"] != null ? " · nativo: o servidor gera (" + J.Texto(pedido!["gerador"]) + ")" : "") + ".");
             }
             Ultimo = r;
             Estado = "rodando";
@@ -319,6 +320,11 @@ namespace Otimiza.Cliente
             Estado = estado;
             var arq = J.Texto(Ultimo["arquivo"]);
             if (!string.IsNullOrEmpty(arq)) Escrever("Resultado: " + arq);
+            if (pedido?["gerador"] != null && J.Num(Ultimo["tempo_total_s"]) is double tt && !double.IsNaN(tt))
+                Escrever("Nativo: " + tt.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " s no total; gerar "
+                         + (1000 * J.Num(Ultimo["tempo_cliente_s_por_variante"])).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)
+                         + " ms/variante, GPU " + (1000 * J.Num(Ultimo["tempo_gpu_s_por_variante"])).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)
+                         + " ms/variante.");
             if (Tempos.Count > 0)
             {
                 double gpu = J.Num(Ultimo["tempo_gpu_s_por_variante"]);

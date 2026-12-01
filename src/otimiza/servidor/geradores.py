@@ -1,0 +1,159 @@
+"""Geradores nativos (4f5): o servidor monta a geometria de cada variante, sem o Grasshopper.
+
+Cada gerador tem um catálogo de parâmetros (faixa e valor padrão). No `/iniciar` com
+`"gerador"`, os parâmetros listados em `parametros` formam o genoma (com as faixas de lá); os
+outros ficam no valor de `fixos` ou, sem ele, no padrão do catálogo.
+
+Padrões do prédio = sala de exemplo do GH (`rhino/grasshopper/sala_exemplo.py`): 6 × 12 × 3 m,
+janela norte 40%; genoma da sala = janela_N/L/S/O (0 a 0,8, 2 casas) e rotacao_graus (−45 a 45,
+inteiro). Assim o mesmo genoma dá a mesma geometria nos dois modos (GH e nativo).
+"""
+from __future__ import annotations
+
+import numpy as np
+import torch
+
+from otimiza.servidor import protocolo as pr
+
+
+def _c(nome, minimo, maximo, casas, padrao, descricao):
+    return dict(nome=nome, tipo="continuo", minimo=minimo, maximo=maximo, casas=casas,
+                padrao=padrao, descricao=descricao)
+
+
+def _i(nome, minimo, maximo, padrao, descricao):
+    return dict(nome=nome, tipo="inteiro", minimo=minimo, maximo=maximo, padrao=padrao,
+                descricao=descricao)
+
+
+def _catalogo() -> dict:
+    from otimiza.modulos.estrutura.prototipos import TUBOS
+    fachadas = (("N", "norte"), ("L", "leste"), ("S", "sul"), ("O", "oeste"))
+    return {
+        "predio": dict(
+            titulo="Prédio (sala em caixa)",
+            descricao="Sala/pavimento em caixa com uma janela centrada por fachada "
+                      "(nucleo.prototipos.predio); contexto e entorno vêm em 'fixas'.",
+            objeto="malhas", fixas=["contexto", "entorno"], genoma_padrao=[
+                "janela_N", "janela_L", "janela_S", "janela_O", "rotacao_graus"],
+            parametros=[*[_c(f"janela_{f}", 0.0, 0.8, 2, 0.4 if f == "N" else 0.0,
+                             f"razão janela/parede da fachada {n}") for f, n in fachadas],
+                        _i("rotacao_graus", -45, 45, 0, "graus, anti-horário visto de cima, em "
+                                                        "torno da origem"),
+                        _c("largura", 2.0, 40.0, 2, 6.0, "m, ao longo de x (antes de girar)"),
+                        _c("profundidade", 2.0, 40.0, 2, 12.0, "m, ao longo de y (antes de girar)"),
+                        _c("altura", 2.4, 8.0, 2, 3.0, "m, pé-direito"),
+                        _c("origem_x", -500.0, 500.0, 2, 0.0, "m, deslocamento depois de girar"),
+                        _c("origem_y", -500.0, 500.0, 2, 0.0, "m, deslocamento depois de girar")]),
+        "trelica": dict(
+            titulo="Treliça Pratt",
+            descricao="Treliça plana biapoiada no plano xz, carga em cada nó do banzo inferior "
+                      "(modulos.estrutura.prototipos.trelica_pratt).",
+            objeto="estrutura", fixas=[], genoma_padrao=["altura", "n_paineis", "secao"],
+            parametros=[_c("altura", 0.5, 4.0, 2, 1.5, "m, entre os banzos"),
+                        _i("n_paineis", 2, 16, 6, "nº de painéis"),
+                        dict(nome="secao", tipo="categorico", opcoes=list(TUBOS),
+                             padrao="RO114.3/4", descricao="tubo circular (D/t em mm), "
+                                                           "a mesma em todas as barras"),
+                        _c("vao", 2.0, 60.0, 2, 12.0, "m"),
+                        _c("carga", 0.0, 100.0, 2, 10.0, "kN em cada nó do banzo inferior")]),
+    }
+
+
+CATALOGO = _catalogo()
+
+
+def _valor(desc: dict, v):
+    """Valor de `fixos` no tipo do parâmetro."""
+    if desc["tipo"] == "categorico":
+        if str(v) not in desc["opcoes"]:
+            raise pr.ErroProtocolo(f"{desc['nome']}: {v!r} não é uma das opções {desc['opcoes']}")
+        return str(v)
+    try:
+        if desc["tipo"] == "inteiro":
+            return int(round(float(v)))
+        return float(v)
+    except (TypeError, ValueError):
+        raise pr.ErroProtocolo(f"{desc['nome']}: valor inválido {v!r}") from None
+
+
+class Gerador:
+    """Parâmetros (dict) → Variante (prédio) ou Estrutura (treliça), em metros.
+
+    fixos: {nome: valor} dos parâmetros fora do genoma (o resto = padrão do catálogo).
+    fixas: contexto/entorno já decodificados (`servico.Config.fixas`, unidades do modelo)."""
+
+    def __init__(self, nome: str, fixos: dict | None = None, espaco=None, escala: float = 1.0,
+                 materiais: dict | None = None, fixas: dict | None = None):
+        if nome not in CATALOGO:
+            raise pr.ErroProtocolo(f"gerador desconhecido {nome!r} (há: {sorted(CATALOGO)})")
+        self.nome, self.escala = nome, float(escala)
+        self.info = CATALOGO[nome]
+        self.desc = {p["nome"]: p for p in self.info["parametros"]}
+        fixos = dict(fixos or {})
+        nomes_genoma = list(espaco.nomes) if espaco is not None else []
+        for n in list(fixos) + nomes_genoma:
+            if n not in self.desc:
+                raise pr.ErroProtocolo(f"o gerador {nome!r} não tem o parâmetro {n!r} "
+                                       f"(tem: {list(self.desc)})")
+        self.valores = {n: d["padrao"] for n, d in self.desc.items()}
+        self.valores.update({n: _valor(self.desc[n], v) for n, v in fixos.items()})
+        self.rho, self.tau = pr.materiais_de(materiais)
+        self.fs = ((materiais or {}).get("vidro") or {}).get("fs")
+        self.contexto, self.entorno = [], []
+        if fixas:
+            extra = set(fixas) - set(self.info["fixas"])
+            if extra:
+                raise pr.ErroProtocolo(f"'fixas' com {sorted(extra)}: o gerador {nome!r} aceita "
+                                       f"{self.info['fixas'] or 'nenhuma'}")
+            for rot, lista in fixas.items():
+                destino = self.contexto if rot == "contexto" else self.entorno
+                for m in lista:
+                    destino.append((torch.from_numpy(np.asarray(m["vertices"], np.float64) * self.escala),
+                                    torch.from_numpy(np.asarray(m["faces"], np.int64))))
+
+    def _params(self, p: dict) -> dict:
+        q = dict(self.valores)
+        for n, v in p.items():
+            if n not in self.desc:
+                raise pr.ErroProtocolo(f"o gerador {self.nome!r} não tem o parâmetro {n!r}")
+            q[n] = v
+        return q
+
+    def __call__(self, p: dict, com_fixas: bool = True):
+        q = self._params(p)
+        if self.nome == "trelica":
+            from otimiza.modulos.estrutura.prototipos import trelica_pratt_de
+            q["n_paineis"] = int(q["n_paineis"])
+            return trelica_pratt_de(q)
+        from otimiza.nucleo.prototipos import predio_de
+        origem = (float(q.pop("origem_x")), float(q.pop("origem_y")))
+        v = predio_de(q, origem=origem, tau_vidro=self.tau, rho=self.rho,
+                      contexto=self.contexto if com_fixas else (),
+                      entorno=self.entorno if com_fixas else ())
+        if self.fs is not None:
+            v.fator_solar = float(self.fs)
+        return v
+
+    def exportar(self, p: dict):
+        """Para o resultado.json: sem contexto/entorno (como no modo GH)."""
+        return self(p, com_fixas=False)
+
+    def protocolo(self, p: dict) -> dict:
+        """Geometria no formato do protocolo, nas unidades do modelo (÷ escala), sem as fixas:
+        é o que o Rhino desenha (POST /gerar)."""
+        obj = self(p, com_fixas=False)
+        if self.nome == "trelica":
+            d = pr.estrutura_para_dict(obj)
+            d["barras"] = (np.asarray(d["barras"]) / self.escala).tolist()
+            for g in d["apoios"] + d["cargas"]:
+                g["pontos"] = (np.asarray(g["pontos"]) / self.escala).tolist()
+            d["secao"] = self._params(p)["secao"]
+            return {"estrutura": d}
+        obj.vertices = obj.vertices / self.escala
+        return {"malhas": pr.malhas_de_variante(obj)}
+
+
+def catalogo() -> dict:
+    """GET /geradores."""
+    return dict(versao=pr.VERSAO, geradores=CATALOGO)

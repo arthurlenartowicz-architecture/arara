@@ -334,6 +334,61 @@ static class Programa
             };
         }
 
+        // 4f5 · nativo: catálogo → tabela do painel → pedido; opcoes do Otimizar; o Ciclo sem gerar nada
+        var ger = cli.Geradores();
+        var catPredio = ger["geradores"]!["predio"] as JsonObject;
+        var salvos = Nativo.Mudar(null, new JsonObject { ["nome"] = "profundidade", ["usar"] = false, ["valor"] = 11.0 });
+        salvos = Nativo.Mudar(salvos, new JsonObject { ["nome"] = "largura", ["usar"] = true, ["min"] = 4.0, ["max"] = 9.0 });
+        salvos = Nativo.Mudar(salvos, new JsonObject { ["nome"] = "janela_L", ["usar"] = false, ["valor"] = 0.25 });
+        var genesN = Nativo.Genes(catPredio, salvos);
+        var (parN, fixN) = Nativo.Pedido(genesN);
+        int errosNat = 0;
+        var nenhum = Nativo.Genes(catPredio, null);
+        foreach (var g in nenhum.OfType<JsonObject>()) g["usar"] = false;
+        var invertido = Nativo.Genes(catPredio, Nativo.Mudar(null, new JsonObject { ["nome"] = "janela_N", ["usar"] = true, ["min"] = 0.5, ["max"] = 0.2 }));
+        foreach (var ruim in new Action[]
+                 {
+                     () => Nativo.Pedido(nenhum),
+                     () => Nativo.Pedido(invertido),
+                     () => Nativo.NoPedido(new JsonObject(), Opcoes.De(new[] { "gerador = casa" })),
+                 })
+        {
+            try { ruim(); } catch (ArgumentException) { errosNat++; }
+        }
+        var pedSoGh = new JsonObject();
+        Nativo.NoPedido(pedSoGh, Opcoes.De(new[] { "nivel = rapido" }));
+        var pedN = new JsonObject
+        {
+            ["versao"] = 1, ["nivel"] = "padrao", ["populacao"] = 16, ["geracoes"] = 5, ["semente"] = 3,
+            ["problema"] = Lista("estrutura.massa", "estrutura.deslocamento_max", "estrutura.utilizacao <= 100"),
+            ["parametros"] = new JsonArray(
+                new JsonObject { ["nome"] = "altura", ["tipo"] = "continuo", ["minimo"] = 0.6, ["maximo"] = 3.0, ["casas"] = 2 },
+                new JsonObject { ["nome"] = "n_paineis", ["tipo"] = "inteiro", ["minimo"] = 4, ["maximo"] = 10 },
+                new JsonObject { ["nome"] = "secao", ["tipo"] = "categorico", ["opcoes"] = Lista("RO48.3/3.2", "RO60.3/3.2", "RO76.1/3.2", "RO88.9/4", "RO114.3/4", "RO139.7/5", "RO168.3/6") }),
+            ["caso"] = "cs_nativo", ["saida"] = saida + "_nativo",
+        };
+        // a janela grava "gerador = trelica" (Configuracao.ComoOpcoes) e o painel opcoes traz os fixos
+        var cfgJanela = new Configuracao { Gerador = "trelica" };
+        Nativo.NoPedido(pedN, Opcoes.De(cfgJanela.ComoOpcoes().Concat(new[] { "fixo.vao = 14", "fixo.carga = 8" })));
+        int chamadas = 0;
+        var cn = new Ciclo(cli, pedN, new[] { "altura", "n_paineis", "secao" }, t => { chamadas++; return new Gerado(null, "o servidor é quem gera"); });
+        var prazoN = DateTime.Now.AddSeconds(120);
+        while (cn.Ativo && DateTime.Now < prazoN) { cn.Passo(0.05); Thread.Sleep(1); }
+        var idaVolta = Configuracao.DeJson(new Configuracao { Gerador = "predio", Nativo = salvos }.ParaJson());
+        rel["nativo"] = new JsonObject
+        {
+            ["catalogo"] = ger.DeepClone(), ["genes"] = genesN, ["parametros"] = parN, ["fixos"] = fixN, ["erros"] = errosNat,
+            ["gh_sem_gerador"] = pedSoGh["gerador"] == null, ["pedido_trelica"] = pedN.DeepClone(),
+            ["ciclo"] = new JsonObject
+            {
+                ["estado"] = cn.Estado, ["gerados"] = cn.Gerados, ["chamadas"] = chamadas, ["ultimo"] = cn.Ultimo.DeepClone(),
+                ["log"] = Lista(cn.Log.ToArray()),
+            },
+            ["ida_volta"] = new JsonObject { ["gerador"] = idaVolta.Gerador, ["nativo"] = idaVolta.Nativo.DeepClone() },
+            ["antiga"] = Configuracao.DeJson(new JsonObject { ["versao"] = 1, ["nivel"] = "rapido" }).Gerador,
+            ["trabalhador_nativo"] = Lista(new Configuracao { Gerador = "predio", Modo = "trabalhador", Objetivos = { new Objetivo { Chave = "sol_luz.da" } } }.Validar().ToArray()),
+        };
+
         // otimização: 1 principal + 2 trabalhadores, cada um com o seu cliente e a sua thread
         var parametros = new JsonArray(
             new JsonObject { ["nome"] = "largura", ["tipo"] = "continuo", ["minimo"] = 4.0, ["maximo"] = 12.0, ["casas"] = 2 },

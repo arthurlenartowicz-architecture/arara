@@ -155,6 +155,23 @@ class Servico:
             saida["detalhes"] = det
         return saida
 
+    @staticmethod
+    def gerar(pedido: dict) -> dict:
+        """4f5, POST /gerar: {"gerador", "fixos"?, "parametros": [dict, ...], "escala"?,
+        "materiais"?} → {"geometrias": [geometria do protocolo, nas unidades do modelo]}.
+        Sem contexto/entorno: é o que o Rhino desenha da solução escolhida."""
+        from otimiza.servidor.geradores import Gerador
+        v = pedido.get("versao", pr.VERSAO)
+        if int(v) != pr.VERSAO:
+            raise pr.ErroProtocolo(f"versão do protocolo {v} (o servidor fala a {pr.VERSAO})")
+        if not pedido.get("gerador"):
+            raise pr.ErroProtocolo("informe 'gerador'")
+        g = Gerador(str(pedido["gerador"]), pedido.get("fixos"), None,
+                    float(pedido.get("escala", 1.0)), pedido.get("materiais"))
+        lista = pedido.get("parametros") or [{}]
+        lista = [lista] if isinstance(lista, dict) else list(lista)
+        return dict(versao=pr.VERSAO, geometrias=[g.protocolo(p) for p in lista])
+
     # ---------------------------------------------------------------- otimização
     def iniciar(self, pedido: dict) -> dict:
         with self.trava:
@@ -213,6 +230,13 @@ class Config:
                             "tipo_vertices": "f8", "faces": pr.array(m["faces"], "i4", 3)}
                            for m in (x if isinstance(x, list) else [x]) if m]
                        for r, x in fixas.items()} if fixas else None)
+        # 4f5 (só acrescentado ao v1): "gerador" = o servidor gera a geometria (sem o GH);
+        # "fixos" = valores dos parâmetros do gerador que não estão no genoma
+        self.gerador = None
+        if d.get("gerador"):
+            from otimiza.servidor.geradores import Gerador
+            self.gerador = Gerador(str(d["gerador"]), d.get("fixos"), self.espaco, self.escala,
+                                   self.materiais, self.fixas)
         chaves = self.problema.metricas() if self.problema else list(d.get("metricas", []))
         # campos por sensor (4f3b, só no /avaliar): ["sol_luz.radiacao", ...]
         self.campos = list(dict.fromkeys(d.get("campos") or []))
@@ -284,6 +308,7 @@ class Otimizacao:
         self.estado = "gerando"
         self.t0 = time.perf_counter()
         self._futuro: Future | None = None
+        self.a_gerar: list[int] = []        # 4f5: índices que o próprio servidor gera
         self._novo_lote()
 
     # ---------------------------------------------------------------- lote
@@ -305,7 +330,10 @@ class Otimizacao:
             primeiro[k] = i
             self.pendentes.append(i)
         self.estado = "gerando"
-        if not self.pendentes:
+        if self.cfg.gerador is not None:     # 4f5: nenhum cliente gera; tudo na thread da GPU
+            self.a_gerar, self.pendentes = self.pendentes, []
+            self._avaliar()
+        elif not self.pendentes:
             self._avaliar()
 
     def tarefas(self, maximo: int = 0) -> dict:
@@ -393,8 +421,25 @@ class Otimizacao:
         self.estado = "avaliando"
         self._futuro = self.servico.gpu.submit(self._avaliar_gpu, self.geracao)
 
+    def _gerar_nativo(self):
+        """4f5: o servidor monta as variantes do lote (erro numa variante = inviável, como no GH)."""
+        erros = []
+        for i in self.a_gerar:
+            t0 = time.perf_counter()
+            try:
+                self.recebidos[i] = (self.cfg.gerador(self.lote[i]), None)
+            except Exception as e:
+                self.recebidos[i] = None
+                erros.append(f"{self.lote[i]}: {type(e).__name__}: {e}")
+            self.tempos_cliente.append(time.perf_counter() - t0)   # aqui: s por variante gerada
+        self.a_gerar = []
+        if erros:
+            self.erro = "; ".join(erros)[-2000:]
+
     def _avaliar_gpu(self, geracao: int):
         try:
+            if self.cfg.gerador is not None:
+                self._gerar_nativo()
             idx = [i for i, o in self.recebidos.items() if o is not None]
             F_novo, v_novo = None, None
             t0 = time.perf_counter()
@@ -444,6 +489,8 @@ class Otimizacao:
         r = self.sessao.resultado()
         r.info.update(caso=self.caso, nivel=self.cfg.nivel, problema=self.cfg.dados.get("problema"),
                       cliente=self.cfg.dados.get("cliente"), **self.tempos())
+        if self.cfg.gerador is not None:
+            r.info.update(gerador=self.cfg.gerador.nome, fixos=self.cfg.dados.get("fixos") or {})
         return r
 
     def _exportar(self):
@@ -452,7 +499,8 @@ class Otimizacao:
             return
         try:
             r = self.resultado()
-            exportar(r, str(self.saida), gerador=lambda p: self.geom[chave(p)])
+            g = self.cfg.gerador
+            exportar(r, str(self.saida), gerador=g.exportar if g is not None else lambda p: self.geom[chave(p)])
             self.arquivo = str(self.saida / "resultado.json")
         except Exception:
             self.erro = (self.erro or "") + "\nao exportar:\n" + traceback.format_exc()[-3000:]
@@ -480,7 +528,9 @@ class Otimizacao:
                      geracoes=self.sessao.info["geracoes"],
                      avaliacoes=sum(len(p) for p, _, _ in self.sessao.problema.registro),
                      no_cache=len(self.memo), erro=self.erro, arquivo=self.arquivo,
-                     algoritmo=self.sessao.nome_alg, **self.tempos())
+                     algoritmo=self.sessao.nome_alg,
+                     gerador=self.cfg.gerador.nome if self.cfg.gerador is not None else None,
+                     **self.tempos())
             if self.estado == "gerando":
                 d.update(lote=len(self.lote), faltam=len(self.pendentes) + sum(
                     1 for i in self.atribuidos if i not in self.recebidos))

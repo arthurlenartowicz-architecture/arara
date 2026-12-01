@@ -88,6 +88,9 @@ namespace Otimiza.Cliente
         public JsonObject Devolver(JsonArray ids) => Pedir("POST", "/devolver", new JsonObject { ["ids"] = ids });
         public JsonObject Avaliar(JsonObject pedido) => Pedir("POST", "/avaliar", pedido);
         public JsonObject Encerrar() => Pedir("POST", "/encerrar");
+        // 4f5: geradores nativos (catálogo) e a geometria de uma solução (para desenhar)
+        public JsonObject Geradores() => Pedir("GET", "/geradores");
+        public JsonObject Gerar(JsonObject pedido) => Pedir("POST", "/gerar", pedido, 60000);
 
         public void Dispose() => http.Dispose();
     }

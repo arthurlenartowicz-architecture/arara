@@ -267,5 +267,38 @@ def test_cliente_cs_contra_servidor(programa, servidor, tmp_path):
     assert pn["etiquetas"] == {"validos": True, "invalido": False, "tipos": ["curva", "curva", "ponto", "superficie"]}
     o_ = pn["otimizacao"]
     assert o_["semente"] == 7 and o_["modo"] == "trabalhador" and o_["fora"] == ["guid-1"]
-    assert o_["opcoes"][-2:] == ["semente = 7", "modo = trabalhador"]
-    assert o_["opcoes_antigas"][-2:] == ["semente = 0", "modo = principal"]   # .gh antigos: como antes
+    assert o_["opcoes"][-3:] == ["semente = 7", "modo = trabalhador", "gerador = gh"]
+    assert o_["opcoes_antigas"][-3:] == ["semente = 0", "modo = principal", "gerador = gh"]   # .gh antigos: como antes
+
+    # ---- 4f5 · nativo
+    nt = rel["nativo"]
+    assert nt["catalogo"]["geradores"].keys() == {"predio", "trelica"}
+    g = {x["nome"]: x for x in nt["genes"]}
+    assert [n for n, x in g.items() if x["usar"]] == ["janela_N", "janela_S", "janela_O", "rotacao_graus", "largura"]
+    assert (g["largura"]["min"], g["largura"]["max"]) == (4.0, 9.0) and g["janela_N"]["max"] == 0.8
+    par = {x["nome"]: x for x in nt["parametros"]}
+    assert par["rotacao_graus"] == {"nome": "rotacao_graus", "tipo": "inteiro", "minimo": -45, "maximo": 45}
+    assert par["janela_N"] == {"nome": "janela_N", "tipo": "continuo", "minimo": 0.0, "maximo": 0.8, "casas": 2}
+    assert nt["fixos"]["profundidade"] == 11.0 and nt["fixos"]["janela_L"] == 0.25 and "largura" not in nt["fixos"]
+    assert nt["fixos"]["altura"] == 3.0 and nt["fixos"]["origem_x"] == 0.0
+    pr.espaco_de(nt["parametros"])                                 # o servidor aceita as faixas
+    assert nt["erros"] == 3 and nt["gh_sem_gerador"]
+    pt = nt["pedido_trelica"]
+    assert pt["gerador"] == "trelica" and pt["fixos"] == {"vao": 14, "carga": 8}
+    ci = nt["ciclo"]
+    assert ci["estado"] == "fim", ci["log"]
+    assert ci["gerados"] == 0 and ci["chamadas"] == 0                 # o cliente não gerou nada
+    assert ci["ultimo"]["gerador"] == "trelica" and ci["ultimo"]["avaliacoes"] == 16 * 5
+    assert any("nativo" in x for x in ci["log"])
+    # mesma otimização direto no Python (otimizar_problema, mesma semente)
+    import otimiza.modulos.estrutura  # noqa: F401
+    from otimiza.modulos.estrutura.prototipos import trelica_pratt_de
+    from otimiza.otimizacao import otimizar_problema
+    direto = otimizar_problema(pr.espaco_de(pt["parametros"]), lambda p_: trelica_pratt_de(p_, vao=14.0, carga=8.0),
+                               pr.problema_de(pt["problema"]), "padrao", populacao=16, geracoes=5, semente=3)
+    dn = json.loads((tmp_path / "saida_nativo" / "resultado.json").read_text(encoding="utf-8"))
+    assert dn["info"]["gerador"] == "trelica"
+    assert {chave(s["parametros"]) for s in dn["solucoes"]} ==         {chave(direto.parametros[i]) for i in direto.frente()}
+    assert nt["ida_volta"]["gerador"] == "predio" and len(nt["ida_volta"]["nativo"]) == 3
+    assert nt["antiga"] == "gh"
+    assert any("trabalhador" in x for x in nt["trabalhador_nativo"])

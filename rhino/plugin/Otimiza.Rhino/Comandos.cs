@@ -180,6 +180,92 @@ namespace Otimiza.Plugin
         }
     }
 
+    /// <summary>4f5, modo nativo do painel para scripts: modo, gerador, config (arquivo JSON), pedido (grava o
+    /// /iniciar em resultados/nativo/pedido_painel.json), iniciar (espera o fim), mostrar/criar &lt;i&gt; (solução i,
+    /// a partir de 0, do resultados/nativo/resultado.json) e limpar.</summary>
+    [System.Runtime.InteropServices.Guid("8c3d5f19-6a2e-4b70-b1d4-e97a20c6f53b")]
+    public class ComandoNativo : Command
+    {
+        public override string EnglishName => "OtimizaNativo";
+        protected override Result RunCommand(RhinoDoc doc, RunMode mode)
+        {
+            var acao = Pegar.Texto("Ação (modo, gerador, config, pedido, iniciar, mostrar, criar, limpar)", "pedido");
+            if (acao == null) return Result.Cancel;
+            acao = acao.ToLowerInvariant();
+            string? arg = acao is "modo" or "gerador" or "config" or "mostrar" or "criar" ? Pegar.Texto("Valor") : "";
+            if (arg == null) return Result.Cancel;
+            var est = EstadoPainel.Atual;
+            if (est == null) return Result.Failure;
+            var n = est.Nativo;
+            string pasta = Path.Combine(Calculo.Raiz(doc, est.Config.Opcoes("sol_luz")), "resultados", HospedeiroNativo.Caso);
+            try
+            {
+                switch (acao)
+                {
+                    case "modo":
+                        est.Receber(new JsonObject { ["tipo"] = "config", ["modulo"] = "otimizacao", ["chave"] = "modo_painel", ["valor"] = arg }.ToJsonString());
+                        break;
+                    case "gerador":
+                        if (!Otimiza.Cliente.Nativo.Ativo(arg)) throw new ArgumentException("gerador: predio ou trelica");
+                        n.Config.Gerador = arg; n.ConfigMudou();
+                        break;
+                    case "config":      // JSON da Configuracao (objetivos, populacao…, "nativo": tabela); mescla
+                        var novo = JsonNode.Parse(File.ReadAllText(arg)) as JsonObject ?? throw new ArgumentException("JSON inválido");
+                        var d = n.Config.ParaJson();
+                        foreach (var kv in novo) d[kv.Key] = kv.Value?.DeepClone();
+                        var c = Configuracao.DeJson(d);
+                        n.Config.Objetivos = c.Objetivos; n.Config.Restricoes = c.Restricoes; n.Config.Nivel = c.Nivel;
+                        n.Config.Populacao = c.Populacao; n.Config.Geracoes = c.Geracoes; n.Config.Algoritmo = c.Algoritmo;
+                        n.Config.Semente = c.Semente; n.Config.Nativo = c.Nativo;
+                        if (Otimiza.Cliente.Nativo.Ativo(c.Gerador)) n.Config.Gerador = c.Gerador;
+                        n.ConfigMudou();
+                        break;
+                    case "pedido":
+                        est.LerCena();
+                        if (HospedeiroNativo.Catalogo == null)
+                        {
+                            using var cli = new ClienteProtocolo(est.Porta);
+                            Servidor.Garantir(cli, Calculo.Raiz(doc, est.Config.Opcoes("sol_luz")), est.Porta);
+                            HospedeiroNativo.Catalogo = cli.Geradores();
+                        }
+                        Directory.CreateDirectory(pasta);
+                        File.WriteAllText(Path.Combine(pasta, "pedido_painel.json"), n.Pedido().ToJsonString(), new UTF8Encoding(false));
+                        RhinoApp.WriteLine("Otimiza: pedido do modo nativo gravado em " + Path.Combine(pasta, "pedido_painel.json"));
+                        break;
+                    case "iniciar":
+                        est.LerCena();
+                        est.LimparSolucao();
+                        var sw = System.Diagnostics.Stopwatch.StartNew();
+                        var r = n.IniciarAgora(t => RhinoApp.WriteLine("  " + t));
+                        RhinoApp.WriteLine(string.Format("Otimiza: nativo {0} em {1:0.00} s no Rhino ({2} s no servidor, {3} avaliações).",
+                                           J.Texto(r["estado"]), sw.Elapsed.TotalSeconds, J.Texto(r["tempo_total_s"]), J.Texto(r["avaliacoes"])));
+                        Directory.CreateDirectory(pasta);
+                        r["tempo_rhino_s"] = sw.Elapsed.TotalSeconds;
+                        File.WriteAllText(Path.Combine(pasta, "estado_painel.json"), r.ToJsonString(), new UTF8Encoding(false));
+                        if (J.Texto(r["estado"]) != "fim") return Result.Failure;
+                        break;
+                    case "mostrar":
+                    case "criar":
+                        int i = int.Parse(arg);
+                        var res = JsonNode.Parse(File.ReadAllText(Path.Combine(pasta, "resultado.json")));
+                        var par = res?["solucoes"]?[i]?["parametros"] as JsonObject ?? throw new ArgumentException("solução " + i + " não existe");
+                        if (acao == "mostrar") est.MostrarSolucaoAgora((JsonObject)par.DeepClone());
+                        else est.CriarSolucao((JsonObject)par.DeepClone(), i + 1);
+                        break;
+                    case "limpar": est.LimparSolucao(); break;
+                    default: RhinoApp.WriteLine("Otimiza: ação desconhecida '{0}'.", acao); return Result.Failure;
+                }
+            }
+            catch (Exception ex)
+            {
+                RhinoApp.WriteLine("Otimiza: erro em {0}: {1}", acao, ex.Message);
+                return Result.Failure;
+            }
+            est.EnviarTudo();
+            return Result.Success;
+        }
+    }
+
     [System.Runtime.InteropServices.Guid("6b1e9d42-0c8a-4f73-9d25-a4f3e7b0c168")]
     public class ComandoLimpar : Command
     {
