@@ -55,12 +55,22 @@ def test_esfera_10d(alg, tol):
     assert f < tol
 
 
+def test_cmaes_reprodutivel():
+    """Mesma semente → mesmo resultado, qualquer que seja o estado do gerador global do numpy
+    (antes a semente 0 virava 'relógio' dentro do `cma`)."""
+    rs = []
+    for estado in (1, 12345):
+        np.random.seed(estado)
+        r = otimizar(_espaco(2), rastrigin, ["f"], algoritmo="cmaes", populacao=20, geracoes=10)
+        rs.append(_melhor(r))
+    assert rs[0][0] == rs[1][0] and np.array_equal(rs[0][1], rs[1][1])
+
+
 @pytest.mark.parametrize("alg", ["ga", "cmaes"])
 def test_rastrigin_2d_global(alg):
     """2D: ótimo global (f = 0) entre ~100 mínimos locais."""
-    # o CMA-ES do pymoo/cma também usa o gerador global do numpy: sem fixá-lo aqui o resultado
-    # dependia de quais testes rodaram antes (falhava sozinho; na 4f3 passou a falhar na suíte)
-    np.random.seed(0)
+    # sem np.random.seed aqui de propósito: o otimizador passa ao `cma` uma semente fixa
+    # (semente + 1; o `cma` tratava 0 como "relógio"), então o resultado é sempre o mesmo
     r = otimizar(_espaco(2), rastrigin, ["f"], algoritmo=alg, populacao=50, geracoes=60)
     f, x = _melhor(r)
     print(f"\nRastrigin 2D {alg}: f = {f:.2e}, x = {x.round(4)}")

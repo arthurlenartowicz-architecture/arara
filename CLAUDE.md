@@ -662,6 +662,12 @@ PhysicsNeMo (IA) · pymoo (otimização) · C# / RhinoCommon / Eto.Forms (plugin
 - O CMA-ES do pymoo não é reprodutível entre processos/ordens de teste (depende de estado
   global de números aleatórios): no Rastrigin 5D a semente 0 deu 0 sozinha e 1,99 na suíte.
   O `test_sessao_igual_ao_otimizar` (mesmo processo) continua idêntico.
+  Causa achada (2026-12-01): o pymoo passa a semente ao `cma` como está, e o `cma` trata
+  seed 0/None como "relógio" (`np.random.seed()` sem argumento). Corrigido no `otimizador.py`
+  (`_CMAES`): o `cma` recebe semente + 1 e reinicia o gerador global do numpy com ela, então o
+  resultado não depende mais do processo nem dos testes anteriores. O `np.random.seed(0)` do
+  Rastrigin 2D saiu; `test_cmaes_reprodutivel` confere (mesma semente com estados globais
+  diferentes = mesmo resultado). Rastrigin 2D cmaes: 10 de 10 execuções iguais (f = 0).
 - 4f2 (2026-11-27), servidor: `otimizacao/progresso.py` (`Progresso.registrar` por lote, com
   os mesmos F/violação do registro da Sessao): histórico por geração (avaliações, viáveis,
   n na frente, melhor por objetivo no sentido original, hipervolume) e a frente atual (=
@@ -781,6 +787,7 @@ PhysicsNeMo (IA) · pymoo (otimização) · C# / RhinoCommon / Eto.Forms (plugin
 - `test_rastrigin_2d_global[cmaes]` dependia da ordem dos testes (falhava sozinho; com o
   `test_campos.py` da 4f3 passou a falhar também na suíte): o `cma` usa o gerador global do
   numpy. O teste agora fixa `np.random.seed(0)` antes de otimizar: passa sozinho e na suíte.
+  (Não bastava: falhava ~1 em 3 execuções. Causa e correção definitiva na 4f1, `_CMAES`.)
 - 4f3 (2026-11-30), componentes de cena (`Otimiza.GH/ComponentesCena.cs`, aba Otimiza → Cena):
   Clima (`epw` → objeto + `local` lido da linha LOCATION em `Otimiza.Cliente/Analise.cs`; para
   mudar o local troca-se o EPW; rotação do norte não existe no motor e ficou de fora), Edifício

@@ -137,9 +137,19 @@ def criar_algoritmo(nome: str, n_obj: int, populacao: int, espaco: Espaco, semen
             raise ValueError("cmaes só com parâmetros contínuos (inteiro/categórico não têm "
                              f"a ordem que ele supõe): {', '.join(nao)}; use ga")
         from pymoo.algorithms.soo.nonconvex.cmaes import CMAES
+
+        class _CMAES(CMAES):
+            # o pymoo passa a semente do setup ao `cma` como está, e o `cma` trata seed 0 (ou
+            # None) como "use o relógio": com a semente padrão 0 cada execução saía diferente.
+            # semente + 1 nunca é 0 (para semente ≥ 0), e o `cma` reinicia o gerador global
+            # do numpy com ela: o resultado não depende mais do estado anterior do processo
+            def _setup(self, problem, **kwargs):
+                super()._setup(problem, **kwargs)
+                self.options["seed"] = int(self.options["seed"] or 0) + 1
+
         # lote = população (a GPU avalia todos juntos); 1º lote = amostra LHS do mesmo
         # tamanho, x0 = o melhor dela; sigma 0,25 do intervalo (busca global, não local)
-        alg = CMAES(pop_size=populacao, sigma=0.25, tolfun=1e-11, tolx=1e-11)
+        alg = _CMAES(pop_size=populacao, sigma=0.25, tolfun=1e-11, tolx=1e-11)
         alg.n_sample_points = populacao   # (pelo construtor iria parar nas opções do cma)
         return nome, alg
     if nome == "nsga2":
