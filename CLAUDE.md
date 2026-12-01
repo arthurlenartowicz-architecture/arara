@@ -840,3 +840,17 @@ PhysicsNeMo (IA) · pymoo (otimização) · C# / RhinoCommon / Eto.Forms (plugin
   sensores (centros dos sub-triângulos, grade 0,5 m = 0,35 ponto cada) mudam de lugar e a ASE deu
   21,53 × 20,49 (3 sensores); com o piso do GH no protótipo, 21,53 = 21,53. Resultado: TUDO CERTO.
   Mexendo num slider, métricas e cores das análises mudam na hora (conferido pelo usuário).
+- Modificador de cor (2026-11-30, pedido do usuário): componente Cores (`ComponentesCores.cs`, aba
+  Análise) → entrada `paleta` (a última) de Sol e luz e Térmico; aceita também um nome. Paletas: Ladybug
+  (padrão, como antes) + as 294 do jifto 1.5.1 instalado (37 grupos: Analíticas, Cromáticas, Naturais e
+  os presets de cada análise, vivas/suaves), lidas por reflexão da `jifto.Data.dll`
+  (`GradientPresets`) com `scripts/extrair_paletas_jifto` → `Otimiza.Cliente/paletas.json` (recurso
+  embutido). Modificadores: cores próprias, n faixas (0 = contínua), inverter; menu do botão direito com
+  amostra. Interpolação = `GetInterpolatedColor` do jifto (float32, `(int)(a + (b − a)·f)`: as 1107
+  amostras de 27 paletas batem; arredondar em vez de cortar errava ~70%). A flag das paletas = `stepped`
+  do `GradientBinding`: em degraus, faixa entre paradas na cor da de baixo, a última só fecha (como a
+  legenda do jifto); n faixas = cor em k/(n−1), = `GenerateSteppedColors(n)` do jifto nas 14 em degraus
+  (nas contínuas o jifto repete paradas; nós amostramos o gradiente). Gabaritos em
+  `testes/referencias/jifto/`. As cores são dados do jifto (plugin comercial, licença do usuário): rever
+  antes de distribuir o plugin fora do TCC. Conferido no Rhino 8 pelo usuário (2026-11-30): paleta do
+  menu, faixas, inverter e cores próprias mudam a malha e a legenda na hora.

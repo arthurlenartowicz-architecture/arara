@@ -179,12 +179,62 @@ static class Programa
                 ["media_cobertura"] = cRad.Media("cobertura"), ["z_max"] = Enumerable.Range(0, 3 * cRad.N).Max(i => cRad.Triangulos[3 * i + 2]),
             },
             ["utci"] = new JsonObject { ["n"] = cUtci.N, ["media"] = cUtci.Media(), ["media_entorno"] = cUtci.Media("entorno") },
-            ["cores"] = new JsonArray(dom.Select(v => (JsonNode)new JsonArray(Paleta.Cor(v, 10, 30).Select(x => (JsonNode)x).ToArray())).ToArray()),
-            ["cor_nan"] = new JsonArray(Paleta.Cor(double.NaN, 10, 30).Select(x => (JsonNode)x).ToArray()),
+            ["cores"] = new JsonArray(dom.Select(v => (JsonNode)new JsonArray(Paleta.Padrao.Cor(v, 10, 30).Select(x => (JsonNode)x).ToArray())).ToArray()),
+            ["cor_nan"] = new JsonArray(Paleta.Padrao.Cor(double.NaN, 10, 30).Select(x => (JsonNode)x).ToArray()),
             ["faixa_auto"] = new JsonArray(Paleta.Faixa(new[] { 3f, float.NaN, -1f, 7f }).min, Paleta.Faixa(new[] { 3f, float.NaN, -1f, 7f }).max),
             ["faixa_dada"] = new JsonArray(Paleta.Faixa(new[] { 3f, 7f }, 0, 100).min, Paleta.Faixa(new[] { 3f, 7f }, 0, 100).max),
             ["rotulos"] = Lista(Paleta.Rotulos(0, 1500).ToArray()),
         };
+
+        // modificador de cor: catálogo (Ladybug + jifto), interpolação = jifto, degraus, inverter, faixas
+        {
+            JsonArray Rgb(int[] c) => new JsonArray(c[0], c[1], c[2]);
+            string Hx(int[] c) => $"#{c[0]:X2}{c[1]:X2}{c[2]:X2}";
+            var todas = Paleta.Todas;
+            var amostras = new JsonObject();
+            foreach (var pl in todas.Where(x => x.Grupo is "Analíticas" or "Cromáticas" or "Naturais"))
+                amostras[pl.Id] = Lista(Enumerable.Range(0, 41).Select(k => Hx(pl.ComFaixas(0).CorT((float)k / 40f))).ToArray());
+            var faixas = new JsonObject();
+            foreach (var pl in todas.Where(x => x.Grupo is "Analíticas" or "Cromáticas" or "Naturais"))
+                faixas[pl.Id] = new JsonObject(new[] { 2, 4, 7, 11 }.Select(n => new KeyValuePair<string, JsonNode?>(
+                    n.ToString(), Lista(pl.ComFaixas(n).Cores.Take(n).Select(Hx).ToArray()))));
+            var sol = Paleta.Achar("Analíticas / Sunlight");
+            var magma = Paleta.Achar("magma");
+            var lb5 = Paleta.Padrao.ComFaixas(5);
+            int errosPal = 0;
+            foreach (var ruim in new[] { "nao existe", "Analíticas / Magma" })
+                try { Paleta.Achar(ruim); } catch (ArgumentException) { errosPal++; }
+            string msgPal = "";
+            try { Paleta.Achar("Sunligh"); } catch (ArgumentException ex) { msgPal = ex.Message; }
+            var tsInv = new[] { 0.0, 0.13, 0.5, 0.77, 1.0 };
+            rel["paletas"] = new JsonObject
+            {
+                ["n"] = todas.Count,
+                ["ids_unicos"] = todas.Select(x => x.Id).Distinct().Count(),
+                ["primeira"] = todas[0].Id,
+                ["vazio_padrao"] = ReferenceEquals(Paleta.Achar(" "), Paleta.Padrao),
+                ["magma"] = magma.Id,
+                ["por_id"] = Paleta.Achar("sol · vivas / electric light").Id,
+                ["erros"] = errosPal,
+                ["msg"] = msgPal,
+                ["amostras"] = amostras,
+                ["faixas"] = faixas,
+                ["sol_degraus"] = sol.Degraus,
+                ["sol"] = new JsonArray(new[] { 0.0, 0.05, sol.Posicoes[1], 0.5, 0.95, 1.0, 1.5 }.Select(t => (JsonNode)Hx(sol.CorT(t))).ToArray()),
+                ["sol_inv"] = new JsonArray(new[] { 0.0, 0.05, 0.5, 0.95, 1.0 }.Select(t => (JsonNode)Hx(sol.Invertida().CorT(t))).ToArray()),
+                ["magma_inv"] = new JsonArray(tsInv.Select(t => (JsonNode)new JsonArray(Rgb(magma.Invertida().CorT(t)), Rgb(magma.CorT(1 - t)))).ToArray()),
+                ["sol_continua"] = new JsonObject { ["degraus"] = sol.ComFaixas(0).Degraus, ["meio"] = Hx(sol.ComFaixas(0).CorT(0.5)) },
+                ["lb5_cores"] = new JsonArray(Enumerable.Range(0, 5).Select(k => (JsonNode)Rgb(lb5.CorT((k + 0.5) / 5))).ToArray()),
+                ["lb5_esperado"] = new JsonArray(Enumerable.Range(0, 5).Select(k => (JsonNode)Rgb(Paleta.Padrao.CorT(k / 4.0))).ToArray()),
+                ["lb5_legenda"] = Lista(lb5.Legenda(0, 100).Select(x => x.texto + (x.cor == null ? " (sem cor)" : "")).ToArray()),
+                ["legenda_continua"] = Lista(Paleta.Padrao.Legenda(0, 1500).Select(x => x.texto).ToArray()),
+                ["pessoal"] = Rgb(Paleta.Personalizada(new List<int[]> { new[] { 0, 0, 0 }, new[] { 255, 255, 255 } }).CorT(0.5)),
+                ["pessoal_degraus"] = new JsonArray(new[] { 0.1, 0.6 }.Select(t => (JsonNode)Rgb(Paleta.Personalizada(
+                    new List<int[]> { new[] { 255, 0, 0 }, new[] { 0, 0, 255 } }, true).CorT(t))).ToArray()),
+                ["assinatura_muda"] = magma.Assinatura != magma.Invertida().Assinatura && magma.Assinatura != magma.ComFaixas(4).Assinatura,
+                ["nan"] = Rgb(magma.Cor(double.NaN, 0, 1)),
+            };
+        }
 
         // otimização: 1 principal + 2 trabalhadores, cada um com o seu cliente e a sua thread
         var parametros = new JsonArray(

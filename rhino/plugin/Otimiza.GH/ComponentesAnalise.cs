@@ -2,7 +2,8 @@
 // O /avaliar roda numa tarefa em segundo plano (o Grasshopper não trava): enquanto calcula, o
 // componente mostra o último resultado; ao terminar, se recalcula. Mexeu de novo no meio do
 // cálculo? Vale só o último pedido. Durante a otimização (laço capturando variantes) não pede nada.
-// 4f3b: campo por sensor → malha colorida com as cores do Ladybug e legenda na tela.
+// 4f3b: campo por sensor → malha colorida e legenda na tela; cores do Ladybug ou da entrada 'paleta'
+// (componente Cores, ou nome de uma paleta).
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -93,6 +94,7 @@ namespace Otimiza.GH
         string? chaveMalha;
         CampoVariante? campoAtual;
         double legMin, legMax;
+        Paleta paleta = Paleta.Padrao;
 
         sealed class Pedido
         {
@@ -126,6 +128,9 @@ namespace Otimiza.GH
             p[p.AddTextParameter("opcoes", "opcoes", "chave = valor (materiais rho_*/tau_vidro, fatores, necessidades, " +
                                  "porta, caso = nome grava resultados/<caso>/analise_<módulo>.json)", GH_ParamAccess.list)].Optional = true;
             p[p.AddBooleanParameter("ao_vivo", "ao_vivo", "recalcula a cada mudança (padrão: sim)", GH_ParamAccess.item, true)].Optional = true;
+            if (TemCampos)        // no fim: .gh salvos antes do modificador de cor mantêm as ligações
+                p[p.AddGenericParameter("paleta", "paleta", "componente Cores ou nome de uma paleta (vazio = Ladybug)",
+                                        GH_ParamAccess.item)].Optional = true;
         }
 
         protected override void RegisterOutputParams(GH_OutputParamManager p)
@@ -134,7 +139,7 @@ namespace Otimiza.GH
             p.AddTextParameter("log", "log", "mensagens", GH_ParamAccess.item);
             if (TemCampos)
             {
-                p.AddMeshParameter("malha", "malha", "malha colorida do campo (cores do Ladybug)", GH_ParamAccess.item);
+                p.AddMeshParameter("malha", "malha", "malha colorida do campo (cores da paleta)", GH_ParamAccess.item);
                 p.AddNumberParameter("campo", "campo", "valor de cada sensor (na ordem das faces da malha)", GH_ParamAccess.list);
                 p.AddTextParameter("legenda", "legenda", "título e valores da legenda (de baixo para cima)", GH_ParamAccess.list);
             }
@@ -288,28 +293,49 @@ namespace Otimiza.GH
             var nome = (r["campos"] as JsonObject)?.Select(kv => kv.Key).FirstOrDefault();
             if (nome == null) { malhaCor = null; campoAtual = null; return; }
             double mn = Ler(DA, "min", double.NaN), mx = Ler(DA, "max", double.NaN);
-            string chave = chaveFeita + "|" + mn + "|" + mx;
+            var pal = PaletaDe(DA);
+            string chave = chaveFeita + "|" + mn + "|" + mx + "|" + pal.Assinatura;
             if (chave != chaveMalha)
             {
                 campoAtual = CampoVariante.De(r, nome);
                 (legMin, legMax) = Paleta.Faixa(campoAtual!.Valores, mn, mx);
-                malhaCor = MalhaColorida(campoAtual, legMin, legMax);
+                paleta = pal;
+                malhaCor = MalhaColorida(campoAtual, legMin, legMax, pal);
                 chaveMalha = chave;
             }
             DA.SetData("malha", malhaCor);
             DA.SetDataList("campo", campoAtual!.Valores.Select(v => (double)v));
             var leg = new List<string> { campoAtual.Nome + " [" + campoAtual.Unidade + "]" };
-            leg.AddRange(Paleta.Rotulos(legMin, legMax));
+            leg.AddRange(paleta.Legenda(legMin, legMax).Select(x => x.texto));
             DA.SetDataList("legenda", leg);
         }
 
-        static Mesh MalhaColorida(CampoVariante c, double min, double max)
+        Paleta PaletaDe(IGH_DataAccess DA)
+        {
+            try
+            {
+                return Ler<IGH_Goo>(DA, "paleta")?.ScriptVariable() switch
+                {
+                    Paleta p => p,
+                    string s => Paleta.Achar(s),
+                    null => Paleta.Padrao,
+                    var o => throw new ArgumentException("'paleta' espera o componente Cores ou um nome (veio " + o.GetType().Name + ")"),
+                };
+            }
+            catch (Exception ex)
+            {
+                AddRuntimeMessage(GH_RuntimeMessageLevel.Warning, ex.Message + "; usando Ladybug");
+                return Paleta.Padrao;
+            }
+        }
+
+        static Mesh MalhaColorida(CampoVariante c, double min, double max, Paleta pal)
         {
             var m = new Mesh();
             var t = c.Triangulos;
             for (int i = 0; i < c.N; i++)
             {
-                var cor = Paleta.Cor(c.Valores[i], min, max);
+                var cor = pal.Cor(c.Valores[i], min, max);
                 var col = Color.FromArgb(cor[0], cor[1], cor[2]);
                 for (int k = 0; k < 3; k++)
                 {
@@ -333,16 +359,17 @@ namespace Otimiza.GH
         public override void DrawViewportWires(IGH_PreviewArgs args)
         {
             if (malhaCor == null || campoAtual == null || Locked) return;
-            // legenda à esquerda, de baixo para cima (11 faixas, como o Ladybug)
-            var rot = Paleta.Rotulos(legMin, legMax);
+            // legenda à esquerda, de baixo para cima (contínua: 11 valores, como o Ladybug; em degraus: uma
+            // caixa por faixa com o limite de baixo, e o máximo no topo só em texto)
+            var rot = paleta.Legenda(legMin, legMax);
             int h = args.Viewport.Bounds.Height, x = 20, lado = 16, y0 = h - 40;
             for (int k = 0; k < rot.Count; k++)
             {
-                double v = legMin + (legMax - legMin) * k / Math.Max(rot.Count - 1, 1);
-                var cor = Paleta.Cor(v, legMin, legMax);
+                var (_, texto, cor) = rot[k];
                 int y = y0 - (lado + 2) * k;
-                args.Display.Draw2dRectangle(new Rectangle(x, y, lado, lado), Color.Black, 1, Color.FromArgb(cor[0], cor[1], cor[2]));
-                args.Display.Draw2dText(rot[k], Color.Black, new Point2d(x + lado + 6, y + 2), false, 12);
+                if (cor != null)
+                    args.Display.Draw2dRectangle(new Rectangle(x, y, lado, lado), Color.Black, 1, Color.FromArgb(cor[0], cor[1], cor[2]));
+                args.Display.Draw2dText(texto, Color.Black, new Point2d(x + lado + 6, cor != null ? y + 2 : y + lado - 6), false, 12);
             }
             args.Display.Draw2dText(campoAtual.Nome + " [" + campoAtual.Unidade + "]", Color.Black,
                                     new Point2d(x, y0 - (lado + 2) * rot.Count - 4), false, 13);

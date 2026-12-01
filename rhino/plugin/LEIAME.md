@@ -123,11 +123,22 @@ Otimizar; `caso = nome` grava `resultados/<caso>/analise_<módulo>.json`) e `ao_
 vale só o último pedido. Durante uma otimização as análises ficam paradas.
 
 Campos (4f3b): **Sol e luz** e **Térmico** têm `campo`, `min` e `max` e devolvem `malha`
-(colorida com a paleta do Ladybug), `campo` (valor por sensor) e `legenda` (também desenhada
+(colorida com a paleta escolhida; padrão: Ladybug), `campo` (valor por sensor) e `legenda` (também desenhada
 à esquerda da vista). Campos: `radiacao` (padrão; fachada, vidro e cobertura), `horas_sol`
 (fachada, vidro, cobertura e entorno), `da` (plano de trabalho a 0,8 m), `utci_conforto`
 (padrão do Térmico se houver entorno), `utci_calor`, `utci_frio` (pessoas na praça, desenhadas
 no chão). `campo = nenhum` desliga.
+
+Cores (modificador de cor): o componente **Cores** (aba Otimiza → Análise) escolhe a paleta da
+malha e da legenda. Botão direito → `Paleta` → grupo → paleta (cada uma com uma amostra): a do
+Ladybug (padrão) e as 294 do jifto (Analíticas, Cromáticas, Naturais e as de cada análise do
+jifto, vivas e suaves). Entradas: `paleta` (nome ou `grupo / nome`, manda sobre o menu), `cores`
+(cores próprias, do mínimo ao máximo), `faixas` (0 = contínua, n = n faixas iguais) e `inverter`.
+Ligue a saída `paleta` na entrada `paleta` (a última) de Sol e luz ou Térmico; um texto com o nome
+também vale. Paletas "em degraus" (as Analíticas do jifto) pintam uma faixa por parada; a legenda
+mostra uma caixa por faixa com o limite de baixo. As paletas ficam em
+`Otimiza.Cliente/paletas.json` (embutido no .gha), extraídas do jifto 1.5.1 instalado por
+`scripts/extrair_paletas_jifto` (`dotnet run`).
 
 Conferência: `rhino/grasshopper/conferir_cena.py` monta a sala de exemplo com os componentes
 novos, as duas análises e dois Otimizar (um com cena + clima + genes, outro com as entradas

@@ -48,4 +48,8 @@
       <Private>false</Private>
     </Reference>
   </ItemGroup>
+  <ItemGroup>
+    <!-- paletas de cores (jifto + Ladybug), lidas por Paleta.Todas -->
+    <EmbeddedResource Include="..\Otimiza.Cliente\paletas.json" LogicalName="Otimiza.paletas.json" />
+  </ItemGroup>
 </Project>

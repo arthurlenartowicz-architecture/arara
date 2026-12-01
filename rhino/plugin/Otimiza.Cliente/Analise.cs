@@ -2,7 +2,7 @@
 // - CabecalhoEpw: local do EPW (linha LOCATION), para o componente Clima;
 // - Analise: métricas padrão por módulo, pedido do /avaliar e texto dos valores;
 // - CampoVariante: campo por sensor (4f3b) decodificado do /avaliar;
-// - Paleta: cores do Ladybug (Colorset.original) e a legenda.
+// - Paleta (cores e legenda): em Paletas.cs.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -154,51 +154,6 @@ namespace Otimiza.Cliente
                 a += Areas[i];
             }
             return a > 0 ? s / a : double.NaN;
-        }
-    }
-
-    /// <summary>Cores do Ladybug (Colorset.original, ColorRange): interpolação linear entre as 10
-    /// cores igualmente espaçadas, arredondamento par (como o round do Python).</summary>
-    public static class Paleta
-    {
-        public static readonly int[][] Ladybug =
-        {
-            new[] { 75, 107, 169 }, new[] { 115, 147, 202 }, new[] { 170, 200, 247 }, new[] { 193, 213, 208 },
-            new[] { 245, 239, 103 }, new[] { 252, 230, 74 }, new[] { 239, 156, 21 }, new[] { 234, 123, 0 },
-            new[] { 234, 74, 0 }, new[] { 234, 38, 0 },
-        };
-
-        /// <summary>Cor sem valor (NaN).</summary>
-        public static readonly int[] Sem = { 160, 160, 160 };
-
-        public static int[] Cor(double v, double min, double max)
-        {
-            if (double.IsNaN(v)) return Sem;
-            if (v <= min || max <= min) return Ladybug[0];
-            if (v >= max) return Ladybug[^1];
-            double t = (v - min) / (max - min) * (Ladybug.Length - 1);
-            int i = Math.Min((int)Math.Floor(t), Ladybug.Length - 2);
-            double f = t - i;
-            var a = Ladybug[i]; var b = Ladybug[i + 1];
-            return new[] { 0, 1, 2 }.Select(k => (int)Math.Round(a[k] + (b[k] - a[k]) * f)).ToArray();
-        }
-
-        /// <summary>Faixa da legenda: min/max dados (NaN = automático pelos valores finitos).</summary>
-        public static (double min, double max) Faixa(IEnumerable<float> valores, double min = double.NaN, double max = double.NaN)
-        {
-            var fin = valores.Where(x => !float.IsNaN(x) && !float.IsInfinity(x)).Select(x => (double)x).ToList();
-            double lo = double.IsNaN(min) ? (fin.Count > 0 ? fin.Min() : 0) : min;
-            double hi = double.IsNaN(max) ? (fin.Count > 0 ? fin.Max() : 1) : max;
-            return (lo, hi);
-        }
-
-        /// <summary>Textos da legenda (n divisões, de baixo para cima), como os 11 do Ladybug.</summary>
-        public static List<string> Rotulos(double min, double max, int n = 11)
-        {
-            double passo = (max - min) / Math.Max(n - 1, 1);
-            double mag = Math.Abs(max - min);
-            string fmt = mag >= 100 ? "0" : mag >= 10 ? "0.0" : mag >= 1 ? "0.00" : "0.000";
-            return Enumerable.Range(0, n).Select(i => (min + passo * i).ToString(fmt, CultureInfo.InvariantCulture)).ToList();
         }
     }
 }

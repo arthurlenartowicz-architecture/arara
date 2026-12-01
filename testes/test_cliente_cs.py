@@ -20,6 +20,7 @@ from otimiza.servidor.rede import criar
 from testes.conftest import EPWS_REAIS
 
 RAIZ = Path(__file__).resolve().parents[1]
+REFS = Path(__file__).parent / "referencias"
 PROJETO = RAIZ / "rhino" / "plugin" / "Otimiza.Testes"
 DLL = RAIZ / "rhino" / "plugin" / "bin" / "testes" / "Otimiza.Testes.dll"
 
@@ -135,6 +136,38 @@ def test_cliente_cs_contra_servidor(programa, servidor, tmp_path):
     assert an["cor_nan"] == [160, 160, 160]
     assert an["faixa_auto"] == [-1, 7] and an["faixa_dada"] == [0, 100]
     assert an["rotulos"][0] == "0" and an["rotulos"][-1] == "1500" and len(an["rotulos"]) == 11
+
+    # modificador de cor: as 294 paletas do jifto + Ladybug; cores = GetInterpolatedColor do jifto
+    pl = rel["paletas"]
+    assert pl["n"] == 295 and pl["ids_unicos"] == 295 and pl["primeira"] == "Otimiza / Ladybug"
+    assert pl["vazio_padrao"] and pl["magma"] == "Naturais / Magma" and pl["por_id"] == "Sol · vivas / Electric Light"
+    assert pl["erros"] == 2 and "Analíticas / Sunlight" in pl["msg"]
+    ref = json.loads((REFS / "jifto" / "amostras_jifto.json").read_text(encoding="utf-8"))["amostras"]
+    assert len(ref) == 27
+    for a in ref:
+        assert pl["amostras"][f"{a['grupo']} / {a['nome']}"] == a["cores"], a["nome"]
+    # n faixas: paleta em degraus = GenerateSteppedColors(n) do jifto; contínua = o gradiente em k/(n−1)
+    fj = json.loads((REFS / "jifto" / "faixas_jifto.json").read_text(encoding="utf-8"))
+    assert sum(f["degraus"] for f in fj) == 14
+    for f in fj:
+        ida = f"{f['grupo']} / {f['nome']}"
+        for n in ("2", "4", "7", "11"):
+            if f["degraus"]:
+                assert pl["faixas"][ida][n] == f[n], (ida, n)
+            else:
+                assert pl["faixas"][ida][n][0] == f[n][0] and len(pl["faixas"][ida][n]) == int(n)
+    # Sunlight em degraus (12 paradas = 11 faixas de 1/11): cor da parada de baixo; a última (#FFFFFF) só fecha
+    assert pl["sol_degraus"]
+    assert pl["sol"] == ["#5F7A92", "#5F7A92", "#739082", "#BFD352", "#FDFACE", "#FDFACE", "#FDFACE"]
+    assert pl["sol_inv"] == ["#FDFACE", "#FDFACE", "#BFD352", "#5F7A92", "#5F7A92"]
+    for inv, orig in pl["magma_inv"]:
+        assert all(abs(x - y) <= 1 for x, y in zip(inv, orig))          # float32: ±1 no corte
+    assert not pl["sol_continua"]["degraus"] and pl["sol_continua"]["meio"] not in pl["sol"]
+    assert pl["lb5_cores"] == pl["lb5_esperado"]
+    assert pl["lb5_legenda"] == ["0", "20", "40", "60", "80", "100 (sem cor)"]
+    assert pl["legenda_continua"] == an["rotulos"]
+    assert pl["pessoal"] == [127, 127, 127] and pl["pessoal_degraus"] == [[255, 0, 0], [0, 0, 255]]
+    assert pl["assinatura_muda"] and pl["nan"] == [160, 160, 160]
 
     # trabalhador com genoma diferente recusou entrar
     assert rel["w3"]["estado"] == "erro"

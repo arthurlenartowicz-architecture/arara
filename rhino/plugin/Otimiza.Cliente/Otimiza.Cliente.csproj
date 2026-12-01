@@ -10,4 +10,8 @@
     <OutputPath>..\bin\cliente\</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- paletas de cores (jifto + Ladybug), lidas por Paleta.Todas -->
+    <EmbeddedResource Include="paletas.json" LogicalName="Otimiza.paletas.json" />
+  </ItemGroup>
 </Project>
