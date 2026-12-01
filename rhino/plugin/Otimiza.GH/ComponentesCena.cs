@@ -10,6 +10,7 @@ using System.Linq;
 using Grasshopper.Kernel;
 using Grasshopper.Kernel.Types;
 using Otimiza.Cliente;
+using Otimiza.Plugin;
 using Rhino.Display;
 using Rhino.Geometry;
 
@@ -237,7 +238,7 @@ namespace Otimiza.GH
         { }
 
         public override Guid ComponentGuid => new Guid("23fd1480-a8f4-4354-ba33-e93a19287100");
-        protected override string[] Rotulos => Otimiza.GH.Geometria.Projeto;
+        protected override string[] Rotulos => Geometria.Projeto;
         protected override string Tipo => "Edifício";
 
         protected override string Descricao(string r) => r switch
@@ -259,7 +260,7 @@ namespace Otimiza.GH
         { }
 
         public override Guid ComponentGuid => new Guid("e897c79b-8cdd-4ed8-b977-949732f5a115");
-        protected override string[] Rotulos => Otimiza.GH.Geometria.Fixos;
+        protected override string[] Rotulos => Geometria.Fixos;
         protected override string Tipo => "Entorno";
 
         protected override string Descricao(string r) => r == "entorno"

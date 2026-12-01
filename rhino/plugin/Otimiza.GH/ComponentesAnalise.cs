@@ -16,52 +16,22 @@ using System.Threading.Tasks;
 using Grasshopper.Kernel;
 using Grasshopper.Kernel.Types;
 using Otimiza.Cliente;
+using Otimiza.Plugin;
 using Rhino;
 using Rhino.Display;
 using Rhino.Geometry;
 
 namespace Otimiza.GH
 {
-    /// <summary>Pasta do projeto e subida do servidor (comum ao Otimizar e às análises).</summary>
-    static class Servidor
+    /// <summary>Pasta do projeto a partir do componente (o .gha e o .gh); o resto do Servidor está no .rhp.</summary>
+    static class ServidorGH
     {
-        public const string RaizPadrao = @"C:\Users\PC\Documents\plugin-otimizacao";
-
         public static string Raiz(IGH_DocumentObject comp, Opcoes op)
         {
-            if (op.Tem("raiz")) return op.Texto("raiz", RaizPadrao);
             var candidatos = new List<string?>();
             try { candidatos.Add(Grasshopper.Instances.ComponentServer.FindAssemblyByObject(comp)?.Location); } catch { }
             candidatos.Add(comp.OnPingDocument()?.FilePath);
-            foreach (var c in candidatos)
-            {
-                if (string.IsNullOrEmpty(c)) continue;
-                for (var dir = Path.GetDirectoryName(c); !string.IsNullOrEmpty(dir); dir = Path.GetDirectoryName(dir))
-                    if (File.Exists(Path.Combine(dir, "CLAUDE.md")) && Directory.Exists(Path.Combine(dir, "src", "otimiza")))
-                        return dir;
-            }
-            return RaizPadrao;
-        }
-
-        public static void Subir(string raiz, int porta)
-        {
-            var info = new ProcessStartInfo(Path.Combine(raiz, ".venv", "Scripts", "python.exe"),
-                                            "-m otimiza.servidor --porta " + porta)
-            {
-                WorkingDirectory = raiz, UseShellExecute = false, CreateNoWindow = false,
-            };
-            info.Environment["PYTHONPATH"] = Path.Combine(raiz, "src");
-            info.Environment["PYTHONIOENCODING"] = "utf-8";
-            Process.Start(info);
-        }
-
-        /// <summary>Entradas por rótulo (todas as chaves que a Geometria espera, vazias).</summary>
-        public static Dictionary<string, List<object?>> Vazias()
-        {
-            var d = new Dictionary<string, List<object?>>();
-            foreach (var r in Geometria.Projeto.Concat(Geometria.Fixos).Concat(new[] { "barras", "apoios", "cargas", "secao" }))
-                d[r] = new List<object?>();
-            return d;
+            return Servidor.Raiz(candidatos, op);
         }
     }
 
@@ -206,7 +176,7 @@ namespace Otimiza.GH
             var p = new Pedido
             {
                 Base = pedido, Metricas = metricas, Campo = campo, Porta = porta,
-                Raiz = Servidor.Raiz(this, op), Caso = op.Tem("caso") ? op.Texto("caso", "") : null,
+                Raiz = ServidorGH.Raiz(this, op), Caso = op.Tem("caso") ? op.Texto("caso", "") : null,
             };
             p.Chave = pedido.ToJsonString() + "|" + string.Join("\n", metricas) + "|" + p.Caso;
             return p;
@@ -300,7 +270,7 @@ namespace Otimiza.GH
                 campoAtual = CampoVariante.De(r, nome);
                 (legMin, legMax) = Paleta.Faixa(campoAtual!.Valores, mn, mx);
                 paleta = pal;
-                malhaCor = MalhaColorida(campoAtual, legMin, legMax, pal);
+                malhaCor = Desenho.MalhaColorida(campoAtual, legMin, legMax, pal);
                 chaveMalha = chave;
             }
             DA.SetData("malha", malhaCor);
@@ -329,25 +299,6 @@ namespace Otimiza.GH
             }
         }
 
-        static Mesh MalhaColorida(CampoVariante c, double min, double max, Paleta pal)
-        {
-            var m = new Mesh();
-            var t = c.Triangulos;
-            for (int i = 0; i < c.N; i++)
-            {
-                var cor = pal.Cor(c.Valores[i], min, max);
-                var col = Color.FromArgb(cor[0], cor[1], cor[2]);
-                for (int k = 0; k < 3; k++)
-                {
-                    m.Vertices.Add(t[9 * i + 3 * k], t[9 * i + 3 * k + 1], t[9 * i + 3 * k + 2]);
-                    m.VertexColors.Add(col);
-                }
-                m.Faces.AddFace(3 * i, 3 * i + 1, 3 * i + 2);
-            }
-            m.Normals.ComputeNormals();
-            return m;
-        }
-
         // ---------------------------------------------------------------- desenho (malha + legenda)
         public override BoundingBox ClippingBox => malhaCor?.GetBoundingBox(false) ?? BoundingBox.Empty;
 
@@ -359,20 +310,8 @@ namespace Otimiza.GH
         public override void DrawViewportWires(IGH_PreviewArgs args)
         {
             if (malhaCor == null || campoAtual == null || Locked) return;
-            // legenda à esquerda, de baixo para cima (contínua: 11 valores, como o Ladybug; em degraus: uma
-            // caixa por faixa com o limite de baixo, e o máximo no topo só em texto)
-            var rot = paleta.Legenda(legMin, legMax);
-            int h = args.Viewport.Bounds.Height, x = 20, lado = 16, y0 = h - 40;
-            for (int k = 0; k < rot.Count; k++)
-            {
-                var (_, texto, cor) = rot[k];
-                int y = y0 - (lado + 2) * k;
-                if (cor != null)
-                    args.Display.Draw2dRectangle(new Rectangle(x, y, lado, lado), Color.Black, 1, Color.FromArgb(cor[0], cor[1], cor[2]));
-                args.Display.Draw2dText(texto, Color.Black, new Point2d(x + lado + 6, cor != null ? y + 2 : y + lado - 6), false, 12);
-            }
-            args.Display.Draw2dText(campoAtual.Nome + " [" + campoAtual.Unidade + "]", Color.Black,
-                                    new Point2d(x, y0 - (lado + 2) * rot.Count - 4), false, 13);
+            Desenho.LegendaSimples(args.Display, args.Viewport.Bounds, paleta, legMin, legMax,
+                                   campoAtual.Nome + " [" + campoAtual.Unidade + "]");
         }
     }
 

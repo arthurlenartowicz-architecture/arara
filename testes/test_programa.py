@@ -197,3 +197,33 @@ def test_motor_nao_roda_outros_modulos():
     cena = CenaLote([predio()], None, device="cpu", opcoes={"programa": {"lote": LOTE}})
     avaliar(cena, ["programa.ca", "programa.altura"], "rapido", cache)
     assert all(k.startswith("programa.") for k in cache.resultados)
+
+
+def test_detalhes_para_o_painel():
+    """4f4: /avaliar com "detalhes": ["programa"] dá a área por uso e cada par de adjacência (o diagrama do
+    painel); os pares atendidos batem com a métrica `adjacencia` da mesma planta (60%)."""
+    v = _planta()
+    s = Servico()
+    try:
+        ped = dict(versao=1, geometrias=[{"malhas": pr.malhas_de_variante(v)}], nivel="padrao",
+                   metricas=["programa.adjacencia", "programa.distancia_ponderada"], programa=PROG,
+                   detalhes=["programa"])
+        r = s.avaliar(ped)
+        d = r["detalhes"]["programa"][0]
+        assert d["areas"] == pytest.approx({"sala": 20.0, "cozinha": 2.85 * 5, "quarto": 4 * 2.85})
+        pares = {(p["a"], p["b"]): p for p in d["pares"]}
+        assert {k: p["atendido"] for k, p in pares.items()} == {
+            ("sala", "cozinha"): True, ("sala", "quarto"): True, ("cozinha", "quarto"): False,
+            ("quarto", "banheiro"): False}
+        assert pares[("quarto", "banheiro")]["distancia"] is None
+        soma = sum(p["peso"] for p in d["pares"])
+        assert 100 * sum(p["peso"] for p in d["pares"] if p["atendido"]) / soma == pytest.approx(
+            r["valores"]["programa.adjacencia"][0])
+        com_dist = [p for p in d["pares"] if p["distancia"] is not None]
+        assert sum(p["peso"] * p["distancia"] for p in com_dist) / sum(p["peso"] for p in com_dist) == pytest.approx(
+            r["valores"]["programa.distancia_ponderada"][0])
+        assert "detalhes" not in s.avaliar({k: x for k, x in ped.items() if k != "detalhes"})
+        with pytest.raises(pr.ErroProtocolo):
+            s.avaliar(dict(ped, detalhes=["sol_luz"]))
+    finally:
+        s.encerrar()

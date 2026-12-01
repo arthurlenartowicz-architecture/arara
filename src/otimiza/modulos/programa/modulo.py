@@ -171,11 +171,16 @@ def parede_comum(a: torch.Tensor, b: torch.Tensor, parede_max: float) -> float:
     return float((sobre * (paralelo & perto & mesmo_piso)).sum())
 
 
-def metricas_programa(v, prog: dict, area_construida: float) -> dict[str, float]:
+def metricas_programa(v, prog: dict, area_construida: float, detalhe: dict | None = None) -> dict[str, float]:
+    """Métricas do programa de uma variante. Com `detalhe` (dict), preenche também a área por uso e,
+    por par de adjacência, se foi atendido e a distância (para o diagrama do painel, 4f4)."""
     ambs = ambientes_de(v)
     area_uso = defaultdict(float)
     for a in ambs:
         area_uso[a["uso"]] += a["area"]
+    if detalhe is not None:
+        detalhe["areas"] = {u: float(x) for u, x in area_uso.items()}
+        detalhe["pares"] = []
     metas = prog["areas"]
     r = {}
     if metas:
@@ -193,16 +198,34 @@ def metricas_programa(v, prog: dict, area_construida: float) -> dict[str, float]
             aw = [a for a in ambs if a["uso"] == w_]
             soma_w += peso
             if not au or not aw:
+                if detalhe is not None:
+                    detalhe["pares"].append(dict(a=u, b=w_, peso=peso, atendido=False, distancia=None))
                 continue                       # uso que falta: par não atendido, sem distância
-            if any(parede_comum(x["bordas"], y["bordas"], lim["parede_max"]) >= lim["comprimento_min"] - 1e-9
-                   for x in au for y in aw):
+            ok = any(parede_comum(x["bordas"], y["bordas"], lim["parede_max"]) >= lim["comprimento_min"] - 1e-9
+                     for x in au for y in aw)
+            if ok:
                 soma_adj += peso
             d = min(float((x["centro"] - y["centro"]).norm()) for x in au for y in aw)
+            if detalhe is not None:
+                detalhe["pares"].append(dict(a=u, b=w_, peso=peso, atendido=bool(ok), distancia=d))
             soma_wd += peso * d
             soma_wd_peso += peso
         r["adjacencia"] = 100 * soma_adj / soma_w
         r["distancia_ponderada"] = soma_wd / soma_wd_peso if soma_wd_peso else float("nan")
     return r
+
+
+def detalhes_programa(cena) -> list[dict]:
+    """Por variante: área por uso e os pares de adjacência (atendido, distância). Só acrescentado ao
+    /avaliar ("detalhes": ["programa"]); as métricas não mudam."""
+    prog = programa_de(getattr(cena, "opcoes", {}).get("programa"))
+    saida = []
+    for v in cena.variantes:
+        d: dict = {}
+        if prog["areas"] or prog["adjacencias"]:
+            metricas_programa(v, prog, 0.0, d)
+        saida.append(d)
+    return saida
 
 
 # ---------------------------------------------------------------- módulo

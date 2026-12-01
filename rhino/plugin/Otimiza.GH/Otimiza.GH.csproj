@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Otimiza.gha: componente Otimizar do Grasshopper (Rhino 8, .NET 8).
-       Compila junto os arquivos do Otimiza.Cliente: um .gha só, sem dll ao lado.
+  <!-- Otimiza.gha: componentes do Grasshopper (Rhino 8, .NET 8).
+       Desde a 4f4 a biblioteca comum (Otimiza.Cliente, Otimiza.UI, geometria, servidor, desenho)
+       fica no Otimiza.Rhino.rhp, ao lado: o .gha referencia o .rhp (Private=false, não copia).
        Saída em rhino/plugin/bin/ (fora do git). Feche o Rhino antes de recompilar
        (o Grasshopper trava o .gha aberto). -->
   <PropertyGroup>
@@ -20,11 +21,9 @@
     <RhinoDir Condition="'$(RhinoDir)' == ''">C:\Program Files\Rhino 8</RhinoDir>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\Otimiza.Cliente\*.cs" Link="Cliente\%(Filename)%(Extension)" />
-    <!-- janela de Otimização (4f2): só Eto, sem Grasshopper (vai para o painel do Rhino na 4f4) -->
-    <Compile Include="..\Otimiza.UI\*.cs" Link="UI\%(Filename)%(Extension)" />
-    <!-- página dos gráficos (plotly.js local) ao lado do .gha: bin\web\ -->
-    <None Include="..\web\*.*" Link="web\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="..\Otimiza.Rhino\Otimiza.Rhino.csproj">
+      <Private>false</Private>
+    </ProjectReference>
   </ItemGroup>
   <ItemGroup>
     <Reference Include="RhinoCommon">
@@ -47,9 +46,5 @@
       <HintPath>$(RhinoDir)\Plug-ins\Grasshopper\GH_IO.dll</HintPath>
       <Private>false</Private>
     </Reference>
-  </ItemGroup>
-  <ItemGroup>
-    <!-- paletas de cores (jifto + Ladybug), lidas por Paleta.Todas -->
-    <EmbeddedResource Include="..\Otimiza.Cliente\paletas.json" LogicalName="Otimiza.paletas.json" />
   </ItemGroup>
 </Project>

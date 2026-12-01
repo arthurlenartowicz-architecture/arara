@@ -6,6 +6,7 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using Grasshopper.Kernel;
 using Otimiza.Cliente;
+using Otimiza.Plugin;
 using Rhino;
 
 namespace Otimiza.GH

@@ -14,12 +14,13 @@ using Grasshopper.Kernel;
 using Grasshopper.Kernel.Attributes;
 using Grasshopper.Kernel.Types;
 using Otimiza.Cliente;
+using Otimiza.Plugin;
 using Otimiza.UI;
 using Rhino;
 
 namespace Otimiza.GH
 {
-    public class OtimizarComponent : GH_Component, IAnfitriao
+    public class OtimizarComponent : GH_Component, IHospedeiroPainel
     {
         const string RaizPadrao = @"C:\Users\PC\Documents\plugin-otimizacao";
         const string ChaveConfig = "otimiza.janela";
@@ -126,15 +127,18 @@ namespace Otimiza.GH
             return g?.ScriptVariable() is GenesRef r ? r.Componente : (Guid?)null;
         }
 
-        /// <summary>Genoma: do componente Genes, se ligado; senão os sliders da entrada 'genoma'.</summary>
-        List<Gene> Genes()
+        /// <summary>Genoma: do componente Genes, se ligado; senão os sliders da entrada 'genoma'
+        /// (menos os que a aba Otimização do painel tirou).</summary>
+        List<Gene> Genes() => Genoma.De(FonteGenoma(), config.GenesFora);
+
+        /// <summary>Componente cujos sliders formam o genoma: o Genes ligado em 'genes' ou este.</summary>
+        GH_Component FonteGenoma()
         {
-            if (genesFonte == null) return Genoma.De(this);
+            if (genesFonte == null) return this;
             if (Params.Input.First(p => p.NickName == "genoma").SourceCount > 0)
                 throw new InvalidOperationException("ligue os sliders em 'genoma' OU o componente Genes em 'genes', não os dois");
-            var comp = OnPingDocument()?.FindObject(genesFonte.Value, true) as GH_Component
-                       ?? throw new InvalidOperationException("o componente Genes ligado em 'genes' não está no documento");
-            return Genoma.De(comp);
+            return OnPingDocument()?.FindObject(genesFonte.Value, true) as GH_Component
+                   ?? throw new InvalidOperationException("o componente Genes ligado em 'genes' não está no documento");
         }
 
         static string? EpwDoClima(IGH_DataAccess DA)
@@ -145,7 +149,7 @@ namespace Otimiza.GH
         }
 
         // ------------------------------------------------------------ servidor e pasta do projeto
-        string Raiz(Opcoes op) => Servidor.Raiz(this, op);
+        string Raiz(Opcoes op) => ServidorGH.Raiz(this, op);
 
         static void SubirServidor(string raiz, int porta) => Servidor.Subir(raiz, porta);
 
@@ -361,10 +365,45 @@ namespace Otimiza.GH
 
         public override void CreateAttributes() => m_attributes = new AtributosOtimizar(this);
 
+        public override void AddedToDocument(GH_Document document)
+        {
+            base.AddedToDocument(document);
+            Hospedeiros.Registrar(this);          // aba Otimização do painel do Rhino (4f4)
+        }
+
         public override void RemovedFromDocument(GH_Document document)
         {
             janela?.Close();
+            Hospedeiros.Remover(this);
             base.RemovedFromDocument(document);
+        }
+
+        // IHospedeiroPainel (aba Otimização do painel, 4f4)
+        string IHospedeiroPainel.Id => InstanceGuid.ToString();
+        bool IHospedeiroPainel.Vivo
+        {
+            get
+            {
+                var d = OnPingDocument();
+                return d != null && Grasshopper.Instances.DocumentServer.Any(x => x == d);
+            }
+        }
+
+        JsonArray IHospedeiroPainel.Genes() => Genoma.ParaPainel(FonteGenoma(), config.GenesFora);
+
+        void IHospedeiroPainel.MudarGene(JsonObject g)
+        {
+            string id = J.Texto(g["id"]) ?? "";
+            if (id == "") return;
+            bool usar = !(g["usar"] is JsonValue u && u.TryGetValue<bool>(out var b) && !b);
+            config.GenesFora.Remove(id);
+            if (!usar) config.GenesFora.Add(id);
+            double mn = J.Num(g["min"]), mx = J.Num(g["max"]);
+            var fonte = FonteGenoma();
+            if (!double.IsNaN(mn) || !double.IsNaN(mx))
+                OnPingDocument()?.ScheduleSolution(5, d => Genoma.Faixa(fonte, id, double.IsNaN(mn) ? (double?)null : mn,
+                                                                        double.IsNaN(mx) ? (double?)null : mx));
+            OnPingDocument()?.Modified();
         }
 
         public override bool Write(GH_IWriter writer)

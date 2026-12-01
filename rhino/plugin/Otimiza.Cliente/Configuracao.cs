@@ -63,6 +63,11 @@ namespace Otimiza.Cliente
         public int Populacao = 48;
         public int Geracoes = 20;
         public string Algoritmo = "auto";
+        // 4f4 (aba Otimização do painel): semente, modo deste Rhino e sliders tirados do genoma
+        public int Semente;
+        public string Modo = "principal";
+        /// <summary>InstanceGuid dos sliders/Value Lists ligados que NÃO entram no genoma.</summary>
+        public List<string> GenesFora = new List<string>();
 
         /// <summary>Linhas do problema do protocolo v1 ("max x.y", "x.y &lt;= v").</summary>
         public List<string> Problema()
@@ -113,9 +118,11 @@ namespace Otimiza.Cliente
             "populacao = " + Populacao.ToString(CultureInfo.InvariantCulture),
             "geracoes = " + Geracoes.ToString(CultureInfo.InvariantCulture),
             "algoritmo = " + Algoritmo,
+            "semente = " + Semente.ToString(CultureInfo.InvariantCulture),
+            "modo = " + (Modo == "trabalhador" ? "trabalhador" : "principal"),
         };
 
-        public static readonly string[] ChavesOpcoes = { "nivel", "populacao", "geracoes", "algoritmo" };
+        public static readonly string[] ChavesOpcoes = { "nivel", "populacao", "geracoes", "algoritmo", "semente", "modo" };
 
         // ------------------------------------------------------------ JSON (salvo no .gh)
         public JsonObject ParaJson() => new JsonObject
@@ -126,6 +133,8 @@ namespace Otimiza.Cliente
             ["restricoes"] = new JsonArray(Restricoes.Select(r => (JsonNode)new JsonObject
                 { ["chave"] = r.Chave, ["operador"] = r.Operador, ["valor"] = r.Valor }).ToArray()),
             ["nivel"] = Nivel, ["populacao"] = Populacao, ["geracoes"] = Geracoes, ["algoritmo"] = Algoritmo,
+            ["semente"] = Semente, ["modo"] = Modo,
+            ["genes_fora"] = new JsonArray(GenesFora.Select(g => (JsonNode)g).ToArray()),
         };
 
         public static Configuracao DeJson(JsonNode? n)
@@ -146,6 +155,9 @@ namespace Otimiza.Cliente
             c.Populacao = J.Int(d["populacao"], c.Populacao);
             c.Geracoes = J.Int(d["geracoes"], c.Geracoes);
             c.Algoritmo = J.Texto(d["algoritmo"]) ?? c.Algoritmo;
+            c.Semente = J.Int(d["semente"], 0);
+            c.Modo = J.Texto(d["modo"]) == "trabalhador" ? "trabalhador" : "principal";
+            if (d["genes_fora"] is JsonArray gf) c.GenesFora = gf.Select(x => J.Texto(x) ?? "").Where(s => s != "").ToList();
             return c;
         }
 

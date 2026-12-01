@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Otimiza.Rhino.rhp: plugin do Rhino 8 (4f4) com o painel Otimiza (Cena, uma aba por módulo,
+       Otimização) e a biblioteca comum: Otimiza.Cliente (protocolo), Otimiza.UI (janela da 4f2) e
+       o que o .gha e o painel dividem (geometria, servidor, desenho). O Otimiza.gha referencia este
+       assembly. Saída em rhino/plugin/bin/ (fora do git). Feche o Rhino antes de recompilar. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>Otimiza.Rhino</AssemblyName>
+    <RootNamespace>Otimiza.Plugin</RootNamespace>
+    <TargetExt>.rhp</TargetExt>
+    <OutputPath>..\bin\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <NoWarn>$(NoWarn);CA1416</NoWarn>
+    <RhinoDir Condition="'$(RhinoDir)' == ''">C:\Program Files\Rhino 8</RhinoDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Otimiza.Cliente\*.cs" Link="Cliente\%(Filename)%(Extension)" />
+    <Compile Include="..\Otimiza.UI\*.cs" Link="UI\%(Filename)%(Extension)" />
+    <!-- páginas (painel e gráficos da janela) e plotly.js local: bin\web\ -->
+    <None Include="..\web\*.*" Link="web\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- paletas de cores (jifto + Ladybug), lidas por Paleta.Todas -->
+    <EmbeddedResource Include="..\Otimiza.Cliente\paletas.json" LogicalName="Otimiza.paletas.json" />
+  </ItemGroup>
+  <ItemGroup>
+    <Reference Include="RhinoCommon">
+      <HintPath>$(RhinoDir)\System\RhinoCommon.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Eto">
+      <HintPath>$(RhinoDir)\System\Eto.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Rhino.UI">
+      <HintPath>$(RhinoDir)\System\Rhino.UI.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+</Project>

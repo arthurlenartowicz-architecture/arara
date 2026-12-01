@@ -1,4 +1,5 @@
-// Geometria do Grasshopper → protocolo v1 (mesmas regras do otimizar_gh.py).
+// Geometria (do Grasshopper ou do Rhino) → protocolo v1 (mesmas regras do otimizar_gh.py).
+// Comum ao Otimiza.gha e ao painel (4f4: passou do .gha para o .rhp).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -6,9 +7,9 @@ using System.Text.Json.Nodes;
 using Otimiza.Cliente;
 using Rhino.Geometry;
 
-namespace Otimiza.GH
+namespace Otimiza.Plugin
 {
-    static class Geometria
+    public static class Geometria
     {
         public static readonly string[] Projeto = { "fachada", "vidro", "cobertura", "piso", "interno" };
         public static readonly string[] Fixos = { "contexto", "entorno" };
@@ -150,6 +151,23 @@ namespace Otimiza.GH
                 d["cargas"] = new JsonArray(new JsonObject { ["pontos"] = cg, ["forca"] = f });
             }
             return d;
+        }
+
+        /// <summary>Pontos do lote em metros (curva fechada e plana; arcos e splines viram polígono com
+        /// flecha ≤ 1 cm). A curva não é alterada.</summary>
+        public static List<double[]> PontosLote(Curve c)
+        {
+            var doc = Rhino.RhinoDoc.ActiveDoc;
+            double tol = doc?.ModelAbsoluteTolerance ?? 0.001;
+            if (!c.IsClosed) throw new ArgumentException("a curva do lote precisa ser fechada");
+            if (!c.IsPlanar(Math.Max(tol, 1e-6) * 10)) throw new ArgumentException("a curva do lote precisa ser plana");
+            if (!c.TryGetPolyline(out Polyline pl))
+            {
+                var pc = c.ToPolyline(0.01 / Unidades.ParaMetro(), doc?.ModelAngleToleranceRadians ?? 0.0175, 0, 0);
+                if (pc == null || !pc.TryGetPolyline(out pl)) throw new ArgumentException("não consegui converter a curva em polígono");
+            }
+            double k = Unidades.ParaMetro();
+            return pl.Select(q => new[] { q.X * k, q.Y * k, q.Z * k }).ToList();
         }
 
         /// <summary>A variante que está no canvas agora, no formato do protocolo.</summary>

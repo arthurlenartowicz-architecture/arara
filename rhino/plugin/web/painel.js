@@ -1,0 +1,747 @@
+// Painel Otimiza no Rhino (4f4): uma página só, com um trilho de ícones (como o jifto) e uma
+// página por tema: Cena, um por módulo e Otimização. O C# manda o estado inteiro
+// (otimiza.receber({tipo: "estado", ...})) e depois só o que mudou; a página manda as ações
+// (rotular, calcular, mudar um ajuste…) por otimiza.enviar(tipo, dados). Os ajustes ficam no
+// .3dm (o C# guarda a config que a página manda). Nada aqui toca a geometria do Rhino.
+"use strict";
+const otimiza = (() => {
+  // ---------------------------------------------------------------- temas (ordem do trilho)
+  const TEMAS = [
+    { id: "cena", nome: "Cena", sub: "Clima, local e o que é edifício, entorno e contexto. Só etiquetas: a geometria nunca é alterada." },
+    { id: "sol_luz", nome: "Sol e luz", sub: "Radiação, fotovoltaico, horas de sol, luz natural (DA, sDA, UDI, ASE, DF) e ofuscamento." },
+    { id: "termico", nome: "Térmico", sub: "Compacidade, WWR, ganho solar, UTCI, cargas, consumo, conforto." },
+    { id: "carbono_custo", nome: "Carbono e custo", sub: "Carbono incorporado e operacional, custo de construção, operação e ciclo de vida." },
+    { id: "programa", nome: "Programa", sub: "Lote, índices urbanísticos e o programa de necessidades: áreas, adjacências e distâncias." },
+    { id: "estrutura", nome: "Estrutura", sub: "FEM de barras: deslocamento, utilização, massa, energia e flambagem." },
+    { id: "otimizacao", nome: "Otimização", sub: "Objetivos, restrições e genes; o otimizador pede projetos ao Grasshopper e a GPU avalia." },
+  ];
+  const ICONES = {
+    cena: '<path d="M3 17l9 4 9-4M3 17V8l9-4 9 4v9M3 8l9 4 9-4M12 12v9"/>',
+    sol_luz: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+    termico: '<path d="M10 4a2 2 0 014 0v10a4 4 0 11-4 0z"/><path d="M12 9v7"/>',
+    carbono_custo: '<path d="M5 19C5 9 11 4 20 4c0 9-5 15-15 15z"/><path d="M5 19L13 11"/>',
+    programa: '<circle cx="7" cy="8" r="4"/><circle cx="17" cy="7" r="3"/><circle cx="14" cy="17" r="4"/><path d="M10.5 10l1.5 3.5M15.5 9.8L15 13"/>',
+    estrutura: '<path d="M2 18h20M2 18l5-10 5 10 5-10 5 10M7 8h10"/>',
+    otimizacao: '<path d="M4 4v16h16"/><path d="M7 7c1 6 5 9 11 10"/><circle cx="8.5" cy="11" r="1.3"/><circle cx="12" cy="14.5" r="1.3"/><circle cx="16" cy="16.3" r="1.3"/>',
+  };
+  const ROTULOS = {
+    automatico: { nome: "Automático", cor: "#E1DCCD", dica: "faces pela normal: parede, cobertura, piso" },
+    fachada: { nome: "Fachada", cor: "#E1DCCD" }, vidro: { nome: "Vidro", cor: "#6EAAE6" },
+    cobertura: { nome: "Cobertura", cor: "#BE785A" }, piso: { nome: "Piso", cor: "#AAAAAA" },
+    interno: { nome: "Interno", cor: "#E6E6E6" },
+    entorno: { nome: "Entorno", cor: "#96C37D", dica: "chão e praças: UTCI e perda de sol" },
+    contexto: { nome: "Contexto", cor: "#96969B", dica: "só faz sombra" },
+    lote: { nome: "Lote", cor: "#E30613" }, barra: { nome: "Barra", cor: "#6D5F8A" },
+    apoio: { nome: "Apoio", cor: "#1E1E1E" }, carga: { nome: "Carga", cor: "#E0782F" },
+  };
+  const NIVEIS = [["rapido", "Rápido"], ["padrao", "Padrão"], ["validacao", "Validação"]];
+  const LENTAS = ["sol_luz.ga", "sol_luz.medi_horas"];
+  const SECOES = ["RO48.3/3.2", "RO60.3/3.2", "RO76.1/3.2", "RO88.9/4", "RO114.3/4", "RO139.7/5", "RO168.3/6"];
+  const CORES_USO = ["#2E5EAA", "#E0782F", "#3E8E5E", "#F0B400", "#6D5F8A", "#C8553D", "#5BA3B5", "#8C8A85", "#B5179E", "#7A9A3A"];
+
+  // ---------------------------------------------------------------- estado (vem do C#)
+  const estado = {
+    pagina: "cena",
+    servidor: { ok: false, texto: "servidor desligado" },
+    catalogo: { metricas: {}, campos: {} },
+    paletas: [],
+    cena: { epw: "", local: null, unidades: "m", rotulos: {}, mostrar: true, selecionados: 0 },
+    config: {},
+    resultados: {},
+    calculando: {},
+    otimizacao: { hospedeiros: [], escolhido: null, genes: [], rodando: false, progresso: null, sel: null },
+  };
+  const ui = { graf: "conv", paletaAberta: null, modoDiagrama: "mover", origem: null, ligSel: null, rolagem: {} };
+
+  // ---------------------------------------------------------------- ponte com o C#
+  let contador = 0;
+  function enviar(tipo, dados) {
+    const txt = JSON.stringify(Object.assign({ tipo }, dados || {}));
+    if (window.eto && typeof window.eto.postMessage === "function") window.eto.postMessage(txt);
+    else if (window.maquete) window.maquete.receber(JSON.parse(txt));
+    else document.title = "otimiza:" + (++contador) + ":" + txt;   // alternativa (DocumentTitleChanged)
+  }
+
+  function receber(msg) {
+    if (typeof msg === "string") msg = JSON.parse(msg);
+    switch (msg.tipo) {
+      case "estado": Object.assign(estado, msg.estado); desenhar(); break;
+      case "cena": estado.cena = msg.cena; if (estado.pagina === "cena" || msg.redesenhar) desenhar(); else barra(); break;
+      case "servidor": estado.servidor = msg.servidor; barra(); break;
+      case "calculando": estado.calculando[msg.modulo] = true; desenhar(); break;
+      case "resultado":
+        delete estado.calculando[msg.modulo];
+        estado.resultados[msg.modulo] = msg.resultado;
+        desenhar(); break;
+      case "otimizacao": Object.assign(estado.otimizacao, msg.otimizacao); if (estado.pagina === "otimizacao") desenhar(); break;
+      case "progresso":
+        estado.otimizacao.progresso = msg.progresso; estado.otimizacao.rodando = !!msg.rodando;
+        if (estado.pagina === "otimizacao") { grafico(); barraOtim(); } barra(); break;
+      case "config": estado.config[msg.modulo] = msg.config; desenhar(); break;
+      case "erro": estado.erro = msg.texto; barra(); break;
+    }
+  }
+
+  // ---------------------------------------------------------------- utilidades
+  function h(tag, props, ...filhos) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(props || {})) {
+      if (v === undefined || v === null || v === false) continue;
+      if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+      else if (k === "html") e.innerHTML = v;
+      else if (k === "style" && typeof v === "object") Object.assign(e.style, v);
+      else if (k === "valor") e.value = v;
+      else if (k === "marcado") e.checked = !!v;
+      else e.setAttribute(k, v === true ? "" : v);
+    }
+    for (const f of filhos.flat(9)) if (f !== null && f !== undefined && f !== false)
+      e.append(f instanceof Node ? f : document.createTextNode(String(f)));
+    return e;
+  }
+  const svgNS = "http://www.w3.org/2000/svg";
+  function s(tag, props, ...filhos) {
+    const e = document.createElementNS(svgNS, tag);
+    for (const [k, v] of Object.entries(props || {})) {
+      if (v === undefined || v === null) continue;
+      if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v);
+    }
+    for (const f of filhos.flat()) if (f !== null && f !== undefined) e.append(f instanceof Node ? f : document.createTextNode(String(f)));
+    return e;
+  }
+  const fmt = (x, casas) => {
+    if (x === null || x === undefined || Number.isNaN(x)) return "—";
+    const a = Math.abs(x);
+    const c = casas !== undefined ? casas : a >= 1000 ? 0 : a >= 100 ? 1 : a >= 10 ? 2 : 3;
+    return x.toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: c });
+  };
+  const tema = () => TEMAS.find(t => t.id === estado.pagina);
+  function cfg(mod) {
+    if (!estado.config[mod]) estado.config[mod] = {};
+    return estado.config[mod];
+  }
+  /** muda um ajuste e avisa o C# (que guarda no .3dm) */
+  function mudar(mod, chave, valor, redesenhar) {
+    cfg(mod)[chave] = valor;
+    enviar("config", { modulo: mod, chave, valor });
+    if (redesenhar) desenhar();
+  }
+  function metricasDe(mod) {
+    return Object.entries(estado.catalogo.metricas[mod] || {}).map(([k, m]) => Object.assign({ chave: mod + "." + k, nome: k }, m));
+  }
+  function secao(titulo, conteudo, acoes) {
+    return h("section", {}, h("h2", {}, titulo, acoes ? h("span", { class: "acoes" }, acoes) : null), conteudo);
+  }
+  function dobravel(titulo, conteudo, aberto, chave) {
+    const d = h("details", { open: (chave && ui.rolagem["d:" + chave] !== undefined ? ui.rolagem["d:" + chave] : aberto) || null },
+      h("summary", {}, h("h2", {}, titulo)), conteudo);
+    if (chave) d.addEventListener("toggle", () => { ui.rolagem["d:" + chave] = d.open; });
+    return h("section", {}, d);
+  }
+  function segmentado(opcoes, atual, aoMudar) {
+    return h("div", { class: "seg" }, opcoes.map(([v, t]) =>
+      h("button", { class: v === atual ? "ativo" : null, onclick: () => aoMudar(v) }, t)));
+  }
+  function campoNum(valor, aoMudar, props) {
+    return h("input", Object.assign({ type: "number", valor: valor ?? "", step: "any",
+      onchange: e => aoMudar(e.target.value === "" ? null : Number(e.target.value)) }, props || {}));
+  }
+  function campoTxt(valor, aoMudar, props) {
+    return h("input", Object.assign({ type: "text", valor: valor ?? "", onchange: e => aoMudar(e.target.value) }, props || {}));
+  }
+
+  // ---------------------------------------------------------------- paletas
+  function achaPaleta(id) {
+    for (const g of estado.paletas) for (const p of g.paletas) if (g.grupo + " / " + p.nome === id) return p;
+    return estado.paletas[0] && estado.paletas[0].paletas[0];
+  }
+  const hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+  const css = c => "rgb(" + c.join(",") + ")";
+  /** cor em t ∈ [0, 1], com faixas e inverter (mesma regra do Paletas.cs, aproximada para a tela) */
+  function corT(p, t, pc) {
+    pc = pc || {};
+    if (pc.inverter) t = 1 - t;
+    let paradas = p.cores.map(([x, c]) => [x, hex(c)]);
+    if (pc.cores && pc.cores.length >= 2) paradas = pc.cores.map((c, i) => [i / (pc.cores.length - 1), hex(c)]);
+    const degraus = p.degraus && !(pc.cores && pc.cores.length);
+    if (pc.faixas > 1) t = Math.min(Math.floor(t * pc.faixas), pc.faixas - 1) / (pc.faixas - 1);
+    t = Math.max(0, Math.min(1, t));
+    for (let i = 1; i < paradas.length; i++) {
+      const [x0, c0] = paradas[i - 1], [x1, c1] = paradas[i];
+      if (t <= x1 || i === paradas.length - 1) {
+        if (degraus && !(pc.faixas > 1)) return c0;
+        const f = x1 > x0 ? Math.max(0, Math.min(1, (t - x0) / (x1 - x0))) : 0;
+        return c0.map((a, k) => Math.round(a + (c1[k] - a) * f));
+      }
+    }
+    return paradas[paradas.length - 1][1];
+  }
+  function gradienteCss(p, pc) {
+    const n = 48, partes = [];
+    for (let i = 0; i <= n; i++) partes.push(css(corT(p, i / n, pc)) + " " + (100 * i / n).toFixed(1) + "%");
+    return "linear-gradient(90deg," + partes.join(",") + ")";
+  }
+
+  // ---------------------------------------------------------------- trilho
+  function trilho() {
+    const nav = document.getElementById("trilho");
+    nav.innerHTML = "";
+    TEMAS.forEach((t, i) => {
+      const b = h("button", { class: t.id === estado.pagina ? "ativo" : null, title: t.nome,
+        onclick: () => { ui.rolagem[estado.pagina] = document.getElementById("pagina").scrollTop;
+          estado.pagina = t.id; enviar("pagina", { pagina: t.id }); desenhar(); } });
+      b.innerHTML = '<span class="cor" style="background:var(--t-' + t.id + ')"></span><svg viewBox="0 0 24 24">' + ICONES[t.id] + "</svg>";
+      b.append(h("span", { class: "n" }, String(i).padStart(2, "0")));
+      nav.append(b);
+      if (i === 0) nav.append(h("div", { style: { height: "1px", background: "#3a3a3a", margin: "4px 10px" } }));
+      if (i === TEMAS.length - 2) nav.append(h("div", { class: "espaco" }));
+    });
+  }
+
+  function barra() {
+    const e = document.getElementById("estado");
+    const ponto = e.querySelector(".ponto");
+    const ocupado = Object.keys(estado.calculando).length > 0 || estado.otimizacao.rodando;
+    ponto.className = "ponto" + (ocupado ? " ocupado" : estado.servidor.ok ? " ok" : "");
+    let t = estado.erro ? "Erro: " + estado.erro : estado.servidor.texto;
+    if (Object.keys(estado.calculando).length) t = "calculando " + Object.keys(estado.calculando).map(m => TEMAS.find(x => x.id === m).nome).join(", ") + "…";
+    document.getElementById("estado-texto").textContent = t;
+    document.getElementById("estado-dir").textContent = estado.cena.selecionados ? estado.cena.selecionados + " selecionado(s)" : "";
+  }
+
+  // ---------------------------------------------------------------- página
+  function desenhar() {
+    trilho();
+    const t = tema();
+    const pag = document.getElementById("pagina");
+    const rol = pag.scrollTop;
+    pag.innerHTML = "";
+    document.documentElement.style.setProperty("--tema", "var(--t-" + t.id + ")");
+    pag.append(h("div", { class: "cab" },
+      h("div", { class: "indice" }, String(TEMAS.indexOf(t)).padStart(2, "0") + " / " + String(TEMAS.length - 1).padStart(2, "0")),
+      h("h1", {}, t.nome), h("div", { class: "fio" }), h("p", {}, t.sub)));
+    const especial = { cena: paginaCena, programa: paginaPrograma, otimizacao: paginaOtimizacao }[t.id];
+    if (especial) especial(pag); else paginaModulo(pag, t.id);
+    pag.scrollTop = rol;
+    barra();
+  }
+
+  // ================================================================ CENA
+  function paginaCena(pag) {
+    const c = estado.cena, l = c.local;
+    pag.append(secao("Clima", [
+      l ? h("div", {}, h("div", { style: { fontSize: "23px", fontWeight: 700, letterSpacing: "-.01em" } }, l.cidade),
+            h("div", { class: "nota", style: { marginTop: "2px" } }, [l.estado, l.pais].filter(Boolean).join(" · ") + " · lat " + fmt(l.lat, 3) + "° · lon " +
+              fmt(l.lon, 3) + "° · UTC" + (l.fuso >= 0 ? "+" : "") + fmt(l.fuso, 1) + " · " + fmt(l.alt, 0) + " m"))
+        : h("div", { class: "nota" }, "Nenhum EPW escolhido."),
+      h("div", { class: "nota", style: { wordBreak: "break-all" } }, c.epw || ""),
+      h("div", { class: "acoes-linha" }, h("button", { class: "btn", onclick: () => enviar("escolher_epw") }, "Escolher EPW…")),
+    ]));
+    const grupo = (titulo, chaves) => [h("div", { class: "rotulo", style: { marginTop: "8px" } }, titulo),
+      h("div", { class: "rotulos" }, chaves.map(k => h("button", { title: ROTULOS[k].dica || "", onclick: () => enviar("rotular", { rotulo: k }) },
+        h("span", { class: "amostra", style: { background: ROTULOS[k].cor } }), ROTULOS[k].nome)))];
+    pag.append(secao("Marcar a seleção como", [
+      h("p", { class: "nota", style: { marginTop: 0 } }, "Selecione objetos no Rhino e clique num rótulo. Fica só uma etiqueta no objeto (",
+        h("b", {}, "otimiza.rotulo"), "); Ctrl+Z desfaz."),
+      grupo("Edifício analisado", ["automatico", "fachada", "vidro", "cobertura", "piso", "interno"]),
+      grupo("Arredores", ["entorno", "contexto"]),
+      h("div", { class: "acoes-linha" },
+        h("button", { class: "btn", onclick: () => enviar("limpar_rotulo") }, "Tirar o rótulo da seleção")),
+    ]));
+    const linhas = Object.entries(ROTULOS).filter(([k]) => c.rotulos[k]).map(([k, r]) => {
+      const x = c.rotulos[k];
+      return h("tr", {}, h("td", {}, h("span", { class: "amostra", style: { background: r.cor, marginRight: "7px" } }), r.nome),
+        h("td", { class: "num" }, x.n), h("td", { class: "num" }, fmt(x.area, 1)),
+        h("td", { class: "num" }, h("button", { class: "icone-btn", title: "selecionar no Rhino", onclick: () => enviar("selecionar", { rotulo: k }) }, "⌖")));
+    });
+    const tot = Object.values(c.rotulos).reduce((a, x) => [a[0] + x.n, a[1] + x.area], [0, 0]);
+    pag.append(secao("Cena", [
+      linhas.length ? h("table", {}, h("tr", {}, h("th", {}, "rótulo"), h("th", { class: "num" }, "objetos"), h("th", { class: "num" }, "área m²"), h("th", {})),
+          linhas, h("tr", { class: "total" }, h("td", {}, "Total"), h("td", { class: "num" }, tot[0]), h("td", { class: "num" }, fmt(tot[1], 1)), h("td", {})))
+        : h("div", { class: "nota" }, "Nenhum objeto marcado ainda."),
+      h("label", { class: "marca", style: { marginTop: "10px" } },
+        h("input", { type: "checkbox", marcado: c.mostrar, onchange: e => enviar("mostrar_rotulos", { sim: e.target.checked }) }),
+        "Mostrar os rótulos na vista (cores acima)"),
+      (c.avisos || []).map(a => h("div", { class: "aviso" }, a)),
+      h("p", { class: "nota" }, "Objetos escondidos, trancados ou em layer desligada ", h("b", {}, "continuam"),
+        " na cena: a cena é lida pelas etiquetas, não pela visibilidade. Unidades do modelo: " + c.unidades + "."),
+    ]));
+    pag.append(geral());
+  }
+
+  /** ajustes comuns a todos os temas (opcoes do GH: porta, malha, caso) */
+  function geral() {
+    const g = cfg("geral");
+    return dobravel("Servidor e malha", h("div", { class: "campos" },
+      h("label", {}, "Porta"), campoNum(g.porta ?? 8765, v => mudar("geral", "porta", v)),
+      h("label", {}, "Malha dos Breps"), h("select", { onchange: e => mudar("geral", "malha", e.target.value) },
+        [["minima", "mínima (faces planas inteiras)"], ["rapida", "rápida"], ["padrao", "padrão"], ["qualidade", "qualidade"]]
+          .map(([v, t]) => h("option", { value: v, selected: (g.malha || "minima") === v || null }, t))),
+      h("label", {}, "Caso (gravar)"), campoTxt(g.caso, v => mudar("geral", "caso", v), { placeholder: "vazio = não grava" }),
+      h("label", {}, "Pasta do projeto"), campoTxt(g.raiz, v => mudar("geral", "raiz", v), { placeholder: "automática" })), false, "geral");
+  }
+
+  // ================================================================ MÓDULO (sol_luz, termico, carbono_custo, estrutura)
+  function paginaModulo(pag, mod) {
+    const c = cfg(mod);
+    if (mod === "estrutura") pag.append(secao("Marcar a seleção como", [
+      h("div", { class: "rotulos" }, ["barra", "apoio", "carga"].map(k => h("button", { onclick: () => enviar("rotular", { rotulo: k }) },
+        h("span", { class: "amostra", style: { background: ROTULOS[k].cor } }), ROTULOS[k].nome))),
+      h("p", { class: "nota" }, "Barras: linhas ou curvas (polilinhas viram segmentos). Apoios e cargas: pontos."),
+    ]));
+    pag.append(secaoMetricas(mod));
+    pag.append(secao("Precisão", segmentado(NIVEIS, c.nivel || "rapido", v => mudar(mod, "nivel", v, true))));
+    if (mod === "sol_luz" || mod === "termico") pag.append(secaoMateriais(mod));
+    if (mod === "carbono_custo") pag.append(secao("Fatores", [
+      h("div", { class: "campos" }, h("label", {}, "Tabela"), campoTxt(c.fatores, v => mudar(mod, "fatores", v), { placeholder: "padrão (fatores.json)" })),
+      h("div", { class: "acoes-linha" }, h("button", { class: "btn", onclick: () => enviar("escolher_arquivo", { modulo: mod, chave: "fatores" }) }, "Escolher…"),
+        h("button", { class: "btn", onclick: () => enviar("copiar_fatores") }, "Copiar o padrão para editar")),
+      h("p", { class: "nota" }, "Carbono ICE v3.0 e custos em ordem de grandeza (ver fatores.json). Sem GPU: os três níveis dão o mesmo valor."),
+    ]));
+    if (mod === "estrutura") pag.append(secao("Barras e cargas", h("div", { class: "campos" },
+      h("label", {}, "Seção"), h("select", { onchange: e => mudar(mod, "secao", e.target.value) },
+        SECOES.map(x => h("option", { selected: (c.secao || "RO114.3/4") === x || null }, x))),
+      h("label", {}, "Tipo"), segmentado([["portico", "Pórtico"], ["trelica", "Treliça"]], c.trelica ? "trelica" : "portico", v => mudar(mod, "trelica", v === "trelica", true)),
+      h("label", {}, "Apoios"), segmentado([["articulado", "Articulado"], ["engastado", "Engastado"]], c.apoio || "articulado", v => mudar(mod, "apoio", v, true)),
+      h("label", {}, "Força kN (x, y, z)"), h("div", { class: "linha3" }, [0, 1, 2].map(i => campoNum((c.forca || [0, 0, -10])[i], v => {
+        const f = (c.forca || [0, 0, -10]).slice(); f[i] = v ?? 0; mudar(mod, "forca", f);
+      }))),
+      h("label", {}, "Gravidade m/s²"), campoNum(c.gravidade ?? 9.81, v => mudar(mod, "gravidade", v), { title: "0 = sem peso próprio" }))));
+    if (estado.catalogo.campos[mod]) pag.append(secaoCampo(mod));
+    pag.append(secaoCalcular(mod));
+    pag.append(secaoResultado(mod));
+    pag.append(dobravel("Opções avançadas", [
+      h("div", { class: "rotulo" }, "chave = valor (as mesmas do painel opcoes do Grasshopper)"),
+      h("textarea", { valor: c.opcoes || "", placeholder: "ex.: rho_entorno = 0.2", onchange: e => mudar(mod, "opcoes", e.target.value) }),
+    ], false, mod + ":av"));
+  }
+
+  function secaoMetricas(mod) {
+    const c = cfg(mod), lista = metricasDe(mod);
+    const padrao = lista.filter(m => !LENTAS.includes(m.chave)).map(m => m.chave);
+    const marcadas = c.metricas || padrao;
+    return dobravel("Métricas · " + marcadas.length + " de " + lista.length, [
+      h("div", { class: "acoes-linha", style: { marginTop: 0, marginBottom: "6px" } },
+        h("button", { class: "btn", onclick: () => mudar(mod, "metricas", lista.map(m => m.chave), true) }, "Todas"),
+        h("button", { class: "btn", onclick: () => mudar(mod, "metricas", padrao, true) }, "Padrão"),
+        h("button", { class: "btn", onclick: () => mudar(mod, "metricas", [], true) }, "Nenhuma")),
+      h("div", { class: "metricas" }, lista.map(m => h("label", { class: "m", title: m.descricao },
+        h("input", { type: "checkbox", marcado: marcadas.includes(m.chave), onchange: e => {
+          const nova = marcadas.filter(x => x !== m.chave); if (e.target.checked) nova.push(m.chave); mudar(mod, "metricas", nova, true);
+        } }),
+        h("span", { class: "nome" }, m.nome, LENTAS.includes(m.chave) ? h("span", { class: "tag" }, "lenta") : null),
+        h("span", { class: "un" }, m.unidade + " " + (m.sentido === "max" ? "↑" : "↓"))))),
+    ], false, mod + ":m");
+  }
+
+  function secaoMateriais(mod) {
+    const c = cfg(mod), m = c.materiais || {};
+    const ajusta = (k, v) => { const n = Object.assign({}, m); if (v === null) delete n[k]; else n[k] = v; mudar(mod, "materiais", n); };
+    const item = (k, nome, ph) => [h("label", {}, nome), campoNum(m[k], v => ajusta(k, v), { placeholder: ph, min: 0, max: 1, step: 0.01 })];
+    return dobravel("Materiais", [h("div", { class: "campos" },
+      item("rho_fachada", "Refletância fachada", "0,5"), item("rho_interno", "Refletância interno", "0,5"),
+      item("rho_piso", "Refletância piso", "0,2"), item("rho_cobertura", "Refletância cobertura", "0,8"),
+      item("rho_entorno", "Refletância entorno", "0,2"), item("rho_contexto", "Refletância contexto", "0,35"),
+      item("tau_vidro", "Transmitância vidro", "0,64")),
+      h("p", { class: "nota" }, "Vazio = o padrão do Honeybee (o mesmo dos componentes).")], false, mod + ":mat");
+  }
+
+  function secaoCampo(mod) {
+    const c = cfg(mod), campos = Object.entries(estado.catalogo.campos[mod] || {});
+    const pc = c.paleta || {}, p = achaPaleta(pc.nome || "Otimiza / Ladybug");
+    const mudaPal = (k, v) => { const n = Object.assign({}, pc); n[k] = v; mudar(mod, "paleta", n, true); };
+    const lista = ui.paletaAberta === mod ? h("div", { class: "paletas" }, estado.paletas.map(g => [
+      h("div", { class: "g" }, g.grupo),
+      g.paletas.map(q => h("div", { class: "p" + (q === p ? " sel" : ""), onclick: () => { ui.paletaAberta = null; mudaPal("nome", g.grupo + " / " + q.nome); } },
+        h("span", {}, q.nome + (q.degraus ? " · " + (q.cores.length - 1) + " faixas" : "")),
+        h("div", { class: "faixa", style: { background: gradienteCss(q, {}) } })))])) : null;
+    const res = estado.resultados[mod] && estado.resultados[mod].legenda;
+    // depois de calcular, a faixa mostra as cores que o Rhino usou (paleta com faixas/inverter já aplicados)
+    const pReal = res && res.cores ? { cores: res.cores, degraus: res.degraus } : null;
+    return secao("Campo sobre o modelo", [
+      h("div", { class: "campos" },
+        h("label", {}, "Campo"), h("select", { onchange: e => mudar(mod, "campo", e.target.value, true) },
+          campos.map(([k, x]) => h("option", { value: k, selected: (c.campo || campos[0][0]) === k || null }, k.replace(/_/g, " ") + " · " + x.unidade)),
+          h("option", { value: "nenhum", selected: c.campo === "nenhum" || null }, "nenhum")),
+        h("label", {}, "Mínimo · máximo"), h("div", { class: "linha2" },
+          campoNum(c.min, v => mudar(mod, "min", v), { placeholder: "auto" }), campoNum(c.max, v => mudar(mod, "max", v), { placeholder: "auto" })),
+        h("label", {}, "Paleta"), h("button", { class: "btn", style: { padding: "4px 6px" }, onclick: () => { ui.paletaAberta = ui.paletaAberta === mod ? null : mod; desenhar(); } },
+          (pc.nome || "Otimiza / Ladybug").split(" / ").pop() + "  ▾"),
+      ),
+      lista,
+      h("div", { style: { marginTop: "8px" } }, h("div", { class: "faixa", style: { background: pReal ? gradienteCss(pReal, {}) : gradienteCss(p, pc) } }),
+        h("div", { class: "legenda-previa" }, h("span", {}, res ? fmt(res.min) : "mín."), h("span", {}, res ? res.nome + " · " + res.unidade : ""), h("span", {}, res ? fmt(res.max) : "máx."))),
+      h("div", { class: "campos", style: { marginTop: "8px" } },
+        h("label", {}, "Faixas"), campoNum(pc.faixas, v => mudaPal("faixas", v), { min: 0, step: 1, placeholder: "como a paleta", title: "vazio = como a paleta; 0 = contínua; n = n faixas iguais" }),
+        h("label", {}, "Inverter"), h("label", { class: "marca" }, h("input", { type: "checkbox", marcado: pc.inverter, onchange: e => mudaPal("inverter", e.target.checked) }), "do máximo ao mínimo"),
+        h("label", {}, "Cores próprias"), h("div", { class: "cores-proprias" },
+          (pc.cores || []).map((cor, i) => h("input", { type: "color", valor: cor, title: "clique para mudar; botão direito remove",
+            onchange: e => { const n = pc.cores.slice(); n[i] = e.target.value; mudaPal("cores", n); },
+            oncontextmenu: e => { e.preventDefault(); mudaPal("cores", pc.cores.filter((_, j) => j !== i)); } })),
+          h("button", { class: "btn", style: { padding: "2px 7px" }, onclick: () => mudaPal("cores", (pc.cores || []).concat([(pc.cores || []).length ? "#ffffff" : "#1e1e1e"])) }, "+"),
+          (pc.cores || []).length ? h("button", { class: "icone-btn", onclick: () => mudaPal("cores", []) }, "limpar") : null)),
+    ]);
+  }
+
+  function secaoCalcular(mod) {
+    const c = cfg(mod), ocupado = !!estado.calculando[mod];
+    return h("section", {},
+      h("button", { class: "principal", disabled: ocupado || null, onclick: () => enviar("calcular", { modulo: mod }) },
+        ocupado ? "Calculando…" : "Calcular", h("span", { class: "seta" }, "→")),
+      h("div", { class: "acoes-linha" },
+        h("button", { class: "btn", onclick: () => enviar("limpar_resultado", { modulo: mod }) }, "Limpar a vista"),
+        h("label", { class: "marca", style: { flex: 1, alignItems: "center", paddingLeft: "6px" } },
+          h("input", { type: "checkbox", marcado: c.ao_vivo, onchange: e => mudar(mod, "ao_vivo", e.target.checked) }), "Recalcular ao mudar a cena")));
+  }
+
+  function secaoResultado(mod) {
+    const r = estado.resultados[mod];
+    const cat = estado.catalogo.metricas[mod] || {};
+    if (r && r.erro) return secao("Resultado", h("div", { class: "aviso" }, r.erro));
+    if (!r || !r.valores) return secao("Resultado", h("div", { class: "resultado" }, h("div", { class: "vazio" }, "Ainda não calculado.")));
+    return secao("Resultado", [
+      h("div", { class: "resultado" }, Object.entries(r.valores).map(([k, v]) => {
+        const nome = k.split(".")[1], m = cat[nome] || {};
+        return h("div", { class: "r", title: m.descricao || "" }, h("div", { class: "nome" }, nome.replace(/_/g, " ")),
+          h("div", { class: "val" }, fmt(v), h("small", {}, m.unidade || "")));
+      })),
+      h("div", { class: "tempo" }, "Calculado em " + fmt(r.tempo, 2) + " s · nível " + (r.nivel || "") + (r.caso ? " · gravado em resultados/" + r.caso : "")),
+    ]);
+  }
+
+  // ================================================================ PROGRAMA
+  function paginaPrograma(pag) {
+    const mod = "programa", c = cfg(mod);
+    if (!c.usos) c.usos = [];
+    if (!c.adjacencias) c.adjacencias = [];
+    const res = estado.resultados[mod];
+    pag.append(secao("Lote", [
+      h("div", { class: "nota", style: { marginTop: 0 } }, estado.cena.lote ? "Lote: " + fmt(estado.cena.lote.area, 1) + " m² · " + estado.cena.lote.descricao : "Nenhuma curva marcada como lote."),
+      h("div", { class: "acoes-linha" }, h("button", { class: "btn", onclick: () => enviar("rotular", { rotulo: "lote" }) }, "Marcar a curva selecionada como lote")),
+    ]));
+    // usos
+    const mudaUsos = () => mudar(mod, "usos", c.usos);
+    const real = (res && res.areas) || {};
+    pag.append(secao("Usos e áreas-meta", [
+      h("table", {}, h("tr", {}, h("th", {}), h("th", {}, "uso"), h("th", { class: "num" }, "meta m²"), h("th", { class: "num" }, "real m²"), h("th", {})),
+        c.usos.map((u, i) => h("tr", {},
+          h("td", { style: { width: "18px" } }, h("input", { type: "color", valor: u.cor, style: { width: "14px", height: "14px", border: 0, padding: 0, background: "none" },
+            onchange: e => { u.cor = e.target.value; mudaUsos(); desenhar(); } })),
+          h("td", {}, campoTxt(u.nome, v => renomeia(u, v))),
+          h("td", { class: "num", style: { width: "64px" } }, campoNum(u.area, v => { u.area = v || 0; mudaUsos(); desenhar(); }, { style: { textAlign: "right" } })),
+          h("td", { class: "num", style: { width: "56px", color: real[u.nome] !== undefined && Math.abs(real[u.nome] - u.area) > 0.05 * u.area ? "var(--vermelho)" : null } }, real[u.nome] !== undefined ? fmt(real[u.nome], 1) : "—"),
+          h("td", { class: "num", style: { width: "18px" } }, h("button", { class: "icone-btn", title: "remover", onclick: () => {
+            c.usos.splice(i, 1); c.adjacencias = c.adjacencias.filter(a => a.a !== u.nome && a.b !== u.nome);
+            mudaUsos(); mudar(mod, "adjacencias", c.adjacencias, true); } }, "✕")))),
+        h("tr", { class: "total" }, h("td", {}), h("td", {}, "Total"), h("td", { class: "num" }, fmt(c.usos.reduce((a, u) => a + (u.area || 0), 0), 1)),
+          h("td", { class: "num" }, Object.keys(real).length ? fmt(Object.values(real).reduce((a, x) => a + x, 0), 1) : "—"), h("td", {}))),
+      h("div", { class: "acoes-linha" }, h("button", { class: "btn", onclick: () => {
+        let n = 1; while (c.usos.some(u => u.nome === "uso" + n)) n++;
+        c.usos.push({ nome: "uso" + n, area: 12, cor: CORES_USO[c.usos.length % CORES_USO.length] }); mudaUsos(); desenhar(); } }, "+ uso")),
+    ]));
+    function renomeia(u, v) {
+      v = v.trim(); if (!v || c.usos.some(x => x !== u && x.nome === v)) { desenhar(); return; }
+      for (const a of c.adjacencias) { if (a.a === u.nome) a.a = v; if (a.b === u.nome) a.b = v; }
+      enviar("renomear_uso", { de: u.nome, para: v });
+      u.nome = v; mudaUsos(); mudar(mod, "adjacencias", c.adjacencias, true);
+    }
+    // diagrama
+    pag.append(secao("Diagrama de adjacências", [diagrama(c, res), editorLigacao(c)],
+      [h("a", { onclick: () => { organizar(c, 200); mudaUsos(); desenhar(); } }, "organizar")]));
+    // ambientes
+    pag.append(secao("Ambientes no modelo", [
+      h("p", { class: "nota", style: { marginTop: 0 } }, "Selecione pisos no Rhino e clique no uso: o piso recebe a etiqueta ", h("b", {}, "otimiza.ambiente"),
+        ". Pisos sem uso contam como circulação."),
+      h("div", { class: "rotulos" }, c.usos.map(u => h("button", { onclick: () => enviar("nomear_ambiente", { uso: u.nome }) },
+        h("span", { class: "amostra", style: { background: u.cor } }), u.nome))),
+      h("div", { class: "acoes-linha" }, h("button", { class: "btn", onclick: () => enviar("nomear_ambiente", { uso: null }) }, "Tirar o uso da seleção"),
+        h("label", { class: "marca", style: { flex: 1, alignItems: "center", paddingLeft: "6px" } },
+          h("input", { type: "checkbox", marcado: c.mostrar_ambientes ?? true, onchange: e => mudar(mod, "mostrar_ambientes", e.target.checked) }), "Cores dos usos na vista")),
+    ]));
+    // limites
+    pag.append(dobravel("Critérios de adjacência", h("div", { class: "campos" },
+      h("label", {}, "Parede máx. m"), campoNum(c.parede_max ?? 0.4, v => mudar(mod, "parede_max", v), { title: "maior distância entre as bordas dos pisos" }),
+      h("label", {}, "Contato mín. m"), campoNum(c.comprimento_min ?? 0.8, v => mudar(mod, "comprimento_min", v), { title: "trecho comum mínimo (cabe uma porta)" })), false, "prog:crit"));
+    pag.append(secaoMetricas(mod));
+    pag.append(secao("Precisão", segmentado(NIVEIS, c.nivel || "rapido", v => mudar(mod, "nivel", v, true))));
+    pag.append(secaoCalcular(mod));
+    // resultado: índices + barras
+    if (res && res.valores) {
+      const v = res.valores, lim = c.limites || {};
+      const card = (k, nome, un, casas, limite) => {
+        const x = v["programa." + k]; if (x === undefined) return null;
+        const falha = limite && ((limite[0] === "<=" && x > limite[1]) || (limite[0] === ">=" && x < limite[1]));
+        return h("div", { class: falha ? "falha" : null }, h("div", { class: "l" }, nome), h("div", { class: "v" }, fmt(x, casas), h("small", { style: { fontSize: "11.5px", fontWeight: 400 } }, " " + un)),
+          h("div", { class: "lim" }, limite ? "limite " + limite[0].replace("<=", "≤").replace(">=", "≥") + " " + fmt(limite[1]) : " "));
+      };
+      pag.append(secao("Índices urbanísticos", h("div", { class: "indices" },
+        card("ca", "CA", "", 2, lim.ca), card("taxa_ocupacao", "Taxa de ocupação", "%", 1, lim.taxa_ocupacao),
+        card("altura", "Altura", "m", 2, lim.altura), card("recuo_min", "Recuo mínimo", "m", 2, lim.recuo_min),
+        card("area_construida", "Área construída", "m²", 1), card("eficiencia_planta", "Eficiência", "", 2))));
+      pag.append(secao("Programa atendido", [
+        h("div", { class: "barras" }, c.usos.map(u => {
+          const r = real[u.nome] || 0, mx = Math.max(...c.usos.map(x => Math.max(x.area, real[x.nome] || 0))) || 1;
+          return h("div", { class: "b" }, h("span", {}, u.nome), h("div", { class: "trilha" },
+            h("div", { class: "real", style: { width: (100 * r / mx) + "%", background: u.cor } }),
+            h("div", { class: "meta", style: { left: (100 * u.area / mx) + "%" } })), h("span", { class: "pct" }, u.area ? fmt(100 * r / u.area, 0) + "%" : "—"));
+        })),
+        h("p", { class: "nota" }, "Barra = área real; traço = meta."),
+        h("div", { class: "resultado" }, ["atendimento_programa", "desvio_programa", "adjacencia", "distancia_ponderada"].filter(k => v["programa." + k] !== undefined).map(k =>
+          h("div", { class: "r" }, h("div", { class: "nome" }, k.replace(/_/g, " ")),
+            h("div", { class: "val" }, fmt(v["programa." + k]), h("small", {}, ((estado.catalogo.metricas.programa || {})[k] || {}).unidade || ""))))),
+        h("div", { class: "tempo" }, "Calculado em " + fmt(res.tempo, 2) + " s"),
+      ]));
+    } else pag.append(secaoResultado(mod));
+    pag.append(dobravel("Arquivo", [
+      h("div", { class: "campos" }, h("label", {}, "programa.json"), campoTxt(c.necessidades, v => mudar(mod, "necessidades", v), { placeholder: "nenhum (usa esta aba)" })),
+      h("div", { class: "acoes-linha" }, h("button", { class: "btn", onclick: () => enviar("importar_programa") }, "Importar…"),
+        h("button", { class: "btn", onclick: () => enviar("exportar_programa") }, "Exportar…")),
+      h("p", { class: "nota" }, "O mesmo formato dos componentes Lote e Programa do Grasshopper."),
+    ], false, "prog:arq"));
+  }
+
+  /** raio da bolha (área da bolha ∝ área-meta) */
+  function raios(c, W, H) {
+    const tot = c.usos.reduce((a, u) => a + Math.max(u.area || 0, 1), 0) || 1;
+    const k = Math.sqrt(0.2 * W * H / (Math.PI * tot));
+    return c.usos.map(u => Math.max(13, k * Math.sqrt(Math.max(u.area || 0, 1))));
+  }
+
+  function organizar(c, passos) {
+    const W = 400, H = 300, r = raios(c, W, H), n = c.usos.length;
+    c.usos.forEach((u, i) => { if (u.x === undefined) { u.x = W / 2 + 110 * Math.cos(2 * Math.PI * i / n); u.y = H / 2 + 90 * Math.sin(2 * Math.PI * i / n); } });
+    const idx = Object.fromEntries(c.usos.map((u, i) => [u.nome, i]));
+    for (let it = 0; it < passos; it++) {
+      const f = c.usos.map(() => [0, 0]);
+      for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+        const a = c.usos[i], b = c.usos[j]; let dx = b.x - a.x, dy = b.y - a.y; const d = Math.hypot(dx, dy) || 0.01;
+        const sep = r[i] + r[j] + 26;
+        if (d < sep) { const p = (sep - d) / d * 0.5; f[i][0] -= dx * p; f[i][1] -= dy * p; f[j][0] += dx * p; f[j][1] += dy * p; }
+      }
+      for (const l of c.adjacencias) {
+        const i = idx[l.a], j = idx[l.b]; if (i === undefined || j === undefined) continue;
+        const a = c.usos[i], b = c.usos[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 0.01;
+        const alvo = r[i] + r[j] + 34, p = (d - alvo) / d * 0.08 * (l.peso || 1);
+        f[i][0] += dx * p; f[i][1] += dy * p; f[j][0] -= dx * p; f[j][1] -= dy * p;
+      }
+      c.usos.forEach((u, i) => { u.x = Math.max(r[i], Math.min(W - r[i], u.x + f[i][0] + (W / 2 - u.x) * 0.005));
+        u.y = Math.max(r[i], Math.min(H - r[i], u.y + f[i][1] + (H / 2 - u.y) * 0.005)); });
+    }
+    c.usos.forEach(u => { u.x = Math.round(u.x); u.y = Math.round(u.y); });
+  }
+
+  function diagrama(c, res) {
+    const W = 400, H = 300;
+    if (c.usos.some(u => u.x === undefined)) organizar(c, 120);
+    const r = raios(c, W, H), idx = Object.fromEntries(c.usos.map((u, i) => [u.nome, i]));
+    const pares = (res && res.pares) || {};
+    const svg = s("svg", { viewBox: `0 0 ${W} ${H}` });
+    const pt = e => { const m = svg.getScreenCTM().inverse(), p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(m); };
+    // grade suíça de fundo (pontos)
+    for (let x = 20; x < W; x += 40) for (let y = 20; y < H; y += 40) svg.append(s("circle", { cx: x, cy: y, r: 0.9, fill: "#6A6A67" }));
+    c.adjacencias.forEach((l, k) => {
+      const i = idx[l.a], j = idx[l.b]; if (i === undefined || j === undefined) return;
+      const a = c.usos[i], b = c.usos[j], st = pares[l.a + "|" + l.b] ?? pares[l.b + "|" + l.a];
+      const sel = ui.ligSel === k;
+      svg.append(s("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, "data-a": l.a, "data-b": l.b, class: "ligacao" + (st === false ? " falha" : ""),
+        "stroke-width": 1 + 1.5 * (l.peso || 1) + (sel ? 1.5 : 0), stroke: sel ? "#E30613" : null }));
+      svg.append(s("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, "data-a": l.a, "data-b": l.b, class: "ligacao-alvo",
+        onclick: () => { ui.ligSel = k; desenhar(); } }));
+      if ((l.peso || 1) > 1) {
+        const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+        svg.append(s("rect", { x: mx - 7, y: my - 7, width: 14, height: 14, class: "peso-fundo" }), s("text", { x: mx, y: my + 3.5, class: "peso" }, l.peso));
+      }
+    });
+    c.usos.forEach((u, i) => {
+      const g = s("g", { class: "bolha" + (ui.origem === u.nome ? " sel" : ""), transform: `translate(${u.x},${u.y})` },
+        s("circle", { r: r[i], fill: u.cor, "fill-opacity": 0.82 }),
+        s("text", { y: -1, fill: claro(u.cor) ? "#1E1E1E" : "#FBFAF7" }, u.nome),
+        s("text", { y: 12, class: "a", fill: claro(u.cor) ? "#1E1E1E" : "#FBFAF7" }, fmt(u.area, 0) + " m²"));
+      g.querySelectorAll("text").forEach(t => t.style.fill = claro(u.cor) ? "#1E1E1E" : "#FBFAF7");
+      g.addEventListener("pointerdown", e => {
+        e.preventDefault();
+        if (ui.modoDiagrama === "ligar") {
+          if (!ui.origem) { ui.origem = u.nome; desenhar(); return; }
+          if (ui.origem !== u.nome && !c.adjacencias.some(l => (l.a === ui.origem && l.b === u.nome) || (l.b === ui.origem && l.a === u.nome)))
+            c.adjacencias.push({ a: ui.origem, b: u.nome, peso: 1 });
+          ui.origem = null; ui.ligSel = c.adjacencias.length - 1; mudar("programa", "adjacencias", c.adjacencias, true); return;
+        }
+        const p0 = pt(e), x0 = u.x, y0 = u.y;
+        g.setPointerCapture(e.pointerId);
+        const mover = ev => { const p = pt(ev); u.x = Math.max(r[i], Math.min(W - r[i], x0 + p.x - p0.x)); u.y = Math.max(r[i], Math.min(H - r[i], y0 + p.y - p0.y));
+          g.setAttribute("transform", `translate(${u.x},${u.y})`);
+          svg.querySelectorAll("line").forEach(ln => {
+            if (ln.dataset.a === u.nome) { ln.setAttribute("x1", u.x); ln.setAttribute("y1", u.y); }
+            if (ln.dataset.b === u.nome) { ln.setAttribute("x2", u.x); ln.setAttribute("y2", u.y); }
+          }); };
+        const soltar = () => { g.removeEventListener("pointermove", mover); g.removeEventListener("pointerup", soltar);
+          u.x = Math.round(u.x); u.y = Math.round(u.y); mudar("programa", "usos", c.usos, true); };
+        g.addEventListener("pointermove", mover); g.addEventListener("pointerup", soltar);
+      });
+      svg.append(g);
+    });
+    const caixa = h("div", { class: "diagrama" }, svg,
+      h("div", { class: "ferr" },
+        h("button", { class: ui.modoDiagrama === "mover" ? "ativo" : null, onclick: () => { ui.modoDiagrama = "mover"; ui.origem = null; desenhar(); } }, "Mover"),
+        h("button", { class: ui.modoDiagrama === "ligar" ? "ativo" : null, onclick: () => { ui.modoDiagrama = "ligar"; desenhar(); } }, "Ligar")),
+      h("div", { class: "dica" }, ui.modoDiagrama === "ligar" ? (ui.origem ? "agora clique no outro uso" : "clique em dois usos para ligá-los") :
+        "arraste as bolhas · clique numa ligação para o peso"));
+    return caixa;
+  }
+  function claro(cor) { const [r, g, b] = hex(cor); return 0.299 * r + 0.587 * g + 0.114 * b > 150; }
+
+  function editorLigacao(c) {
+    const l = c.adjacencias[ui.ligSel];
+    const lista = h("div", { class: "nota" }, c.adjacencias.length ? c.adjacencias.length + " ligações · " +
+      c.adjacencias.map(x => x.a + "–" + x.b + ((x.peso || 1) > 1 ? ":" + x.peso : "")).join(", ") : "Sem ligações: use Ligar.");
+    if (!l) return lista;
+    return h("div", {}, h("div", { style: { display: "grid", gridTemplateColumns: "1fr auto auto", gap: "8px", alignItems: "center", marginTop: "8px" } },
+      h("b", {}, l.a + " — " + l.b),
+      segmentado([[1, "peso 1"], [2, "2"], [3, "3"]], l.peso || 1, v => { l.peso = v; mudar("programa", "adjacencias", c.adjacencias, true); }),
+      h("button", { class: "btn", onclick: () => { c.adjacencias.splice(ui.ligSel, 1); ui.ligSel = null; mudar("programa", "adjacencias", c.adjacencias, true); } }, "remover")), lista);
+  }
+
+  // ================================================================ OTIMIZAÇÃO
+  function paginaOtimizacao(pag) {
+    const o = estado.otimizacao, c = cfg("otimizacao");
+    pag.append(secao("Gerador de projetos", [
+      o.hospedeiros.length ? h("select", { onchange: e => enviar("escolher_otimizar", { id: e.target.value }) },
+          o.hospedeiros.map(x => h("option", { value: x.id, selected: x.id === o.escolhido || null }, x.titulo)))
+        : h("div", { class: "aviso" }, "Nenhum componente Otimizar aberto no Grasshopper."),
+      o.problema_painel ? h("div", { class: "aviso" }, "Um Panel está ligado em 'problema' no Otimizar: ele manda nos objetivos (desligue-o para usar esta aba).") : null,
+      h("p", { class: "nota" }, "Por enquanto o Grasshopper gera cada projeto (sliders → geometria) e a GPU avalia a geração inteira. Parâmetros nativos, sem o Grasshopper, chegam na 4f5."),
+    ]));
+    const genes = o.genes || [];
+    pag.append(dobravel("Genes · " + genes.filter(g => g.usar).length + " de " + genes.length, [
+      genes.length ? h("table", {}, h("tr", {}, h("th", {}), h("th", {}, "slider"), h("th", { class: "num" }, "mín."), h("th", { class: "num" }, "máx."), h("th", { class: "num" }, "atual")),
+        genes.map(g => h("tr", {}, h("td", { style: { width: "16px" } }, h("input", { type: "checkbox", marcado: g.usar, onchange: e => { g.usar = e.target.checked; enviar("gene", g); desenhar(); } })),
+          h("td", {}, g.nome, h("div", { class: "nota", style: { margin: 0, fontSize: "11px" } }, g.tipo)),
+          g.opcoes ? h("td", { class: "num", colspan: 2 }, g.opcoes.length + " opções") : [
+            h("td", { class: "num", style: { width: "56px" } }, campoNum(g.min, v => { g.min = v; enviar("gene", g); }, { style: { textAlign: "right" } })),
+            h("td", { class: "num", style: { width: "56px" } }, campoNum(g.max, v => { g.max = v; enviar("gene", g); }, { style: { textAlign: "right" } }))],
+          h("td", { class: "num" }, fmt(g.valor))))) : h("div", { class: "nota" }, "Os sliders e Value Lists ligados no Otimizar (ou no componente Genes)."),
+      h("p", { class: "nota" }, "Desmarcar tira o slider do genoma; mín. e máx. mudam o próprio slider no Grasshopper."),
+    ], true, "ot:genes"));
+    // objetivos
+    const objs = c.objetivos || [];
+    const lista = Object.keys(estado.catalogo.metricas).map(mod => [
+      h("div", { class: "rotulo", style: { marginTop: "8px", display: "flex", gap: "6px", alignItems: "center" } },
+        h("span", { class: "amostra", style: { background: "var(--t-" + mod + ")" } }), (TEMAS.find(t => t.id === mod) || { nome: mod }).nome),
+      h("div", { class: "metricas" }, metricasDe(mod).map(m => {
+        const ob = objs.find(x => x.chave === m.chave);
+        return h("div", { class: "m", style: { gridTemplateColumns: "14px 1fr auto", cursor: "default" }, title: m.descricao },
+          h("input", { type: "checkbox", marcado: !!ob, onchange: e => {
+            const n = objs.filter(x => x.chave !== m.chave); if (e.target.checked) n.push({ chave: m.chave, sentido: m.sentido });
+            mudar("otimizacao", "objetivos", n, true); } }),
+          h("span", { class: "nome" }, m.nome, h("span", { class: "un", style: { marginLeft: "6px" } }, m.unidade)),
+          ob ? h("div", { class: "seg", style: { fontSize: "11.5px" } }, [["min", "mín"], ["max", "máx"]].map(([v, t]) =>
+            h("button", { class: ob.sentido === v ? "ativo" : null, style: { padding: "1px 6px" }, onclick: () => { ob.sentido = v; mudar("otimizacao", "objetivos", objs, true); } }, t)))
+            : h("span", { class: "un" }, m.sentido === "max" ? "↑" : "↓"));
+      }))]);
+    const alg = objs.length <= 1 ? "GA" : objs.length === 2 ? "NSGA-II" : "NSGA-III";
+    pag.append(dobravel("Objetivos · " + objs.length + (objs.length ? " → " + alg : ""), [
+      objs.length ? h("div", { style: { marginBottom: "6px" } }, objs.map(ob => h("div", { style: { fontWeight: 700 } },
+        (ob.sentido === "max" ? "máx. " : "mín. ") + ob.chave))) : h("div", { class: "aviso" }, "Marque pelo menos um objetivo."),
+      lista], true, "ot:obj"));
+    // restrições
+    const rest = c.restricoes || [];
+    const todas = Object.keys(estado.catalogo.metricas).flatMap(metricasDe);
+    pag.append(secao("Restrições", [
+      rest.map((r, i) => h("div", { style: { display: "grid", gridTemplateColumns: "1fr 44px 60px 16px", gap: "6px", marginBottom: "4px" } },
+        h("select", { onchange: e => { r.chave = e.target.value; mudar("otimizacao", "restricoes", rest); } }, todas.map(m => h("option", { selected: m.chave === r.chave || null }, m.chave))),
+        h("select", { onchange: e => { r.operador = e.target.value; mudar("otimizacao", "restricoes", rest); } }, ["<=", ">="].map(x => h("option", { selected: x === r.operador || null }, x))),
+        campoNum(r.valor, v => { r.valor = v ?? 0; mudar("otimizacao", "restricoes", rest); }),
+        h("button", { class: "icone-btn", onclick: () => { rest.splice(i, 1); mudar("otimizacao", "restricoes", rest, true); } }, "✕"))),
+      h("div", { class: "acoes-linha" }, h("button", { class: "btn", onclick: () => { rest.push({ chave: todas[0].chave, operador: "<=", valor: 0 }); mudar("otimizacao", "restricoes", rest, true); } }, "+ restrição")),
+    ]));
+    pag.append(secao("Algoritmo", [h("div", { class: "campos" },
+      h("label", {}, "Algoritmo"), h("select", { onchange: e => mudar("otimizacao", "algoritmo", e.target.value) },
+        [["auto", "automático (" + alg + ")"], ["ga", "GA"], ["cmaes", "CMA-ES (só contínuos)"], ["nsga2", "NSGA-II"], ["nsga3", "NSGA-III"], ["rvea", "RVEA"]]
+          .map(([v, t]) => h("option", { value: v, selected: (c.algoritmo || "auto") === v || null }, t))),
+      h("label", {}, "População"), campoNum(c.populacao ?? 48, v => mudar("otimizacao", "populacao", v), { min: 2, step: 1 }),
+      h("label", {}, "Gerações"), campoNum(c.geracoes ?? 20, v => mudar("otimizacao", "geracoes", v), { min: 1, step: 1 }),
+      h("label", {}, "Semente"), campoNum(c.semente ?? 0, v => mudar("otimizacao", "semente", v), { step: 1 }),
+      h("label", {}, "Precisão"), segmentado(NIVEIS, c.nivel || "rapido", v => mudar("otimizacao", "nivel", v, true)),
+      h("label", {}, "Este Rhino"), segmentado([["principal", "Principal"], ["trabalhador", "Trabalhador"]], c.modo || "principal", v => mudar("otimizacao", "modo", v, true))),
+      h("p", { class: "nota" }, "Trabalhador: este Rhino ajuda outro que já está otimizando (mesmos sliders).")]));
+    pag.append(h("section", { id: "sec-iniciar" }));
+    pag.append(secao("Gráficos", [
+      h("div", { class: "abas-graf" }, [["conv", "Convergência"], ["pareto", "Pareto"], ["paralelas", "Coordenadas"]].map(([v, t]) =>
+        h("button", { class: ui.graf === v ? "ativo" : null, onclick: () => { ui.graf = v; desenhar(); } }, t))),
+      h("div", { id: "grafico" }), h("div", { id: "sol" })]));
+    barraOtim();
+    setTimeout(grafico, 0);
+  }
+
+  function barraOtim() {
+    const sec = document.getElementById("sec-iniciar"); if (!sec) return;
+    const o = estado.otimizacao, p = o.progresso;
+    sec.innerHTML = "";
+    sec.append(o.rodando
+      ? h("button", { class: "principal escuro", onclick: () => enviar("parar") }, "Parar", h("span", { class: "seta" }, "■"))
+      : h("button", { class: "principal", onclick: () => enviar("iniciar") }, "Iniciar otimização", h("span", { class: "seta" }, "→")));
+    if (p && p.historico && p.historico.length) {
+      const u = p.historico[p.historico.length - 1];
+      if (!u.n_frente && p.frente && p.frente.F) u.n_frente = p.frente.F.length;
+      sec.append(h("div", { class: "indices", style: { marginTop: "8px", gridTemplateColumns: "repeat(3,1fr)" } },
+        h("div", {}, h("div", { class: "l" }, "Geração"), h("div", { class: "v" }, u.geracao + " / " + (p.geracoes || "?"))),
+        h("div", {}, h("div", { class: "l" }, "Avaliações"), h("div", { class: "v" }, fmt(u.avaliacoes, 0))),
+        h("div", {}, h("div", { class: "l" }, "Na frente"), h("div", { class: "v" }, fmt(u.n_frente, 0)))));
+    }
+  }
+
+  const LAYOUT = () => ({
+    font: { family: "Mundial, Helvetica Neue, Helvetica, Arial, sans-serif", size: 12.5, color: "#F4F2EE" },
+    paper_bgcolor: "#464645", plot_bgcolor: "#464645", margin: { l: 50, r: 12, t: 12, b: 40 }, showlegend: false,
+    xaxis: { gridcolor: "#595957", zeroline: false, linecolor: "#F4F2EE", ticks: "outside", tickcolor: "#F4F2EE" },
+    yaxis: { gridcolor: "#595957", zeroline: false, linecolor: "#F4F2EE", ticks: "outside", tickcolor: "#F4F2EE" },
+  });
+
+  function grafico() {
+    const div = document.getElementById("grafico"); if (!div || !window.Plotly) return;
+    const p = estado.otimizacao.progresso;
+    const temConv = p && p.historico && p.historico.length, temFrente = p && p.frente && p.frente.F && p.frente.F.length;
+    if (!(ui.graf === "conv" ? temConv : temFrente)) {
+      div.innerHTML = '<div class="nota" style="padding:12px">' + (temFrente ? "Convergência só durante a otimização (mostrando o último resultado.json)." : "Sem otimização ainda.") + "</div>";
+      solucao(); return;
+    }
+    const L = LAYOUT(), nomes = p.objetivos || [];
+    let dados;
+    if (ui.graf === "conv") {
+      const x = p.historico.map(g => g.geracao);
+      const y = nomes.length === 1 ? p.historico.map(g => g.melhor[0]) : p.historico.map(g => g.hipervolume);
+      dados = [{ x, y, mode: "lines+markers", line: { color: "#E30613", width: 2, shape: "hv" }, marker: { size: 4, color: "#E30613" } }];
+      L.xaxis.title = { text: "geração" }; L.yaxis.title = { text: nomes.length === 1 ? nomes[0] : "hipervolume" };
+    } else if (ui.graf === "pareto") {
+      const F = p.frente.F, sel = estado.otimizacao.sel;
+      dados = [{ x: F.map(f => f[0]), y: F.map(f => f[1] ?? 0), mode: "markers", type: "scatter",
+        marker: { size: F.map((_, i) => i === sel ? 12 : 8), color: F.map((f, i) => i === sel ? "#E30613" : (p.frente.clusters ? ["#F4F2EE", "#8C8A85", "#5B8BD6", "#F0B400", "#5DB07E"][p.frente.clusters[i] % 5] : "#F4F2EE")),
+          line: { width: 0 } }, text: F.map((_, i) => "solução " + (i + 1)), hoverinfo: "text+x+y" }];
+      L.xaxis.title = { text: nomes[0] }; L.yaxis.title = { text: nomes[1] || "" };
+    } else {
+      const F = p.frente.F;
+      dados = [{ type: "parcoords", line: { color: F.map(f => f[0]), colorscale: [[0, "#8C8A85"], [1, "#E30613"]] },
+        dimensions: nomes.map((n, k) => ({ label: n.split(".")[1], values: F.map(f => f[k]) })) }];
+      L.margin = { l: 30, r: 30, t: 30, b: 10 };
+    }
+    Plotly.react(div, dados, L, { displayModeBar: false, responsive: true });
+    if (ui.graf === "pareto" && !div._otimizaClique) {
+      div._otimizaClique = true;
+      div.on("plotly_click", ev => { estado.otimizacao.sel = ev.points[0].pointIndex; grafico(); solucao(); });
+    }
+    solucao();
+  }
+
+  function solucao() {
+    const box = document.getElementById("sol"); if (!box) return;
+    const o = estado.otimizacao, p = o.progresso; box.innerHTML = "";
+    if (o.sel === null || o.sel === undefined || !p) return;
+    const f = p.frente.F[o.sel], par = (p.frente.parametros || [])[o.sel] || {};
+    box.append(h("div", { class: "solucao" },
+      (p.objetivos || []).map((n, k) => [h("span", { class: "k" }, n), h("b", { class: "num" }, fmt(f[k]))]),
+      Object.entries(par).map(([k, v]) => [h("span", { class: "k" }, k), h("span", { class: "num" }, typeof v === "number" ? fmt(v) : v)])),
+      h("button", { class: "principal escuro", style: { marginTop: "8px" }, disabled: o.rodando || null,
+        onclick: () => enviar("aplicar", { indice: o.sel }) }, "Aplicar no Grasshopper", h("span", { class: "seta" }, "→")));
+  }
+
+  return { receber, enviar, estado, ROTULOS, TEMAS, corT, achaPaleta };
+})();

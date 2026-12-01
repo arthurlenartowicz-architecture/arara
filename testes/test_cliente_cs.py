@@ -233,3 +233,39 @@ def test_cliente_cs_contra_servidor(programa, servidor, tmp_path):
     assert {chave(s["parametros"]) for s in arq["frente"]} == {chave(s["parametros"]) for s in pg["frente"]}
     for s, d in zip(arq["frente"], dados["solucoes"]):         # objetivos na ordem do problema
         assert s["objetivos"] == [d["objetivos"]["termico.compacidade"], d["objetivos"]["termico.volume"]]
+
+    # ---- painel do Rhino (4f4): configuração da página → o mesmo pedido dos componentes da 4f3
+    pn = rel["painel"]
+    assert pn["ida_volta"]
+    assert pn["linhas_sol"] == ["porta = 8765", "caso = x", "rho_fachada = 0.3", "tau_vidro = 0.5",
+                                "rho_piso = 0.25", "rho_fachada = 0.35"]
+    assert json.loads(pn["pedido_painel"]) == json.loads(pn["pedido_gh"])     # igual ao componente Sol e luz
+    assert json.loads(pn["pedido_painel"])["materiais"] == {"fachada": {"rho": 0.35}, "vidro": {"tau": 0.5},
+                                                           "piso": {"rho": 0.25}}
+    assert pn["metricas_sol"] == ["sol_luz.da", "sol_luz.udi"]
+    todas_t = sorted(f"termico.{m}" for m in metricas()["termico"])
+    assert pn["metricas_padrao"] == todas_t                                     # nada marcado = padrão
+    assert pn["paleta"] and pn["paleta_sem_faixas"] and pn["paleta_padrao"]    # = componente Cores
+    assert pn["campo_nenhum"] and pn["campo_padrao"] == "radiacao"
+    assert pn["estrutura"] == {"trelica": True, "forca": [0, 0, -5], "gravidade": 0, "secao": "RO88.9/4",
+                               "apoio": "engastado"}
+    assert pn["programa_painel"] == pn["programa_gh"]                           # = Lote → Programa → Otimizar
+    assert pn["pedido_programa"]["detalhes"] == ["programa"] and "epw" not in pn["pedido_programa"]
+    vp_ = pn["valores_programa"]
+    assert vp_["programa.adjacencia"][0] == pytest.approx(100 * 2 / 3, rel=1e-6)
+    det = pn["detalhes_programa"]["programa"][0]
+    assert det["areas"] == pytest.approx({"sala": 20.0, "quarto": 4 * 2.85}, rel=1e-5)
+    assert [(p_["a"], p_["b"], p_["peso"], p_["atendido"]) for p_ in det["pares"]] == [
+        ("sala", "quarto", 2, True), ("sala", "cozinha", 1, False)]
+    assert det["pares"][1]["distancia"] is None
+    # peso dos pares atendidos ÷ peso total = a métrica
+    assert 100 * sum(p_["peso"] for p_ in det["pares"] if p_["atendido"]) / sum(
+        p_["peso"] for p_ in det["pares"]) == pytest.approx(vp_["programa.adjacencia"][0], rel=1e-9)
+    assert pn["carbono"] == {"arquivo": "C:/x/f.json"} and pn["carbono_epw"] == str(EPWS_REAIS[0])
+    assert pn["importado"] == {"usos": ["a=1", "b=2"], "adjacencias": ["a, b, 3", "b, c, 2"], "parede_max": 0.5}
+    assert pn["classificacao"] == ["cobertura", "cobertura", "fachada", "fachada", "fachada", "piso", "piso"]
+    assert pn["etiquetas"] == {"validos": True, "invalido": False, "tipos": ["curva", "curva", "ponto", "superficie"]}
+    o_ = pn["otimizacao"]
+    assert o_["semente"] == 7 and o_["modo"] == "trabalhador" and o_["fora"] == ["guid-1"]
+    assert o_["opcoes"][-2:] == ["semente = 7", "modo = trabalhador"]
+    assert o_["opcoes_antigas"][-2:] == ["semente = 0", "modo = principal"]   # .gh antigos: como antes

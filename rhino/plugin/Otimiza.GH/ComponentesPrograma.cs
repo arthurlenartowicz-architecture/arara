@@ -8,20 +8,12 @@ using System.Text.Json.Nodes;
 using Grasshopper.Kernel;
 using Grasshopper.Kernel.Types;
 using Otimiza.Cliente;
+using Otimiza.Plugin;
 using Rhino;
 using Rhino.Geometry;
 
 namespace Otimiza.GH
 {
-    /// <summary>Piso com o nome do seu uso (sala, quarto…). Geometria intacta (cópia, sem mexer no original).</summary>
-    public sealed class Ambiente
-    {
-        public string Nome { get; }
-        public GeometryBase Geometria { get; }
-        public Ambiente(string nome, GeometryBase geometria) { Nome = nome; Geometria = geometria; }
-        public override string ToString() => "Ambiente " + Nome;
-    }
-
     public class AmbienteGoo : GH_Goo<Ambiente>, IGH_PreviewData
     {
         public AmbienteGoo() { }
@@ -57,12 +49,6 @@ namespace Otimiza.GH
         }
     }
 
-    static class Unidades
-    {
-        public static double ParaMetro() =>
-            RhinoMath.UnitScale(RhinoDoc.ActiveDoc?.ModelUnitSystem ?? UnitSystem.Meters, UnitSystem.Meters);
-    }
-
     public class LoteComponent : GH_Component
     {
         public LoteComponent()
@@ -90,18 +76,7 @@ namespace Otimiza.GH
         {
             Curve? c = null;
             if (!DA.GetData(0, ref c) || c == null) return;
-            var doc = RhinoDoc.ActiveDoc;
-            double tol = doc?.ModelAbsoluteTolerance ?? 0.001;
-            if (!c.IsClosed) throw new ArgumentException("a curva do lote precisa ser fechada");
-            if (!c.IsPlanar(Math.Max(tol, 1e-6) * 10)) throw new ArgumentException("a curva do lote precisa ser plana");
-            if (!c.TryGetPolyline(out Polyline pl))
-            {
-                // arcos e splines: polígono com flecha ≤ 1 cm (na unidade do modelo)
-                var pc = c.ToPolyline(0.01 / Unidades.ParaMetro(), doc?.ModelAngleToleranceRadians ?? 0.0175, 0, 0);
-                if (pc == null || !pc.TryGetPolyline(out pl)) throw new ArgumentException("não consegui converter a curva em polígono");
-            }
-            double k = Unidades.ParaMetro();
-            var pts = pl.Select(q => new[] { q.X * k, q.Y * k, q.Z * k }).ToList();
+            var pts = Geometria.PontosLote(c);
             var lote = ProgramaJson.Lote(pts);
             DA.SetData(0, lote.ToJsonString());
             DA.SetData(1, ProgramaJson.Area(pts));

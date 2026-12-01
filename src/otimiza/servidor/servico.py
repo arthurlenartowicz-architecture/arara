@@ -101,7 +101,8 @@ class Servico:
 
     # ---------------------------------------------------------------- avaliação
     def avaliar_objetos(self, objetos: list, chaves: list[str], nivel: str, clima, cache,
-                        opcoes: dict | None = None, nomes_campos: list[str] | None = None):
+                        opcoes: dict | None = None, nomes_campos: list[str] | None = None,
+                        detalhes: list[str] | None = None):
         """Roda na thread da GPU: {"modulo.metrica": array (n,)}; com nomes_campos devolve também
         {"modulo.campo": Campo}."""
         from otimiza.nucleo.motor import avaliar, campos as campos_motor
@@ -109,6 +110,10 @@ class Servico:
         cache.resultados.clear()
         vals = avaliar(cena, chaves, nivel, cache) if chaves else {}
         vals = {k: v.detach().double().cpu().numpy() for k, v in vals.items()}
+        if detalhes:                      # 4f4: detalhes por variante (só o programa, por enquanto)
+            from otimiza.modulos.programa.modulo import detalhes_programa
+            vals = dict(vals)
+            vals["__detalhes__"] = {"programa": detalhes_programa(cena)} if "programa" in detalhes else {}
         if nomes_campos is None:
             return vals
         return vals, campos_motor(cena, nomes_campos, nivel, cache)
@@ -134,14 +139,20 @@ class Servico:
         if not chaves and not cfg.campos:
             raise pr.ErroProtocolo("informe 'problema', 'metricas' ou 'campos'")
         t0 = time.perf_counter()
+        detalhes = [str(x) for x in pedido.get("detalhes") or []]
+        if set(detalhes) - {"programa"}:
+            raise pr.ErroProtocolo(f"detalhes desconhecidos: {sorted(set(detalhes) - {'programa'})} (há: ['programa'])")
         r = self.gpu.submit(self.avaliar_objetos, objs, chaves, cfg.nivel, cfg.clima,
-                            cfg.cache, cfg.opcoes, cfg.campos or None).result()
+                            cfg.cache, cfg.opcoes, cfg.campos or None, detalhes or None).result()
         vals, cps = r if cfg.campos else (r, {})
+        det = vals.pop("__detalhes__", None)
         saida = dict(valores={k: [None if not np.isfinite(x) else float(x) for x in v]
                               for k, v in vals.items()},
                      tempo_s=round(time.perf_counter() - t0, 4))
         if cps:
             saida["campos"] = {k: campo_para_dict(c, len(objs), cfg.escala) for k, c in cps.items()}
+        if det is not None:
+            saida["detalhes"] = det
         return saida
 
     # ---------------------------------------------------------------- otimização

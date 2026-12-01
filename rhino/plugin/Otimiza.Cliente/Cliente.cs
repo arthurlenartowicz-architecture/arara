@@ -107,6 +107,11 @@ namespace Otimiza.Cliente
             if (n is JsonValue v)
             {
                 if (v.TryGetValue(out double d)) return d;
+                // JSON montado em memória (não lido de texto) guarda o tipo original
+                if (v.TryGetValue(out int i)) return i;
+                if (v.TryGetValue(out long l)) return l;
+                if (v.TryGetValue(out float f)) return f;
+                if (v.TryGetValue(out decimal m)) return (double)m;
                 if (v.TryGetValue(out string? s) && double.TryParse(s, System.Globalization.NumberStyles.Float,
                         System.Globalization.CultureInfo.InvariantCulture, out d)) return d;
                 if (v.TryGetValue(out bool b)) return b ? 1 : 0;

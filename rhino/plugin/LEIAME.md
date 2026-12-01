@@ -13,7 +13,8 @@ Python. O `otimizar_gh.py` continua funcionando.
 | `Otimiza.Cliente/` | protocolo v1 sem Rhino: HTTP (`Cliente.cs`), base64 (`Codificacao.cs`), painel de opções (`Opcoes.cs`) e o laço (`Ciclo.cs`: conectar, tarefas, resultados, trabalhador, `/devolver`, parar) |
 | `Otimiza.UI/` | janela de Otimização (Eto, sem Grasshopper): objetivos, restrições, configuração e gráficos (4f2) |
 | `web/` | página dos gráficos (`janela.html`, `graficos.js`) e o plotly.js 2.35.2 local (MIT, 4,56 MB, SHA-256 `bSEmbOG9fZ5atOEVmJxwwg3gOC/Zc6jyarWGGeuk1gM=`, do pacote npm plotly.js-dist-min); copiada para `bin/web/` na compilação |
-| `Otimiza.GH/` | o `.gha`: componente, genoma (sliders/Value Lists), geometria → protocolo, timer da interface. Compila junto os arquivos do `Otimiza.Cliente` (um arquivo só) |
+| `Otimiza.Rhino/` | o `.rhp` (4f4): painel Otimiza, comandos, cena por etiquetas, desenho na vista; e a biblioteca comum (compila `Otimiza.Cliente`, `Otimiza.UI`, geometria, servidor e desenho) |
+| `Otimiza.GH/` | o `.gha`: componentes, genoma (sliders/Value Lists), timer da interface. Referencia o `Otimiza.Rhino.rhp` (desde a 4f4) |
 | `Otimiza.Testes/` | console que faz o papel do Rhino contra o servidor real (rodado pelo `testes/test_cliente_cs.py`) |
 | `bin/` | saída da compilação (fora do git) |
 
@@ -25,7 +26,8 @@ Feche o Rhino antes (o Grasshopper trava o `.gha` aberto). Na raiz do projeto:
 dotnet build rhino\plugin\Otimiza.GH -c Release
 ```
 
-Gera `rhino\plugin\bin\Otimiza.gha`. Teste sem Rhino (compila e roda o console contra o
+Gera `rhino\plugin\bin\Otimiza.Rhino.rhp` e `rhino\plugin\bin\Otimiza.gha` (o `.gha` compila o `.rhp` antes).
+Com o Rhino aberto, compile numa pasta temporária (`-o %TEMP%\otimiza`) só para conferir. Teste sem Rhino (compila e roda o console contra o
 servidor Python):
 
 ```powershell
@@ -145,3 +147,50 @@ novos, as duas análises e dois Otimizar (um com cena + clima + genes, outro com
 antigas). Aperte `avaliar` nos dois e rode `.venv\Scripts\python.exe scripts\conferir_cena.py`
 (precisa dizer TUDO CERTO). Os `avaliar` gravam `testes/referencias/gh/variante_cena_gh.json`
 e `variante_cena_rotulos_gh.json` (não precisam ir para o git).
+
+## Painel no Rhino (4f4)
+
+O `Otimiza.Rhino.rhp` traz o painel **Otimiza** (comando `Otimiza`): um trilho de ícones à esquerda,
+como o jifto, e uma página por tema: **Cena**, **Sol e luz**, **Térmico**, **Carbono e custo**,
+**Programa**, **Estrutura** e **Otimização**. A página é HTML (`web/painel.html`, `painel.css`,
+`painel.js`) num WebView2, no estilo tipográfico suíço: fundo cinza, letras off-white, vermelho só para
+destaque e uma cor por tema. A fonte é a Mundial (Adobe Fonts: ative-a no Creative Cloud); sem ela,
+Helvetica/Arial. Tudo o que se muda nos componentes do Grasshopper também se muda no painel; os ajustes
+ficam salvos no `.3dm`.
+
+Instalar (uma vez): com o Rhino aberto, arraste `rhino\plugin\bin\Otimiza.Rhino.rhp` para a janela (ou
+`PluginManager` → Install). Ele carrega com o Rhino; o `Otimiza.gha` depende dele.
+
+- **Cena**: selecione objetos e clique num rótulo (Automático, Fachada, Vidro, Cobertura, Piso, Interno,
+  Entorno, Contexto). Fica só o UserText `otimiza.rotulo` no objeto: a geometria nunca muda e o Ctrl+Z
+  desfaz. **Automático** separa as faces de um sólido pela normal (parede entre 60° e 130° do zênite,
+  acima cobertura, abaixo piso). A cena é lida pelas etiquetas: objetos escondidos, trancados ou em layer
+  desligada continuam nela. EPW e local; "mostrar os rótulos na vista".
+- **Uma aba por módulo**: métricas, precisão, materiais (`rho_*`, `tau_vidro`), campo, mín./máx., paleta
+  (as do componente Cores), faixas, inverter, cores próprias, opções avançadas (`chave = valor`, como o
+  painel opcoes), **Calcular** (em segundo plano), "recalcular ao mudar a cena", resultado e a malha
+  colorida com a legenda na vista. O pedido ao servidor é o mesmo dos componentes de análise da 4f3.
+- **Programa**: lote (curva marcada), usos e áreas-meta, **diagrama de adjacências** (bolhas com área
+  proporcional à meta: Mover arrasta, Ligar liga dois usos, clique na ligação para o peso), ambientes
+  (pisos com o UserText `otimiza.ambiente`, cor por uso na vista), critérios de adjacência, índices
+  urbanísticos e meta × real; as ligações não atendidas ficam tracejadas em vermelho (o `/avaliar`
+  ganhou `"detalhes": ["programa"]`, só acrescentado ao protocolo v1). Importa/exporta `programa.json`.
+- **Estrutura**: rótulos Barra (curvas), Apoio e Carga (pontos); seção, pórtico/treliça, apoios, força,
+  gravidade.
+- **Otimização**: até a 4f5 quem gera os projetos é um componente **Otimizar** aberto no Grasshopper (ele
+  se registra no painel). Genes (marcar quais sliders entram; mín./máx. mudam o slider), objetivos
+  (min/máx), restrições, algoritmo, população, gerações, semente, precisão, principal/trabalhador,
+  Iniciar/Parar e os gráficos ao vivo; clicar numa solução e **Aplicar** leva os valores aos sliders. É a
+  mesma configuração da janela da 4f2 (salva no `.gh`).
+
+Comandos (também para scripts): `Otimiza` (abre o painel), `-OtimizaRotulo <rótulo|nenhum>`,
+`-OtimizaAmbiente <uso|nenhum>`, `-OtimizaCalcular <módulo>`, `-OtimizaAjuste <seção> <chave> <valor>`,
+`-OtimizaCena <caso> <arquivo>` (grava a cena lida) e `OtimizaLimpar`.
+
+Maquete fora do Rhino: `web/maquete.html` (vista falsa + painel com dados de exemplo; sirva a pasta
+`web/` por HTTP, ex. `python -m http.server`).
+
+Conferência: num arquivo novo, `_-RunPythonScript` em `rhino/grasshopper/conferir_painel.py` (cria a
+geometria de teste numa layer própria, marca, desfaz, esconde/tranca layers, calcula e monta o
+Grasshopper com as análises da 4f3 nos mesmos objetos). Quando as análises calcularem:
+`.venv\Scripts\python.exe scripts\conferir_painel.py` (precisa dizer TUDO CERTO).

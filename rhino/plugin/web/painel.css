@@ -1,0 +1,204 @@
+/* Painel Otimiza no Rhino (4f4). Estilo tipográfico suíço: grade, alinhamento à esquerda,
+   hierarquia por tamanho e peso, fios finos, sem sombras nem cantos arredondados.
+   Off-white de fundo, cinza bem escuro no lugar do preto, vermelho suíço só para destaque;
+   cada tema (módulo) tem a sua cor (--tema), usada no ícone, no fio do título e nos gráficos. */
+:root {
+  --fundo: #3B3B3A;      /* cinza (fundo do painel) */
+  --papel: #464645;      /* campos e cartões */
+  --tinta: #F4F2EE;      /* off-white: texto e fios fortes */
+  --escuro: #1E1E1E;     /* cinza bem escuro (trilho, botões escuros) */
+  --cinza: #BDB9B2;      /* texto secundário */
+  --claro: #8E8B85;      /* texto apagado */
+  --fio: #595957;        /* linhas finas */
+  --realce: #4F4F4D;     /* fundo ao passar o mouse */
+  --vermelho: #E30613;   /* destaque: aba ativa, ação principal, seleção */
+  --tema: #1E1E1E;
+  --t-cena: #8C8A85; --t-sol_luz: #F0B400; --t-termico: #E0782F; --t-carbono_custo: #3E8E5E;
+  --t-programa: #2E5EAA; --t-estrutura: #6D5F8A; --t-otimizacao: #E30613;
+  /* Mundial (Adobe Fonts, ativada no Creative Cloud); sem ela, Helvetica/Arial */
+  --fonte: "Mundial", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --trilho: 56px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--fundo); color: var(--tinta);
+  font: 13.5px/1.4 var(--fonte); -webkit-font-smoothing: antialiased; }
+body { display: grid; grid-template-columns: var(--trilho) 1fr; grid-template-rows: 1fr auto; overflow: hidden; }
+button, input, select, textarea { font: inherit; color: inherit; }
+.num, td.num { font-variant-numeric: tabular-nums; }
+
+/* ------------------------------------------------------------------ trilho de ícones (como o jifto) */
+#trilho { grid-row: 1 / 3; background: var(--escuro); display: flex; flex-direction: column; padding-top: 6px; }
+#trilho button { position: relative; height: 56px; border: 0; background: none; cursor: pointer;
+  color: #8f8b84; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
+#trilho button svg { width: 24px; height: 24px; stroke: currentColor; fill: none; stroke-width: 1.5; }
+#trilho button .n { font-size: 10px; letter-spacing: .08em; font-weight: 700; }
+#trilho button .cor { position: absolute; right: 9px; top: 11px; width: 5px; height: 5px; }
+#trilho button:hover { color: var(--fundo); }
+#trilho button.ativo { color: var(--fundo); background: #2b2b2b; }
+#trilho button.ativo::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--vermelho); }
+#trilho .espaco { flex: 1; }
+
+/* ------------------------------------------------------------------ página */
+main { overflow-y: auto; overflow-x: hidden; padding: 18px 18px 28px 16px; }
+.cab { margin-bottom: 18px; }
+.cab .indice { font-size: 12px; font-weight: 700; color: var(--cinza); letter-spacing: .06em; }
+.cab h1 { margin: 2px 0 0; font-size: 34px; line-height: 1; font-weight: 700; letter-spacing: -.02em; }
+.cab .fio { height: 5px; width: 56px; background: var(--tema); margin: 10px 0 8px; }
+.cab p { margin: 0; color: var(--cinza); max-width: 34em; }
+
+section { border-top: 1px solid var(--tinta); padding: 8px 0 14px; }
+section > h2 { margin: 0 0 10px; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .09em;
+  display: flex; justify-content: space-between; align-items: baseline; }
+section > h2 .acoes { font-weight: 400; text-transform: none; letter-spacing: 0; }
+section > h2 .acoes a { color: var(--cinza); cursor: pointer; margin-left: 10px; text-decoration: none; }
+section > h2 .acoes a:hover { color: var(--vermelho); }
+details > summary { list-style: none; cursor: pointer; }
+details > summary::-webkit-details-marker { display: none; }
+details > summary h2::after { content: "+"; font-size: 15px; }
+details[open] > summary h2::after { content: "–"; }
+details > summary h2 { margin: 0; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .09em;
+  display: flex; justify-content: space-between; }
+details[open] > summary { margin-bottom: 10px; }
+
+.nota { color: var(--cinza); font-size: 12.5px; margin: 6px 0 0; max-width: 36em; }
+.nota b { color: var(--tinta); }
+.aviso { color: #FF4B55; font-size: 12.5px; margin: 6px 0 0; }
+.rotulo { font-size: 11px; color: var(--cinza); text-transform: uppercase; letter-spacing: .07em; margin-bottom: 4px; }
+
+/* grade de campos: rótulo à esquerda, controle à direita */
+.campos { display: grid; grid-template-columns: minmax(100px, 40%) 1fr; gap: 6px 10px; align-items: center; }
+.campos > label { color: var(--cinza); }
+.linha2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+.linha3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+
+input[type=text], input[type=number], select, textarea {
+  width: 100%; border: 0; border-bottom: 1px solid var(--tinta); background: transparent; padding: 3px 0; outline: none;
+  border-radius: 0; }
+input[type=number] { font-variant-numeric: tabular-nums; }
+input::placeholder, textarea::placeholder { color: var(--claro); }
+input:focus, select:focus, textarea:focus { border-bottom-color: var(--vermelho); }
+textarea { border: 1px solid var(--tinta); padding: 6px; resize: vertical; min-height: 70px; font-size: 12.5px; background: var(--papel); }
+select { appearance: none; -webkit-appearance: none; cursor: pointer; padding-right: 14px;
+  background: linear-gradient(45deg, transparent 50%, var(--tinta) 50%) right 5px center / 5px 5px no-repeat,
+              linear-gradient(-45deg, transparent 50%, var(--tinta) 50%) right 0 center / 5px 5px no-repeat; }
+input[type=checkbox] { appearance: none; -webkit-appearance: none; width: 14px; height: 14px; margin: 0;
+  border: 1px solid var(--tinta); background: var(--papel); cursor: pointer; flex: none; position: relative; top: 1px; }
+input[type=checkbox]:checked { background: var(--tinta); box-shadow: inset 0 0 0 2px var(--papel); }
+.marca { display: flex; gap: 7px; align-items: flex-start; cursor: pointer; }
+
+/* botões */
+.btn { border: 1px solid var(--tinta); background: transparent; padding: 6px 10px; cursor: pointer; text-align: left; }
+.btn:hover { background: var(--tinta); color: var(--fundo); }
+.btn:disabled { color: var(--claro); border-color: var(--fio); background: transparent; cursor: default; }
+.principal { display: block; width: 100%; border: 0; background: var(--vermelho); color: #fff; padding: 11px 12px;
+  font-weight: 700; text-transform: uppercase; letter-spacing: .1em; cursor: pointer; text-align: left; font-size: 13.5px; }
+.principal:hover { background: #c00511; }
+.principal.escuro { background: var(--escuro); }
+.principal.escuro:hover { background: #000; }
+.principal:disabled { background: var(--claro); cursor: default; }
+.principal .seta { float: right; }
+.acoes-linha { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.acoes-linha .btn { flex: 1; text-align: center; }
+
+/* controle segmentado */
+.seg { display: flex; border: 1px solid var(--tinta); }
+.seg button { flex: 1; border: 0; border-left: 1px solid var(--tinta); background: transparent; padding: 5px 4px; cursor: pointer; }
+.seg button:first-child { border-left: 0; }
+.seg button.ativo { background: var(--tinta); color: var(--fundo); }
+.seg button:not(.ativo):hover { background: var(--realce); }
+
+/* botões de rótulo (cena) */
+.rotulos { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 4px; }
+.rotulos button { display: flex; gap: 7px; align-items: center; border: 1px solid var(--tinta); background: var(--papel);
+  padding: 6px 7px; cursor: pointer; text-align: left; }
+.rotulos button:hover { background: var(--tinta); color: var(--fundo); }
+.amostra { width: 10px; height: 10px; flex: none; display: inline-block; }
+
+/* tabelas */
+table { width: 100%; border-collapse: collapse; }
+th { font-size: 11px; font-weight: 400; color: var(--cinza); text-align: left; padding: 0 4px 4px 0; border-bottom: 1px solid var(--tinta); }
+td { padding: 5px 4px 5px 0; border-bottom: 1px solid var(--fio); vertical-align: baseline; }
+th.num, td.num { text-align: right; }
+td input[type=text], td input[type=number] { border-bottom-color: transparent; padding: 0; }
+td input:hover { border-bottom-color: var(--fio); }
+tr.total td { border-bottom: 0; font-weight: 700; }
+.icone-btn { border: 0; background: none; cursor: pointer; color: var(--cinza); padding: 0 2px; }
+.icone-btn:hover { color: var(--vermelho); }
+
+/* lista de métricas */
+.metricas .m { display: grid; grid-template-columns: 14px 1fr auto; gap: 7px; padding: 4px 0; border-bottom: 1px solid var(--fio); cursor: pointer; }
+.metricas .m .nome { overflow: hidden; text-overflow: ellipsis; }
+.metricas .m .un { color: var(--cinza); font-size: 12px; white-space: nowrap; }
+.metricas .m .tag { font-size: 10px; color: #FF4B55; text-transform: uppercase; letter-spacing: .06em; margin-left: 5px; }
+.metricas .m:hover .nome { color: var(--vermelho); }
+
+/* resultado: números grandes */
+.resultado .r { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 6px 0 7px; border-bottom: 1px solid var(--fio); }
+.resultado .r .nome { color: var(--cinza); font-size: 12.5px; align-self: end; }
+.resultado .r .val { font-size: 25px; font-weight: 700; letter-spacing: -.02em; text-align: right; line-height: 1; font-variant-numeric: tabular-nums; }
+.resultado .r .val small { font-size: 11.5px; font-weight: 400; color: var(--cinza); letter-spacing: 0; margin-left: 3px; }
+.resultado .r .desc { grid-column: 1 / 3; color: var(--claro); font-size: 11px; }
+.resultado .vazio { color: var(--claro); padding: 8px 0; }
+.tempo { color: var(--cinza); font-size: 12px; margin-top: 6px; }
+
+/* cartões de índices (programa) */
+.indices { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0; border-left: 1px solid var(--tinta); }
+.indices > div { border-right: 1px solid var(--tinta); border-bottom: 1px solid var(--tinta); padding: 6px 8px 8px; }
+.indices > div:nth-child(-n+2) { border-top: 1px solid var(--tinta); }
+.indices .v { font-size: 27px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.indices .l { font-size: 11px; color: var(--cinza); text-transform: uppercase; letter-spacing: .07em; }
+.indices .lim { font-size: 11px; color: var(--cinza); }
+.indices .falha .v, .indices .falha .lim { color: #FF4B55; }
+
+/* barras meta × real */
+.barras .b { display: grid; grid-template-columns: 84px 1fr 56px; gap: 6px; align-items: center; padding: 3px 0; }
+.barras .trilha { position: relative; height: 12px; background: var(--realce); }
+.barras .real { position: absolute; left: 0; top: 0; bottom: 0; }
+.barras .meta { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--tinta); }
+.barras .pct { text-align: right; font-variant-numeric: tabular-nums; font-size: 12.5px; }
+
+/* paleta: faixa de cor */
+.faixa { height: 12px; width: 100%; border: 1px solid var(--tinta); }
+.paletas { max-height: 260px; overflow-y: auto; border: 1px solid var(--tinta); background: var(--papel); margin-top: 6px; }
+.paletas .g { font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--cinza); padding: 8px 8px 3px; position: sticky; top: 0; background: var(--papel); }
+.paletas .p { display: grid; grid-template-columns: 1fr 90px; gap: 8px; align-items: center; padding: 3px 8px; cursor: pointer; }
+.paletas .p:hover { background: var(--realce); }
+.paletas .p.sel { outline: 2px solid var(--vermelho); outline-offset: -2px; }
+.paletas .p .faixa { height: 9px; border: 0; }
+.cores-proprias { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+.cores-proprias input[type=color] { width: 22px; height: 22px; padding: 0; border: 1px solid var(--tinta); background: none; cursor: pointer; }
+.legenda-previa { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--cinza); margin-top: 3px; font-variant-numeric: tabular-nums; }
+
+/* diagrama de bolhas (programa) */
+.diagrama { position: relative; border: 1px solid var(--tinta); background: var(--papel); }
+.diagrama svg { display: block; width: 100%; height: 320px; user-select: none; }
+.diagrama .ferr { position: absolute; left: 6px; top: 6px; display: flex; gap: 4px; }
+.diagrama .ferr button { border: 1px solid var(--tinta); background: var(--papel); padding: 4px 9px; cursor: pointer; font-size: 12.5px; }
+.diagrama .ferr button.ativo { background: var(--tinta); color: var(--fundo); }
+.diagrama .dica { position: absolute; right: 8px; bottom: 6px; font-size: 11.5px; color: var(--cinza); text-align: right; max-width: 60%; }
+.bolha circle { stroke: var(--tinta); stroke-width: 1; cursor: grab; }
+.bolha.sel circle { stroke: var(--vermelho); stroke-width: 2.5; }
+.bolha text { font-size: 12.5px; font-weight: 700; pointer-events: none; text-anchor: middle; fill: var(--tinta); }
+.bolha text.a { font-weight: 400; font-size: 11px; }
+.ligacao { stroke: var(--tinta); cursor: pointer; }
+.ligacao.falha { stroke: var(--vermelho); stroke-dasharray: 5 4; }
+.ligacao-alvo { stroke: transparent; stroke-width: 12; cursor: pointer; }
+.peso { font-size: 11px; font-weight: 700; fill: var(--escuro); text-anchor: middle; pointer-events: none; }
+.peso-fundo { fill: var(--tinta); stroke: var(--escuro); stroke-width: 1; }
+
+/* otimização */
+.abas-graf { display: flex; border-bottom: 1px solid var(--tinta); margin-bottom: 6px; }
+.abas-graf button { border: 0; background: none; padding: 5px 8px 4px; cursor: pointer; color: var(--cinza); border-bottom: 3px solid transparent; margin-bottom: -1px; }
+.abas-graf button.ativo { color: var(--tinta); border-bottom-color: var(--vermelho); font-weight: 700; }
+#grafico { height: 280px; background: var(--papel); border: 1px solid var(--fio); }
+.solucao { display: grid; grid-template-columns: 1fr auto; gap: 3px 8px; margin-top: 8px; font-size: 12.5px; }
+.solucao .k { color: var(--cinza); }
+
+/* barra de estado */
+#estado { grid-column: 2; border-top: 1px solid var(--tinta); padding: 5px 16px; display: flex; gap: 8px; align-items: center;
+  font-size: 12px; color: var(--cinza); background: var(--escuro); }
+#estado .ponto { width: 8px; height: 8px; background: var(--claro); flex: none; }
+#estado .ponto.ok { background: var(--tinta); }
+#estado .ponto.ocupado { background: var(--vermelho); animation: pisca 1s steps(2) infinite; }
+#estado .cresce { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@keyframes pisca { 50% { opacity: .25; } }

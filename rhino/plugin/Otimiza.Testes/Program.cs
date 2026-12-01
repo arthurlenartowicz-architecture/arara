@@ -236,6 +236,104 @@ static class Programa
             };
         }
 
+        // painel do Rhino (4f4): a configuração da página vira o MESMO pedido dos componentes de análise
+        {
+            var cp = new ConfigPainel();
+            cp.Mudar("geral", "porta", 8765);
+            cp.Mudar("geral", "caso", "x");
+            cp.Mudar("sol_luz", "materiais", new JsonObject { ["rho_fachada"] = 0.3, ["tau_vidro"] = 0.5 });
+            cp.Mudar("sol_luz", "nivel", "padrao");
+            cp.Mudar("sol_luz", "metricas", Lista("sol_luz.da", "sol_luz.udi"));
+            cp.Mudar("sol_luz", "opcoes", "rho_piso = 0.25\nrho_fachada = 0.35");       // o texto livre manda
+            cp.Mudar("sol_luz", "paleta", new JsonObject { ["nome"] = "magma", ["faixas"] = 4, ["inverter"] = true });
+            cp.Mudar("termico", "paleta", new JsonObject { ["nome"] = "Analíticas / Sunlight" });   // sem faixas: como é
+            cp.Mudar("termico", "campo", "nenhum");
+            cp.Mudar("estrutura", "trelica", true);
+            cp.Mudar("estrutura", "forca", new JsonArray(0, 0, -5));
+            cp.Mudar("estrutura", "gravidade", 0);
+            cp.Mudar("estrutura", "secao", "RO88.9/4");
+            cp.Mudar("estrutura", "apoio", "engastado");
+            cp.Mudar("carbono_custo", "fatores", "C:/x/f.json");
+            cp.Mudar("programa", "usos", new JsonArray(
+                new JsonObject { ["nome"] = "sala", ["area"] = 20, ["cor"] = "#2E5EAA", ["x"] = 100, ["y"] = 80 },
+                new JsonObject { ["nome"] = "quarto", ["area"] = 12, ["cor"] = "#E0782F" }));
+            cp.Mudar("programa", "adjacencias", new JsonArray(
+                new JsonObject { ["a"] = "sala", ["b"] = "quarto", ["peso"] = 2 },
+                new JsonObject { ["a"] = "sala", ["b"] = "cozinha", ["peso"] = 1 }));
+            cp.Mudar("programa", "parede_max", 0.3);
+            cp.Mudar("programa", "comprimento_min", 1);
+            var volta = ConfigPainel.DeJson(cp.ParaJson());
+
+            // o equivalente no Grasshopper: painel opcoes + componentes de análise, Cores, Lote e Programa
+            var opGh = Opcoes.De(new[] { "porta = 8765", "caso = x", "rho_fachada = 0.3", "tau_vidro = 0.5",
+                                         "rho_piso = 0.25", "rho_fachada = 0.35" });
+            var pedGh = Analise.Pedido((JsonObject)geoAn.DeepClone(), Array.Empty<string>(), "padrao", 1.0 / Mm, epw,
+                                       (JsonObject)fixasAn.DeepClone(), "radiacao", "sol_luz");
+            pedGh["materiais"] = opGh.Materiais();
+            var pedPainel = volta.Pedido("sol_luz", (JsonObject)geoAn.DeepClone(), (JsonObject)fixasAn.DeepClone(), epw,
+                                         1.0 / Mm, "radiacao", null);
+            var progGh = ProgramaJson.Montar(ProgramaJson.Juntar(new[] { lote.ToJsonString() }), new[] { "sala", "quarto" },
+                                             new[] { 20.0, 12.0 }, new[] { "sala-quarto:2", "sala-cozinha" });
+            progGh["adjacencia"] = new JsonObject { ["parede_max"] = 0.3, ["comprimento_min"] = 1.0 };
+            var progGhOtimizar = ProgramaJson.Juntar(new[] { progGh.ToJsonString() });
+            var opEst = volta.Opcoes("estrutura");
+            var pedProg = volta.Pedido("programa", new JsonObject { ["malhas"] = casa.DeepClone() }, null, epw, 1.0 / Mm, null, lote);
+            pedProg["metricas"] = Lista(Analise.Metricas("programa", catMet, volta.Metricas("programa")).ToArray());
+            var rProg = cli.Avaliar(pedProg);
+            var pedCarb = volta.Pedido("carbono_custo", (JsonObject)geoAn.DeepClone(), null, epw, 1.0 / Mm, null, null);
+            var pedTer2 = volta.Pedido("termico", (JsonObject)geoAn.DeepClone(), (JsonObject)fixasAn.DeepClone(), epw, 1.0 / Mm,
+                                       "utci_conforto", null);
+            var imp = new ConfigPainel();
+            imp.ImportarPrograma(JsonNode.Parse("{\"areas\": {\"a\": 1, \"b\": 2}, \"adjacencias\": [[\"a\", \"b\", 3], \"b-c:2\"], " +
+                                                "\"adjacencia\": {\"parede_max\": 0.5}}")!.AsObject(), new[] { "#111111", "#222222" });
+            var cfgO = new Configuracao { Semente = 7, Modo = "trabalhador" };
+            cfgO.GenesFora.Add("guid-1");
+            var cfgO2 = Configuracao.DeJson(cfgO.ParaJson());
+            double Ang(double graus) => graus * Math.PI / 180;
+            rel["painel"] = new JsonObject
+            {
+                ["ida_volta"] = volta.ParaJson() == cp.ParaJson(),
+                ["linhas_sol"] = Lista(volta.LinhasOpcoes("sol_luz").ToArray()),
+                ["pedido_painel"] = pedPainel.ToJsonString(), ["pedido_gh"] = pedGh.ToJsonString(),
+                ["metricas_sol"] = Lista(Analise.Metricas("sol_luz", catMet, volta.Metricas("sol_luz")).ToArray()),
+                ["metricas_padrao"] = Lista(Analise.Metricas("termico", catMet, volta.Metricas("termico")).ToArray()),
+                ["paleta"] = volta.Paleta("sol_luz").Assinatura == Paleta.Achar("magma").ComFaixas(4).Invertida().Assinatura,
+                ["paleta_sem_faixas"] = volta.Paleta("termico").Assinatura == Paleta.Achar("Analíticas / Sunlight").Assinatura,
+                ["paleta_padrao"] = ReferenceEquals(volta.Paleta("carbono_custo"), Paleta.Padrao),
+                ["campo_nenhum"] = volta.Campo("termico", "utci_conforto") == null && pedTer2["campos"] == null,
+                ["campo_padrao"] = volta.Campo("sol_luz", "radiacao"),
+                ["estrutura"] = new JsonObject
+                {
+                    ["trelica"] = opEst.Sim("trelica"), ["forca"] = new JsonArray(opEst.Vetor("forca", "0,0,-10").Select(x => (JsonNode)x).ToArray()),
+                    ["gravidade"] = opEst.Num("gravidade", 9.81), ["secao"] = opEst.Texto("secao", ""), ["apoio"] = opEst.Texto("apoio", ""),
+                },
+                ["programa_painel"] = volta.Programa(lote, null), ["programa_gh"] = progGhOtimizar,
+                ["pedido_programa"] = pedProg.DeepClone(),
+                ["valores_programa"] = rProg["valores"]!.DeepClone(), ["detalhes_programa"] = rProg["detalhes"]?.DeepClone(),
+                ["carbono"] = pedCarb["carbono_custo"]?.DeepClone(), ["carbono_epw"] = pedCarb["epw"]?.DeepClone(),
+                ["importado"] = new JsonObject
+                {
+                    ["usos"] = Lista(imp.Usos().Select(u => u.nome + "=" + u.area).ToArray()),
+                    ["adjacencias"] = Lista(imp.Adjacencias().ToArray()),
+                    ["parede_max"] = imp.Secao("programa")["parede_max"]?.DeepClone(),
+                },
+                ["classificacao"] = Lista(new[] { 0.0, 59, 61, 90, 129, 131, 180 }
+                    .Select(g => Classificacao.PorNormal(Math.Sin(Ang(g)), 0, Math.Cos(Ang(g)))).ToArray()),
+                ["etiquetas"] = new JsonObject
+                {
+                    ["validos"] = Etiquetas.Valido("fachada") && Etiquetas.Valido("automatico") && Etiquetas.Valido("lote"),
+                    ["invalido"] = Etiquetas.Valido("xyz") || Etiquetas.Valido(null),
+                    ["tipos"] = Lista(Etiquetas.Tipo("lote"), Etiquetas.Tipo("barra"), Etiquetas.Tipo("apoio"), Etiquetas.Tipo("vidro")),
+                },
+                ["otimizacao"] = new JsonObject
+                {
+                    ["semente"] = cfgO2.Semente, ["modo"] = cfgO2.Modo, ["fora"] = Lista(cfgO2.GenesFora.ToArray()),
+                    ["opcoes"] = Lista(cfgO2.ComoOpcoes().ToArray()),
+                    ["opcoes_antigas"] = Lista(Configuracao.DeJson(JsonNode.Parse("{\"nivel\": \"padrao\"}")).ComoOpcoes().ToArray()),
+                },
+            };
+        }
+
         // otimização: 1 principal + 2 trabalhadores, cada um com o seu cliente e a sua thread
         var parametros = new JsonArray(
             new JsonObject { ["nome"] = "largura", ["tipo"] = "continuo", ["minimo"] = 4.0, ["maximo"] = 12.0, ["casas"] = 2 },
