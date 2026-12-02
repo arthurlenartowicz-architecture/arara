@@ -183,6 +183,14 @@ class Medida:
         return self.celulas * self.passos / max(self.segundos, 1e-12) / 1e6
 
 
+def _mesmo_fluxo_que_o_torch():
+    """Warp e torch na mesma fila (stream) da GPU. Por padrão cada um tem a sua, e uma operação do
+    torch num campo do Warp (máscaras, saída do túnel, médias) pode rodar ao mesmo tempo que um
+    passo do Warp (condição de corrida: valores misturados, massa sumindo ou NaN)."""
+    wp.init()
+    wp.set_stream(wp.stream_from_torch(torch.cuda.current_stream()), device="cuda:0")
+
+
 class Simulacao:
     """Uma grade, um conjunto de velocidades, uma colisão e as condições de contorno.
 
@@ -199,6 +207,7 @@ class Simulacao:
         if colisao == "KBC" and conjunto != "D3Q27" and conjunto != "D2Q9":
             raise ValueError("a colisão KBC em 3D precisa do D3Q27")
         pp = PRECISOES[precisao]
+        _mesmo_fluxo_que_o_torch()
         self.vs = CONJUNTOS[conjunto](precision_policy=pp, compute_backend=BACKEND)
         xlb.init(velocity_set=self.vs, default_backend=BACKEND, default_precision_policy=pp)
         self.forma = tuple(int(n) for n in forma)
@@ -220,6 +229,7 @@ class Simulacao:
         self._rho = self.grade.create_field(1)
         self._u = self.grade.create_field(self.d)
         self.passos = 0
+        self.pos_passo: list = []   # funções (sim) chamadas depois de cada passo (ex.: saída do túnel)
 
     @property
     def celulas(self) -> int:
@@ -233,6 +243,8 @@ class Simulacao:
                                              self.omega, self.passos)
             self.f0, self.f1 = self.f1, self.f0
             self.passos += 1
+            for f in self.pos_passo:
+                f(self)
         wp.synchronize()
         return Medida(n, time.perf_counter() - t, self.celulas)
 
@@ -263,3 +275,125 @@ class Simulacao:
                 break
             antes = agora.clone()
         return self.passos - inicio
+
+
+# ---------------------------------------------------------------------------------------------
+# Máscaras e dados de contorno feitos por nós (5a2). Mexem só em dados (campos), nunca no kernel:
+# a assinatura não muda, então prédios, direções e perfis diferentes cabem no mesmo processo.
+
+def _deslocar(t: torch.Tensor, c, periodicos: tuple[int, ...]) -> torch.Tensor:
+    """saída[x] = t[x − c]; dá a volta só nos eixos periódicos (nos outros entra False: o que vem
+    de fora do domínio é tratado pelo contorno daquela borda)."""
+    out = torch.roll(t, shifts=tuple(int(v) for v in c), dims=tuple(range(len(c))))
+    for e, ce in enumerate(c):
+        if ce and e not in periodicos:
+            idx = [slice(None)] * t.dim()
+            idx[e] = slice(0, int(ce)) if ce > 0 else slice(t.shape[e] + int(ce), t.shape[e])
+            out[tuple(idx)] = False
+    return out
+
+
+def _direcoes(sim: "Simulacao") -> np.ndarray:
+    """(q, d) vetores c de cada direção do conjunto."""
+    return np.asarray(sim.vs._c).T.reshape(sim.vs.q, -1)[:, :sim.d]
+
+
+def limpar_periodicos(sim: "Simulacao", eixos: tuple[int, ...]) -> int:
+    """Desmarca as direções "que faltam" que o XLB marcou só porque a origem cai fora da grade num
+    eixo periódico (ele não sabe que ali o escoamento dá a volta). Sem isso, o chão e a entrada nas
+    bordas laterais viram parede e a normal da entrada fica ambígua nos cantos. Devolve quantas
+    marcas tirou."""
+    falta = wp.to_torch(sim.missing)
+    forma = sim.forma
+    tirou = 0
+    for l, c in enumerate(_direcoes(sim)):
+        fora = torch.zeros(forma, dtype=torch.bool, device=falta.device)  # origem fora num eixo periódico
+        dentro = torch.ones(forma, dtype=torch.bool, device=falta.device)  # origem dentro nos outros
+        for e, ce in enumerate(c):
+            if ce == 0:
+                continue
+            idx = [slice(None)] * len(forma)
+            idx[e] = slice(0, int(ce)) if ce > 0 else slice(forma[e] + int(ce), forma[e])
+            m = torch.zeros(forma, dtype=torch.bool, device=falta.device)
+            m[tuple(idx)] = True
+            if e in eixos:
+                fora |= m
+            else:
+                dentro &= ~m
+        alvo = fora & dentro & (falta[l].reshape(forma) != 0)
+        tirou += int(alvo.sum())
+        falta[l].reshape(forma)[alvo] = 0
+    return tirou
+
+
+def marcar_solido(sim: "Simulacao", solido: torch.Tensor, parede,
+                  periodicos: tuple[int, ...] = ()) -> dict:
+    """Põe obstáculos (prédios) na grade como paredes de bounce-back "halfway" na face dos voxels.
+
+    `solido` (forma da grade, bool): células dentro da geometria. Elas viram BC_SOLID (o XLB nem
+    calcula); toda célula de fluido com uma vizinha sólida (em qualquer das q direções) vira nó do
+    contorno `parede` (um HalfwayBounceBackBC já na lista, ex.: o do chão) e recebe "falta" nas
+    direções que vêm do sólido. Assim a parede fica no meio entre o nó de fluido e o sólido = na
+    face do voxel (o marcador interno do XLB no Warp poria a parede meia célula para DENTRO da
+    camada externa do sólido: o prédio encolheria uma célula de cada lado e o 1º andar viraria
+    fresta). As marcas do XLB (bordas do domínio) são mantidas (OU). `periodicos`: eixos onde o
+    escoamento dá a volta (o sólido de um lado é vizinho do outro)."""
+    from xlb.cell_type import BC_SOLID
+
+    mascara = wp.to_torch(sim.bc_mask)[0].reshape(sim.forma)
+    falta = wp.to_torch(sim.missing)
+    solido = solido.to(device=mascara.device, dtype=torch.bool).reshape(sim.forma)
+    vizinho = torch.zeros_like(solido)
+    for l, c in enumerate(_direcoes(sim)):
+        if not any(c):
+            continue
+        vem_do_solido = _deslocar(solido, c, periodicos) & ~solido
+        falta[l].reshape(sim.forma)[vem_do_solido] = 1
+        vizinho |= vem_do_solido
+    conflito = vizinho & (mascara != 0) & (mascara != parede.id)
+    if conflito.any():
+        raise ValueError("a geometria encosta numa borda do túnel (entrada, saída ou topo): "
+                         "aumente as margens do domínio")
+    mascara[vizinho] = parede.id
+    mascara[solido] = BC_SOLID
+    falta.reshape(falta.shape[0], *sim.forma)[:, solido] = 1
+    return {"solido": int(solido.sum()), "parede": int(vizinho.sum())}
+
+
+def iniciar_equilibrio(sim: "Simulacao", u: torch.Tensor, rho: float = 1.0):
+    """Começa a simulação com o campo de velocidade `u` (d, *forma) em equilíbrio, em vez do ar
+    parado (uma partida brusca manda uma onda de pressão que estoura na saída).
+
+    Grava o f_0 inteiro e o f_1 nos nós sem contorno (fluido e sólido): nos nós de contorno o f_1
+    guarda os valores prescritos (pressão, parede móvel, perfil) e não pode ser tocado. O f_1 dos
+    sólidos importa: o XLB nunca calcula esses nós, e a `prepare_fields` deixa o f_1 zerado
+    (ρ = 0 → velocidade 0/0 = NaN nos passos ímpares). Chame depois de `marcar_solido`."""
+    from xlb.cell_type import BC_SOLID
+
+    c = torch.as_tensor(_direcoes(sim), dtype=torch.float32, device=u.device)       # (q, d)
+    w = torch.as_tensor(np.asarray(sim.vs._w), dtype=torch.float32, device=u.device)  # (q,)
+    u = u.to(torch.float32).reshape(sim.d, -1)
+    cu = c @ u                                                                     # (q, n)
+    feq = w[:, None] * rho * (1 + 3 * cu + 4.5 * cu * cu - 1.5 * (u * u).sum(0)[None])
+    f0 = wp.to_torch(sim.f0)
+    f0.reshape(f0.shape[0], -1).copy_(feq.to(f0.dtype))
+    mascara = wp.to_torch(sim.bc_mask)[0].reshape(-1)
+    livre = (mascara == 0) | (mascara == BC_SOLID)
+    f1 = wp.to_torch(sim.f1).reshape(f0.shape[0], -1)
+    f1[:, livre] = feq[:, livre].to(f1.dtype)
+
+
+def impor_dado_contorno(sim: "Simulacao", contorno, valores: torch.Tensor):
+    """Grava o valor prescrito (dado auxiliar) de um contorno com perfil (RegularizedBC/ZouHeBC de
+    velocidade normal) nó a nó, em tempo de execução.
+
+    O XLB guarda esse valor no próprio campo f_1, na direção central dos nós do contorno, e o
+    recupera a cada troca de buffer; o kernel só lê o número dali. Por isso o perfil não entra na
+    assinatura: crie o contorno com um valor fixo qualquer (sempre o mesmo) e chame esta função
+    depois de criar a `Simulacao`, antes do 1º passo. `valores` tem a forma da grade (só os nós do
+    contorno são lidos)."""
+    m = wp.to_torch(sim.bc_mask)[0].reshape(sim.forma) == contorno.id
+    f1 = wp.to_torch(sim.f1)
+    centro = sim.vs.center_index
+    alvo = f1[centro].reshape(sim.forma)
+    alvo[m] = valores.to(device=alvo.device, dtype=alvo.dtype).reshape(sim.forma)[m]

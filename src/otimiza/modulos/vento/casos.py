@@ -234,3 +234,115 @@ def canal_com_entrada(u_entrada: float, n_x: int = 64, n_y: int = 16, passos: in
     sim = Simulacao((n_x, n_y), omega_de(0.05), contornos, conjunto="D2Q9")
     sim.avancar(passos)
     return float(sim.velocidade()[0, n_x // 2, :].mean())
+
+
+# ---------------------------------------------------------------------------------------------
+# 5a2: túnel de vento. Cada função roda num processo isolado (`lbm.rodar_isolado`) nos testes.
+
+def _indices(forma, sel):
+    g = np.stack(np.meshgrid(*[np.arange(n) for n in forma], indexing="ij"), 0).reshape(len(forma), -1)
+    return g[:, sel(g)].tolist()
+
+
+def faixa_contra_borda(nz: int = 18, passos: int = 20_000) -> dict:
+    """Canal com força (D3Q27, FP64, x e y periódicos): paredes na borda do domínio × paredes
+    feitas por `lbm.marcar_solido` (1 e 3 camadas de sólido). Os perfis têm de ser iguais: a
+    parede da máscara fica no mesmo lugar que a da borda (meia célula para fora do nó)."""
+    from otimiza.modulos.vento import lbm
+
+    g = 1e-6
+
+    def rodar(extra):
+        forma = (4, 4, nz + 2 * extra)
+        if extra == 0:
+            def sel(q):
+                return (q[2] == 0) | (q[2] == nz - 1)
+        else:
+            def sel(q):
+                return q[2] == 0
+        sim = Simulacao(forma, 1.0, lambda gr: [HalfwayBounceBackBC(indices=_indices(forma, sel))],
+                        conjunto="D3Q27", colisao="BGK", precisao="FP64FP64", forca=(g, 0, 0))
+        lbm.limpar_periodicos(sim, (0, 1))
+        if extra:
+            s = torch.zeros(forma, dtype=torch.bool, device="cuda")
+            s[:, :, :extra] = True
+            s[:, :, -extra:] = True
+            lbm.marcar_solido(sim, s, sim.contornos[0], periodicos=(0, 1))
+        sim.avancar(passos)
+        u = sim.velocidade()[0, 1, 1, :].cpu().numpy()
+        return (u[extra:-extra] if extra else u), sim.assinatura
+
+    (a, sa), (b, sb), (c, sc) = rodar(0), rodar(1), rodar(3)
+    return {"borda": a, "mascara1": b, "mascara3": c, "assinaturas": {sa, sb, sc}}
+
+
+def tunel_vazio_estreito(passo: float = 2.0, altura: float = 20.0, terreno: str = "cidade",
+                         ny: int = 8) -> dict:
+    """Túnel vazio (x 20H, z 6H, y estreito: o escoamento não depende de y): velocidade média em
+    x/H = 2, 5 e 10 nas alturas 1,5 m, 10 m e H, relativa ao perfil de entrada."""
+    from otimiza.modulos.vento import dominio, tunel
+
+    nx, nz = int(round(20 * altura / passo)), int(round(6 * altura / passo))
+    t = dominio.Tunel(passo, (0.0, 0.0, 0.0), (nx, ny, nz), torch.zeros((nx, ny, nz), dtype=torch.bool,
+                      device="cuda"), altura, 0.0, terreno, "teste", 0.0)
+    r = tunel.simular(t)
+    z = t.z().cpu().numpy()
+    ux = r.u_media[0].mean(1).cpu().numpy()
+    ent = t.perfil(t.z()).numpy()
+    rel = {}
+    for xh in (2, 5, 10):
+        i = int(round(xh * altura / passo))
+        rel[xh] = {zz: float(np.interp(zz, z, ux[i]) / np.interp(zz, z, ent) - 1) for zz in (1.5, 10.0, altura)}
+    return {"relativo": rel, "rho_medio": float(r.rho_media.mean()), "passos": r.passos,
+            "segundos": r.segundos, "assinatura": tunel.preparar.__name__}
+
+
+def perfis_no_mesmo_processo(passos: int = 3000) -> dict:
+    """Dois túneis (formas, terrenos e escalas de perfil diferentes) no MESMO processo: mesma
+    assinatura, e a entrada segue o perfil de cada um nó a nó (o perfil é dado, não parâmetro).
+    Também conta as direções "faltando" nos nós da borda lateral (periódica) × do meio."""
+    import warp as wp
+
+    from otimiza.modulos.vento import dominio, lbm, tunel
+
+    out = {}
+    for nome, forma, terreno, escala in (("a", (48, 6, 24), "cidade", 1.0), ("b", (40, 8, 30), "campo", 0.5)):
+        t = dominio.Tunel(1.0, (0.0, 0.0, 0.0), forma, torch.zeros(forma, dtype=torch.bool, device="cuda"),
+                          8.0, 0.0, terreno, "teste", 0.0)
+        sim = tunel.preparar(t)
+        falta = wp.to_torch(sim.missing).sum(0)
+        nx, ny, nz = forma
+        out[nome + "_faltas"] = {"entrada": (int(falta[0, 0, 5]), int(falta[0, 2, 5])),
+                                 "saida": (int(falta[nx - 1, 0, 5]), int(falta[nx - 1, 2, 5])),
+                                 "chao": (int(falta[5, 0, 0]), int(falta[5, 2, 0]))}
+        perfil = t.perfil(t.z()).to(torch.float32).cuda() * escala
+        if escala != 1.0:   # reescreve só o dado da entrada: o kernel não muda
+            lbm.impor_dado_contorno(sim, sim.contornos[0], perfil.view(1, 1, -1).expand(*forma))
+        sim.avancar(passos)
+        u = sim.velocidade()
+        out[nome] = {"assinatura": sim.assinatura, "entrada": u[0, 0, ny // 2, 1:nz - 1].cpu().numpy(),
+                     "perfil": perfil[1:nz - 1].cpu().numpy(), "x1": u[0, 1, :, 1:nz - 1].mean(0).cpu().numpy()}
+    return out
+
+
+def cubo_no_tunel(altura: float = 10.0, nivel: str = "rapido", direcao: float = 270.0) -> dict:
+    """Cubo de lado H no túnel (vento de oeste = +x): roda sem NaN e mostra o que um prédio faz
+    com o vento (zona de estagnação na frente, recirculação atrás)."""
+    from otimiza.modulos.vento import dominio, tunel
+
+    h = altura
+    v = np.array([[x, y, z] for z in (0, h) for y in (-h / 2, h / 2) for x in (-h / 2, h / 2)], float)
+    f = np.array([[0, 2, 1], [1, 2, 3], [4, 5, 6], [5, 7, 6], [0, 1, 4], [1, 5, 4],
+                  [2, 6, 3], [3, 6, 7], [0, 4, 2], [2, 4, 6], [1, 3, 5], [3, 7, 5]])
+    t = dominio.montar_tunel(v, f, direcao, nivel)
+    r = tunel.simular(t)
+    x, y, z = (a.cpu().numpy() for a in (t.x(), t.y(), t.z()))
+    j = int(np.argmin(np.abs(y)))
+    k = int(np.argmin(np.abs(z - 0.25 * h)))
+    i_atras = int(np.argmin(np.abs(x - 1.0 * h)))      # meia aresta atrás da face de sotavento
+    i_frente = int(np.argmin(np.abs(x + 0.75 * h)))    # um quarto de aresta antes da face de barlavento
+    u = r.u_media[0]
+    return {"forma": t.forma, "passo": t.passo, "bloqueio": t.bloqueio, "solido": int(t.solido.sum()),
+            "finito": bool(torch.isfinite(r.velocidade_media).all()),
+            "u_atras": float(u[i_atras, j, k]), "u_frente": float(u[i_frente, j, k]),
+            "u_ref": t.u_ref, "u_livre": float(t.perfil(z[k])), "passos": r.passos, "mlups": r.mlups}

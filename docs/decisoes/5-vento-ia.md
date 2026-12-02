@@ -206,3 +206,86 @@ Warp, mesma validação); (2) chão sem rugosidade "envelhece" o perfil de entra
   ~2500 MLUPS (1,3 M e 10,6 M células; GPU ~1,5 e ~3,7 GB contando o que já estava em uso). 2D pequeno
   (129²) ~300 MLUPS (limitado pelo lançamento de kernels); 257² ~1070. Um túnel de 1,3 M células faz
   ~1900 passos/s: ~5 s por direção no rápido, como o plano estimava.
+
+## 5a2 — túnel de vento, parte sem download (2026-12-02; falta o AIJ e a decisão do chão)
+Arquivos: `modulos/vento/voxel.py` (malha → células sólidas), `dominio.py` (giro, passo, margens,
+bloqueio, perfil), `tunel.py` (contornos, máscaras, média no tempo), funções novas em `lbm.py`
+(`limpar_periodicos`, `marcar_solido`, `iniciar_equilibrio`, `impor_dado_contorno`, `pos_passo`) e
+casos em `casos.py`. Testes: `testes/test_vento_tunel.py` (19 + 1 xfail, ~40 s).
+
+- **Voxelização**: só faces da envoltória (fachada, vidro, cobertura, contexto, entorno); a malha é
+  separada em peças (vértices soldados a 1 mm). Peça fechada ou aberta só no chão → volume, pelo
+  número de enrolamento do Warp (`mesh_query_point_sign_winding_number`) com a malha **espelhada no
+  chão** (fecha os prédios sem a face de baixo) e a orientação acertada pelo volume com sinal. Peça
+  com borda solta acima do chão (marquise, muro de um plano, malha furada) → casca de células.
+  Escolhido no lugar da paridade de raios do plano: aguenta caixas empilhadas (face duplicada),
+  sobrepostas e normais invertidas — todos testados (192 células exatas; união 240; caixa girada 30°
+  a ±3% do volume). Limites: malha furada vira casca (oca por dentro; o ar não entra se o furo for
+  menor que a célula); chão plano na menor altura da geometria.
+- **Direção**: a do EPW (de onde vem, do norte, horário); a geometria gira para o vento correr em
+  +x (teste: a face voltada para a direção fica a barlavento, 0/90/180/270/45°).
+- **Domínio**: 5H/15H/5H/6H; se o bloqueio passa de 3%, lados e topo crescem até 3%; passo rápido
+  H/10 (≥ 1 m), padrão H/20, validação H/40; limite de 30 M células (~7,5 GB) com erro claro.
+- **Paredes dos prédios pela máscara (`marcar_solido`)**: o marcador do XLB para obstáculos internos
+  (no Warp) trata a camada externa do sólido como fluido e põe a parede meia célula para **dentro**
+  dela: o prédio encolheria uma célula de cada lado e a 1ª camada viraria fresta sob o prédio (a
+  versão JAX do XLB faz certo, acolchoando os índices). A máscara própria marca o sólido como
+  BC_SOLID (o XLB nem calcula) e o fluido vizinho com bounce-back nas direções que vêm do sólido →
+  parede na face do voxel. Teste: canal com força em D3Q27/FP64 com paredes da máscara (1 e 3
+  camadas) dá **exatamente** o mesmo perfil que as paredes da borda (diferença 0,0).
+- **Bordas periódicas**: o XLB marca como "faltando" toda direção cuja origem cai fora da grade,
+  mesmo num eixo periódico; nos nós do chão, entrada e saída em y = 0 e y = fim isso virava parede
+  e deixava a normal ambígua. `limpar_periodicos` desmarca (teste: borda = meio, 9 direções).
+- **Perfil de entrada como dado**: o XLB guarda o valor prescrito do contorno no próprio f_1 (direção
+  central dos nós da entrada) e o recupera a cada troca de buffer; o kernel só lê o número. A entrada
+  é criada sempre com o mesmo valor fixo (U_TOPO) e o perfil u(z) é gravado depois
+  (`impor_dado_contorno`). Teste: dois túneis com formas, terrenos e perfil × 0,5 no **mesmo
+  processo** → mesma assinatura e a entrada segue cada perfil nó a nó (erro < 1e-4, 3000 passos). Com
+  isso todas as direções, variantes e terrenos usam um kernel só (o servidor não cai em
+  `OutraConfiguracao`). Perfil: lei de potência do EnergyPlus do terreno (a do RC), normalizada pela
+  velocidade no topo do túnel, U_TOPO = 0,08 (fixa por causa da assinatura); K usa a velocidade do
+  perfil a 10 m.
+- **Mudanças em relação ao plano** (o XLB 0.3.2 não tem deslizamento livre; testes no 3D):
+  - topo = parede móvel a U_TOPO (bounce-back com velocidade; não deixa ar entrar nem sair). O topo
+    de equilíbrio (ρ = 1 fixo) virou uma saída: o fluxo caía linearmente ao longo do túnel e o ar
+    saía por cima (w = +0,01). As linhas do topo nos cantos da entrada e da saída ficam paradas;
+  - lados periódicos (com bloqueio ≤ 3%, uma fileira de prédios iguais a 10H + largura);
+  - saída "DoNothing": o nó da saída não recebe nada de fora e fica no estado inicial (ρ = 1, perfil
+    de entrada), a 15H da geometria — funciona como saída fixa no perfil sem perturbação. Testadas
+    numa grade 120 × 8 × 30 com topo fechado: extrapolação (`ExtrapolationOutflowBC`) acumula massa
+    (ρ médio 15,9 em 6000 passos, só 2% do fluxo sai) e, nos nós das bordas laterais, leria fora do
+    campo (y − c_y sem dar a volta); gradiente zero próprio (cópia da coluna anterior) também acumula
+    (ρ 34); pressão regularizada e Zou-He divergem em < 500 passos; DoNothing: ρ 1,001 e fluxo
+    saída/entrada 1,007. Se o AIJ mostrar a esteira distorcida, revisito;
+  - colisão BGK com LES de Smagorinsky (C_s 0,17 do XLB) em vez de KBC: com Re_H = 1e5 o KBC criava
+    picos espúrios na saída (|u| até 0,25 com U_TOPO 0,08); a LES fica limpa. Re_H = 1e5 (ν da grade
+    ~4e-6).
+- **Defeitos achados e corrigidos no caminho**: (1) o campo começava parado e a partida brusca
+  estourava na saída → `iniciar_equilibrio` começa com o perfil; (2) a 1ª versão dele regravava o
+  f_1 inteiro e apagava os valores prescritos (pressão, parede móvel) — agora só nós sem contorno;
+  (3) a `prepare_fields` do XLB deixa o f_1 zerado e os nós sólidos nunca são calculados → nos passos
+  ímpares ρ = 0 e velocidade NaN dentro do prédio (só aparecia quando a amostra caía num passo
+  ímpar); (4) Warp e torch em filas (streams) diferentes da GPU → agora a mesma
+  (`_mesmo_fluxo_que_o_torch`), para operações do torch nos campos do Warp não correrem junto com um
+  passo.
+- **Túnel vazio** (critério fixado antes de rodar: a 5H, ±10% a 10 m e em H, ±20% a 1,5 m), H = 20 m,
+  cidade, relativo à entrada:
+
+  | passo | 1,5 m a 2H | 1,5 m a 5H | 1,5 m a 10H | 3 m a 5H | 10 m a 5H | H a 5H |
+  |---|---|---|---|---|---|---|
+  | 2 m (rápido) | −56% | −64% | −86% | −48% | −0,3% | −0,4% |
+  | 1 m (padrão) | −37% | −59% | −65% | −31% | +1,2% | +1,1% |
+  | 0,5 m (validação) | −27% | −44% | −53% | −9% | +0,9% | +0,8% |
+
+  Acima de ~5 m o perfil se mantém (±1%); perto do chão ele "envelhece" (risco 2 do plano): o perfil
+  de cidade (expoente 0,33) não se sustenta sobre um chão liso, sem rugosidade, e a perda cresce com
+  a distância. **Falha o critério a 1,5 m** em todos os passos (teste marcado `xfail`, para avisar
+  quando passar). Decisão pendente com o usuário: modelo de rugosidade no chão (o certo
+  fisicamente; mais trabalho), blocos de rugosidade no trecho antes do prédio (como num túnel de
+  vento real), ou normalizar K pela velocidade do túnel vazio no mesmo ponto (barato, prática comum,
+  mas não corrige o vento que chega ao prédio).
+- **Cubo** (sanidade, não validação; H 10 m, rápido, 213 × 113 × 60 = 1,4 M células): 1000 células
+  sólidas, bloqueio 1,5%, sem NaN; 0,25H à frente u = 0,002 contra 0,028 sem o prédio (estagnação);
+  atrás ≈ 0 (recirculação); 14 377 passos em ~7 s (~2150 MLUPS).
+- Falta para fechar a 5a2: decisão do chão; dados do AIJ caso A (download com permissão) e a taxa de
+  acerto da VDI 3783-9; Cp a barlavento de um cubo contra valor publicado; rápido × padrão × validação.

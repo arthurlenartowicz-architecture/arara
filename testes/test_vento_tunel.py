@@ -1,0 +1,166 @@
+"""5a2: túnel de vento — voxelização, giro pela direção do vento, domínio, máscaras de parede,
+perfil de entrada como dado e túnel vazio. A validação contra o AIJ (caso A) vem depois.
+
+As rodadas do LBM vão para processos isolados (`lbm.rodar_isolado`): cada configuração de
+contornos do XLB precisa do seu processo (ver `modulos/vento/lbm.py`).
+"""
+import math
+
+import numpy as np
+import pytest
+import torch
+
+from otimiza.modulos.vento import casos, dominio, lbm
+from otimiza.modulos.vento.voxel import faces_envoltoria, voxelizar
+from otimiza.nucleo.cena import CODIGO
+
+pytestmark = pytest.mark.skipif(not torch.cuda.is_available(), reason="precisa de GPU")
+
+
+def caixa(x0, y0, z0, x1, y1, z1, fundo=True, inverter=False):
+    v = np.array([[x, y, z] for z in (z0, z1) for y in (y0, y1) for x in (x0, x1)], float)
+    f = [[0, 2, 1], [1, 2, 3], [4, 5, 6], [5, 7, 6], [0, 1, 4], [1, 5, 4],
+         [2, 6, 3], [3, 6, 7], [0, 4, 2], [2, 4, 6], [1, 3, 5], [3, 7, 5]]
+    f = np.array(f if fundo else f[2:])
+    return v, (f[:, ::-1] if inverter else f)
+
+
+def juntar(*malhas):
+    vs, fs, n = [], [], 0
+    for v, f in malhas:
+        vs.append(v)
+        fs.append(f + n)
+        n += len(v)
+    return np.concatenate(vs), np.concatenate(fs)
+
+
+GRADE = dict(origem=(-10, -10, 0), passo=1.0, forma=(20, 20, 15), z_chao=0.0)
+
+
+@pytest.mark.parametrize("nome, malha, celulas", [
+    ("caixa", caixa(-3, -2, 0, 3, 2, 8), 192),
+    ("sem fundo (fechada pelo chão)", caixa(-3, -2, 0, 3, 2, 8, fundo=False), 192),
+    ("normais para dentro", caixa(-3, -2, 0, 3, 2, 8, inverter=True), 192),
+    ("empilhadas (face comum duplicada)", juntar(caixa(-3, -2, 0, 3, 2, 4), caixa(-3, -2, 4, 3, 2, 8)), 192),
+    ("sobrepostas (união)", juntar(caixa(-3, -2, 0, 3, 2, 8), caixa(0, -2, 0, 5, 2, 6)), 192 + 120 - 72),
+])
+def test_voxelizacao_volumes(nome, malha, celulas):
+    s = voxelizar(*malha, **GRADE)
+    assert int(s.sum()) == celulas, nome
+    assert s[10, 10].nonzero().flatten().tolist() == list(range(8)), nome   # coluna cheia até 8 m
+
+
+def test_voxelizacao_superficie_solta_vira_casca():
+    """Marquise (um plano a 5 m): só uma camada de células, nada embaixo."""
+    v = np.array([[-3, -2, 5], [3, -2, 5], [3, 2, 5], [-3, 2, 5.0]])
+    s = voxelizar(v, np.array([[0, 1, 2], [0, 2, 3]]), **GRADE)
+    assert s[10, 10].nonzero().flatten().tolist() == [5]
+    assert s[:, :, :5].sum() == 0 and s[:, :, 6:].sum() == 0
+    assert 24 <= int(s.sum()) <= 40
+
+
+def test_voxelizacao_caixa_girada():
+    v, f = caixa(-3, -2, 0, 3, 2, 8)
+    a = math.radians(30)
+    giro = np.array([[math.cos(a), -math.sin(a), 0], [math.sin(a), math.cos(a), 0], [0, 0, 1]])
+    for passo in (1.0, 0.5, 0.25):
+        forma = tuple(int(n / passo) for n in (20, 20, 15))
+        s = voxelizar(v @ giro.T, f, (-10, -10, 0), passo, forma, z_chao=0.0)
+        assert float(s.sum()) * passo ** 3 == pytest.approx(192, rel=0.03)
+
+
+def test_so_a_envoltoria_entra_no_tunel():
+    rot = torch.tensor([CODIGO[r] for r in ("fachada", "vidro", "cobertura", "piso", "interno",
+                                             "contexto", "entorno")])
+    assert faces_envoltoria(rot).tolist() == [True, True, True, False, False, True, True]
+
+
+@pytest.mark.parametrize("direcao, barlavento", [(0, (0, 10)), (90, (10, 0)), (180, (0, -10)),
+                                                 (270, (-10, 0)), (45, (7, 7))])
+def test_giro_pela_direcao_do_vento(direcao, barlavento):
+    """A face voltada para de onde o vento vem fica a barlavento (menor x no túnel)."""
+    pontos = np.array([[0, 10, 0], [10, 0, 0], [0, -10, 0], [-10, 0, 0], [7, 7, 0.0]], float)
+    girados = dominio.girar(pontos, direcao)
+    i = [tuple(p[:2]) for p in pontos].index(barlavento)
+    assert girados[:, 0].argmin() == i
+    assert np.allclose(np.linalg.norm(girados[:, :2], axis=1), np.linalg.norm(pontos[:, :2], axis=1))
+
+
+def test_dominio_margens_bloqueio_e_limite():
+    v, f = caixa(-5, -5, 0, 5, 5, 10)
+    t = dominio.montar_tunel(v, f, 270.0, "rapido")
+    assert t.passo == 1.0 and t.altura == 10.0
+    nx, ny, nz = t.forma
+    assert nx >= 200 and ny >= 110 and nz >= 60          # 5H + 10 + 15H, 10 + 2·5H, 6H
+    assert int(t.solido.sum()) == 1000 and t.bloqueio <= dominio.BLOQUEIO_MAX
+    largo = caixa(-60, -5, 0, 60, 5, 10)                 # 120 m de frente: bloqueio > 3% → cresce
+    t2 = dominio.montar_tunel(*largo, 0.0, "rapido")
+    assert t2.bloqueio <= dominio.BLOQUEIO_MAX + 1e-9
+    assert dominio.montar_tunel(v, f, 270.0, "padrao").passo == 0.5
+    with pytest.raises(ValueError, match="milhões de células"):
+        dominio.montar_tunel(v, f, 270.0, "validacao", max_celulas=1_000_000)
+
+
+def test_perfil_de_entrada():
+    t = dominio.Tunel(2.0, (0, 0, 0), (10, 4, 30), torch.zeros((10, 4, 30), dtype=torch.bool), 20.0,
+                      0.0, "cidade", "teste", 0.0)
+    assert float(t.perfil(t.z_topo)) == pytest.approx(dominio.U_TOPO)
+    a = dominio.expoente("cidade")
+    assert float(t.perfil(40.0) / t.perfil(10.0)) == pytest.approx(4 ** a)
+    assert t.u_ref == pytest.approx(float(t.perfil(10.0)))
+
+
+# ------------------------------------------------------------------ com o LBM (processos isolados)
+
+def test_parede_da_mascara_igual_a_da_borda():
+    """Canal com força em D3Q27: paredes feitas pela máscara (1 e 3 camadas de sólido) dão o mesmo
+    perfil que as paredes da borda do domínio, incluindo as direções diagonais."""
+    r = lbm.rodar_isolado(casos.faixa_contra_borda)
+    assert len(r["assinaturas"]) == 1
+    assert r["borda"].max() > 1e-4
+    np.testing.assert_allclose(r["mascara1"], r["borda"], rtol=0, atol=1e-12)
+    np.testing.assert_allclose(r["mascara3"], r["borda"], rtol=0, atol=1e-12)
+
+
+def test_perfil_e_dado_no_mesmo_processo():
+    """Dois túneis (formas, terrenos e escala do perfil diferentes) no mesmo processo: mesma
+    assinatura, e a entrada segue o perfil de cada um; as bordas laterais (periódicas) têm as
+    mesmas direções "faltando" que o meio."""
+    r = lbm.rodar_isolado(casos.perfis_no_mesmo_processo)
+    assert r["a"]["assinatura"] == r["b"]["assinatura"]
+    for k in ("a", "b"):
+        np.testing.assert_allclose(r[k]["entrada"], r[k]["perfil"], rtol=1e-4)
+        # x = 1: o campo instantâneo da LES flutua (e no "b" o topo corre mais rápido que o perfil
+        # escalado); confere a média na altura, longe do topo e do chão
+        assert r[k]["x1"][2:-4].mean() == pytest.approx(r[k]["perfil"][2:-4].mean(), rel=0.05)
+        for onde, (borda, meio) in r[k + "_faltas"].items():
+            assert borda == meio, onde
+    assert r["b"]["perfil"].max() < 0.5 * dominio.U_TOPO + 1e-6
+
+
+@pytest.fixture(scope="module")
+def tunel_vazio():
+    return lbm.rodar_isolado(casos.tunel_vazio_estreito, 1.0)
+
+
+def test_tunel_vazio_mantem_o_perfil_acima_do_pedestre(tunel_vazio):
+    """Critério fixado antes de rodar: na posição do prédio (5H) a velocidade a 10 m e em H fica a
+    ±10% da entrada; a massa se conserva (ρ médio ≈ 1)."""
+    rel = tunel_vazio["relativo"][5]
+    assert abs(rel[10.0]) <= 0.10 and abs(rel[20.0]) <= 0.10
+    assert tunel_vazio["rho_medio"] == pytest.approx(1.0, abs=0.01)
+
+
+@pytest.mark.xfail(strict=True, reason="chão liso sem rugosidade freia o ar a 1,5 m (−59% a 5H com "
+                   "passo 1 m); decisão pendente: modelo de rugosidade × normalizar pelo túnel vazio")
+def test_tunel_vazio_mantem_o_perfil_no_pedestre(tunel_vazio):
+    assert abs(tunel_vazio["relativo"][5][1.5]) <= 0.20
+
+
+def test_cubo_no_tunel():
+    """Sanidade (não é validação): o cubo roda sem NaN, freia o ar na frente e deixa uma esteira
+    parada atrás."""
+    r = lbm.rodar_isolado(casos.cubo_no_tunel)
+    assert r["finito"] and r["solido"] == 1000
+    assert r["u_frente"] < 0.3 * r["u_livre"]
+    assert r["u_atras"] < 0.1 * r["u_livre"]
