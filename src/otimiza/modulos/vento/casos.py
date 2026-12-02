@@ -277,14 +277,15 @@ def faixa_contra_borda(nz: int = 18, passos: int = 20_000) -> dict:
 
 
 def tunel_vazio_estreito(passo: float = 2.0, altura: float = 20.0, terreno: str = "cidade",
-                         ny: int = 8, colisao: str | None = None, re_h: float | None = None) -> dict:
+                         ny: int = 8, colisao: str | None = None, re_h: float | None = None,
+                         chao: str = "liso") -> dict:
     """Túnel vazio (x 20H, z 6H, y estreito: o escoamento não depende de y): velocidade média em
     x/H = 2, 5 e 10 nas alturas 1,5 m, 10 m e H, relativa ao perfil de entrada."""
     from otimiza.modulos.vento import dominio, tunel
 
-    nx, nz = int(round(20 * altura / passo)), int(round(6 * altura / passo))
+    nx, nz = int(round(20 * altura / passo)), int(round(6 * altura / passo)) + 1   # + fantasma
     t = dominio.Tunel(passo, (0.0, 0.0, 0.0), (nx, ny, nz), torch.zeros((nx, ny, nz), dtype=torch.bool,
-                      device="cuda"), altura, 0.0, terreno, "teste", 0.0)
+                      device="cuda"), altura, 0.0, terreno, "teste", 0.0, chao=chao)
     kw = {k: v for k, v in (("colisao", colisao), ("re_h", re_h)) if v is not None}
     try:
         r = tunel.simular(t, **kw)
@@ -297,8 +298,9 @@ def tunel_vazio_estreito(passo: float = 2.0, altura: float = 20.0, terreno: str 
     for xh in (2, 5, 10):
         i = int(round(xh * altura / passo))
         rel[xh] = {zz: float(np.interp(zz, z, ux[i]) / np.interp(zz, z, ent) - 1) for zz in (1.5, 10.0, altura)}
-    return {"relativo": rel, "rho_medio": float(r.rho_media.mean()), "passos": r.passos,
-            "segundos": r.segundos, "max_u": float(r.velocidade_media.max())}
+    f = t.fluido
+    return {"relativo": rel, "rho_medio": float(r.rho_media[f].mean()), "passos": r.passos,
+            "segundos": r.segundos, "mlups": r.mlups, "max_u": float(r.velocidade_media[f].max())}
 
 
 def perfis_no_mesmo_processo(passos: int = 3000) -> dict:
@@ -318,7 +320,7 @@ def perfis_no_mesmo_processo(passos: int = 3000) -> dict:
         nx, ny, nz = forma
         out[nome + "_faltas"] = {"entrada": (int(falta[0, 0, 5]), int(falta[0, 2, 5])),
                                  "saida": (int(falta[nx - 1, 0, 5]), int(falta[nx - 1, 2, 5])),
-                                 "chao": (int(falta[5, 0, 0]), int(falta[5, 2, 0]))}
+                                 "topo": (int(falta[5, 0, nz - 1]), int(falta[5, 2, nz - 1]))}
         perfil = t.perfil(t.z()).to(torch.float32).cuda() * escala
         if escala != 1.0:   # reescreve só o dado da entrada: o kernel não muda
             lbm.impor_dado_contorno(sim, sim.contornos[0], perfil.view(1, 1, -1).expand(*forma))
@@ -346,7 +348,66 @@ def cubo_no_tunel(altura: float = 10.0, nivel: str = "rapido", direcao: float = 
     i_atras = int(np.argmin(np.abs(x - 1.0 * h)))      # meia aresta atrás da face de sotavento
     i_frente = int(np.argmin(np.abs(x + 0.75 * h)))    # um quarto de aresta antes da face de barlavento
     u = r.u_media[0]
-    return {"forma": t.forma, "passo": t.passo, "bloqueio": t.bloqueio, "solido": int(t.solido.sum()),
+    return {"forma": t.forma, "passo": t.passo, "bloqueio": t.bloqueio, "solido": int(t.solido[:, :, 1:].sum()),
+            "fantasma_sob_o_cubo": int(t.solido[:, :, 0].sum()),
             "finito": bool(torch.isfinite(r.velocidade_media).all()),
             "u_atras": float(u[i_atras, j, k]), "u_frente": float(u[i_frente, j, k]),
             "u_ref": t.u_ref, "u_livre": float(t.perfil(z[k])), "passos": r.passos, "mlups": r.mlups}
+
+
+def deslizante_contra_simetria(m: int = 9, passos: int = 20_000) -> dict:
+    """Canal com força (D3Q27, FP64, x e y periódicos): chão deslizante (camada fantasma) + teto sem
+    deslizamento, com m nós de fluido, × canal sem deslizamento com 2m nós (cuja linha de simetria
+    fica numa face de célula). A metade de cima do canal largo tem de ser igual ao canal com chão
+    deslizante (prova a reflexão, diagonais incluídas)."""
+    from otimiza.modulos.vento import lbm
+
+    g = 1e-6
+
+    def canal(nz, sel, fantasma):
+        forma = (4, 4, nz)
+        sim = Simulacao(forma, 1.0, lambda gr: [HalfwayBounceBackBC(indices=_indices(forma, sel))],
+                        conjunto="D3Q27", colisao="BGK", precisao="FP64FP64", forca=(g, 0, 0))
+        lbm.limpar_periodicos(sim, (0, 1))
+        if fantasma:
+            lbm.chao_deslizante(sim)
+        sim.avancar(passos)
+        return sim.velocidade()[0, 1, 1, :].cpu().numpy(), sim.assinatura
+
+    largo, sa = canal(2 * m, lambda q: (q[2] == 0) | (q[2] == 2 * m - 1), False)
+    meio, sb = canal(m + 1, lambda q: (q[2] == 0) | (q[2] == m), True)
+    return {"largo_cima": largo[m:], "deslizante": meio[1:], "assinaturas": {sa, sb}}
+
+
+def atrito_exato(fator: float = 0.3) -> dict:
+    """Um passo do atrito da lei log (`lbm.chao_rugoso`) aplicado à mão, sem o LBM andar: ρ não
+    muda e a quantidade de movimento horizontal de cada nó cai exatamente ρ·fator·|U|·U."""
+    import warp as wp
+
+    from otimiza.modulos.vento import lbm
+
+    forma = (6, 5, 4)
+    sim = Simulacao(forma, 1.0, lambda gr: [HalfwayBounceBackBC(indices=_indices(forma, lambda q: q[2] == 3))],
+                    conjunto="D3Q27", colisao="BGK", precisao="FP32FP32")
+    g = torch.Generator(device="cuda").manual_seed(1)
+    u = 0.05 * torch.rand((3, *forma), device="cuda", generator=g) - 0.01
+    lbm.iniciar_equilibrio(sim, u)
+    f = wp.to_torch(sim.f0)[:, :, :, 1]
+    f += 1e-3 * torch.rand(f.shape, device="cuda", generator=g)     # tira do equilíbrio
+    c = torch.as_tensor(lbm._direcoes(sim), dtype=torch.float32, device="cuda")
+
+    def momentos():
+        f1 = wp.to_torch(sim.f0)[:, :, :, 1].float()
+        return f1.sum(0).clone(), torch.einsum("qd,qxy->dxy", c, f1).clone()
+
+    nos = torch.ones(forma[:2], dtype=torch.bool, device="cuda")
+    nos[0] = False                                                    # um trecho fica sem atrito
+    lbm.chao_rugoso(sim, fator, nos)
+    rho0, m0 = momentos()
+    sim.pos_passo[0](sim)
+    rho1, m1 = momentos()
+    uh = m0 / rho0
+    uh[2] = 0
+    esperado = m0 - rho0 * fator * uh.norm(dim=0) * uh * nos
+    return {"drho": float((rho1 - rho0).abs().max()), "dm": float((m1 - esperado).abs().max()),
+            "queda": float((m0 - m1)[0].abs().max())}

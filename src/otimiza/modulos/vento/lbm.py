@@ -397,3 +397,71 @@ def impor_dado_contorno(sim: "Simulacao", contorno, valores: torch.Tensor):
     centro = sim.vs.center_index
     alvo = f1[centro].reshape(sim.forma)
     alvo[m] = valores.to(device=alvo.device, dtype=alvo.dtype).reshape(sim.forma)[m]
+
+
+def chao_deslizante(sim: "Simulacao") -> None:
+    """Chão com deslizamento livre (reflexão espelhada) numa camada "fantasma" em z = 0.
+
+    A camada z = 0 vira BC_SOLID (o XLB não calcula) e, depois de cada passo, recebe nas direções
+    que sobem (c_z = +1) as populações da camada z = 1 que descem com o mesmo (c_x, c_y). No
+    streaming, o nó (x, 1) puxa de (x − c, 0) exatamente o que saiu de (x − c, 1) para baixo:
+    reflexão no meio entre as camadas 0 e 1 (o chão fica em z = ½ célula abaixo do nó 1). Sem
+    atrito: o atrito do chão (lei log) é outra coisa. Chame depois de `marcar_solido` e de
+    `iniciar_equilibrio`; o fantasma sob os prédios deve estar no sólido passado a `marcar_solido`
+    (senão o fluido vizinho puxaria pela diagonal o espelho de um nó sólido)."""
+    from xlb.cell_type import BC_SOLID
+
+    if sim.d != 3:
+        raise ValueError("o chão deslizante é para 3D")
+    c = [tuple(int(a) for a in v) for v in _direcoes(sim)]
+    sobe = [l for l, v in enumerate(c) if v[2] == 1]
+    espelho = [c.index((c[l][0], c[l][1], -1)) for l in sobe]
+    dev = wp.to_torch(sim.f0).device
+    sobe_t = torch.tensor(sobe, device=dev)
+    esp_t = torch.tensor(espelho, device=dev)
+    wp.to_torch(sim.bc_mask)[0][:, :, 0] = BC_SOLID
+
+    def refletir(s: "Simulacao"):
+        f = wp.to_torch(s.f0)
+        f[sobe_t, :, :, 0] = f[esp_t, :, :, 1]
+
+    refletir(sim)
+    # o f_1 da camada fantasma nunca é escrito pelo XLB (BC_SOLID): começa igual ao f_0, para a
+    # fantasma não ter populações velhas/zeradas no buffer que alterna (só importa para ler ρ e u)
+    f1 = wp.to_torch(sim.f1)
+    f1[:, :, :, 0] = wp.to_torch(sim.f0)[:, :, :, 0]
+    sim.pos_passo.append(refletir)
+
+
+def _equilibrio(c: torch.Tensor, w: torch.Tensor, rho: torch.Tensor, u: torch.Tensor) -> torch.Tensor:
+    """f_eq (q, n) para ρ (n,) e u (d, n)."""
+    cu = c @ u
+    return w[:, None] * rho[None] * (1 + 3 * cu + 4.5 * cu * cu - 1.5 * (u * u).sum(0)[None])
+
+
+def chao_rugoso(sim: "Simulacao", fator: float, nos: torch.Tensor) -> None:
+    """Atrito do chão pela lei log, sobre o chão deslizante: depois de cada passo, os nós `nos`
+    ((nx, ny) bool) da camada z = 1 perdem a quantidade de movimento da tensão de parede
+    τ = ρ·u*², com u* = κ·|U₁| / ln((z₁ + z₀)/z₀) → Δu = −fator·|U₁|·U₁ (só a parte horizontal),
+    fator = (κ / ln((z₁ + z₀)/z₀))².
+
+    Aplicada pela "diferença exata" (Kupershtokh): f += f_eq(ρ, u + Δu) − f_eq(ρ, u) → ρ não muda e
+    a quantidade de movimento muda exatamente ρ·Δu. Chame depois de `chao_deslizante` (o atrito
+    entra antes do espelho, para o fantasma refletir o valor já freado). Use em `nos` só fluido
+    comum (nunca nós de entrada/saída: o DoNothing acumularia o atrito)."""
+    c = torch.as_tensor(_direcoes(sim), dtype=torch.float32, device=nos.device)
+    w = torch.as_tensor(np.asarray(sim.vs._w), dtype=torch.float32, device=nos.device)
+    ct = c.T.contiguous()
+
+    def atritar(s: "Simulacao"):
+        f = wp.to_torch(s.f0)[:, :, :, 1]          # vista da camada 1: (q, nx, ny)
+        g = f[:, nos].float()
+        rho = g.sum(0)
+        u = (ct @ g) / rho
+        uh = u.clone()
+        uh[2] = 0
+        k = (fator * uh.norm(dim=0)).clamp(max=1.0)  # nunca inverte o sentido
+        g = g + _equilibrio(c, w, rho, u - k * uh) - _equilibrio(c, w, rho, u)
+        f[:, nos] = g.to(f.dtype)
+
+    sim.pos_passo.insert(0, atritar)

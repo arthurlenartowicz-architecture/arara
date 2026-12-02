@@ -207,11 +207,12 @@ Warp, mesma validação); (2) chão sem rugosidade "envelhece" o perfil de entra
   (129²) ~300 MLUPS (limitado pelo lançamento de kernels); 257² ~1070. Um túnel de 1,3 M células faz
   ~1900 passos/s: ~5 s por direção no rápido, como o plano estimava.
 
-## 5a2 — túnel de vento, parte sem download (2026-12-02; falta o AIJ e a decisão do chão)
+## 5a2 — túnel de vento, parte sem download (2026-12-02; falta o AIJ e a decisão final do chão)
 Arquivos: `modulos/vento/voxel.py` (malha → células sólidas), `dominio.py` (giro, passo, margens,
 bloqueio, perfil), `tunel.py` (contornos, máscaras, média no tempo), funções novas em `lbm.py`
-(`limpar_periodicos`, `marcar_solido`, `iniciar_equilibrio`, `impor_dado_contorno`, `pos_passo`) e
-casos em `casos.py`. Testes: `testes/test_vento_tunel.py` (19 + 1 xfail, ~40 s).
+(`limpar_periodicos`, `marcar_solido`, `iniciar_equilibrio`, `impor_dado_contorno`, `pos_passo`,
+`chao_deslizante`, `chao_rugoso`) e
+casos em `casos.py`. Testes: `testes/test_vento_tunel.py` (22, ~55 s).
 
 - **Voxelização**: só faces da envoltória (fachada, vidro, cobertura, contexto, entorno); a malha é
   separada em peças (vértices soldados a 1 mm). Peça fechada ou aberta só no chão → volume, pelo
@@ -273,7 +274,8 @@ casos em `casos.py`. Testes: `testes/test_vento_tunel.py` (19 + 1 xfail, ~40 s).
   (`_mesmo_fluxo_que_o_torch`), para operações do torch nos campos do Warp não correrem junto com um
   passo.
 - **Túnel vazio** (critério fixado antes de rodar: a 5H, ±10% a 10 m e em H, ±20% a 1,5 m), H = 20 m,
-  cidade, túnel estreito (8 células em y, periódico), média de 2 passagens, relativo à entrada:
+  cidade, túnel estreito (8 células em y, periódico), média de 2 passagens, relativo à entrada.
+  1ª versão, chão sem deslizamento (bounce-back) com a LES:
 
   | passo | 1,5 m a 2H | 1,5 m a 5H | 1,5 m a 10H | 10 m a 5H | H a 5H | 10 m a 10H |
   |---|---|---|---|---|---|---|
@@ -281,21 +283,40 @@ casos em `casos.py`. Testes: `testes/test_vento_tunel.py` (19 + 1 xfail, ~40 s).
   | 1 m (padrão) | −59% | −101% | −74% | +3% | +2% | +2% |
   | 0,5 m (validação) | −24% | −55% | −71% | +1% | +1% | +1% |
 
-  Acima de ~5 m o perfil se mantém (±1–6% a 5H; no passo de 2 m a 10H o freio já chega a 10 m).
-  Perto do chão o ar entra certo (a 1ª camada sai da entrada com o valor do perfil) e é freado até
-  quase parar em ~2H; a camada lenta cresce com a distância. Causa: chão liso sem deslizamento com a
-  LES sem modelo de parede (a viscosidade de submalha fica enorme junto à parede e ninguém a amortece)
-  sob um perfil de cidade (expoente 0,33), que só se sustentaria com a rugosidade de uma cidade
-  (risco 2 do plano). Corrigir o canto da entrada não reduziu a perda (os números acima já são com a
-  correção; antes, com a 1ª camada sem entrada, davam −64/−59/−44% a 5H). **Falha o critério a
-  1,5 m** em todos os passos (teste `xfail`, para avisar quando passar). Normalizar K pelo túnel vazio
-  não resolve: o prédio continua recebendo o ar já freado, e o AIJ (pontos perto do chão) não passaria.
-  Decisão pendente com o usuário: modelo de parede rugosa no chão (lei logarítmica com o z0 do
-  terreno, o certo fisicamente; mais trabalho) ou blocos de rugosidade no trecho antes do prédio (como
-  num túnel de vento real; mais células e ajuste por tentativa).
+  Perto do chão o ar parava em ~2H: a LES não tem modelo de parede, e com uma célula de 0,5–2 m a
+  camada limite junto ao chão não é resolvida. O usuário escolheu "parede rugosa (lei log)". Feito em
+  duas partes, medindo cada uma:
+  - **chão deslizante** (`lbm.chao_deslizante`, o que falta no XLB 0.3.2): a camada z = 0 vira
+    "fantasma" (BC_SOLID) e, depois de cada passo, recebe nas direções que sobem as populações da
+    camada 1 que descem com o mesmo (c_x, c_y) → reflexão espelhada com o chão meia célula abaixo da
+    camada 1; sob os prédios a fantasma é sólida. Teste: canal com força com chão deslizante =
+    metade de cima de um canal com o dobro da altura (plano de simetria), diferença 0,0 (D3Q27, FP64).
+    Mesma assinatura do XLB (o gancho é torch depois do passo). Custo: ~1900 MLUPS no passo 0,5 m.
+  - **atrito da lei log** por cima (`lbm.chao_rugoso`, opção `Tunel.chao = "rugoso"`): a 1ª camada de
+    ar perde a tensão de parede τ = ρu*², u* = κ|U₁|/ln((z₁+z₀)/z₀), z₁ = ½ passo, pela diferença
+    exata (ρ igual, quantidade de movimento −ρΔu exato: teste) e a entrada vira o perfil log com o z₀
+    do terreno (Davenport/Wieringa: campo 0,03, subúrbio 0,5, cidade 1,0 m).
+
+  | chão | passo | 1,5 m a 2H | 1,5 m a 5H | 1,5 m a 10H | 10 m a 5H | H a 5H | MLUPS |
+  |---|---|---|---|---|---|---|---|
+  | deslizante | 2 m | +20% | +27% | +37% | +1% | +1% | 1160 |
+  | deslizante | 1 m | +4% | +6% | +18% | 0% | 0% | 1870 |
+  | deslizante | 0,5 m | +2% | +3% | +1% | 0% | 0% | 1950 |
+  | rugoso (lei log) | 2 m | −38% | −53% | −49% | +2% | +3% | 110 |
+  | rugoso (lei log) | 1 m | −38% | −60% | −59% | +1% | +1% | 370 |
+
+  O chão deslizante **passa o critério** nos passos de 1 e 0,5 m (no de 2 m o ar perto do chão
+  acelera +27%, o perfil "achata" sem atrito). A lei log **falha** (como a conta de papel previa): ela
+  tira da 1ª camada, a cada passo, uma fração (κ/ln((z₁+z₀)/z₀))² ≈ 0,33 / 0,97 (passo 2 / 1 m, z₀ 1 m)
+  da sua velocidade, e numa LES sem turbulência na entrada nada traz quantidade de movimento de cima
+  para repor (no ar real é o fluxo turbulento u'w' que sustenta o perfil; a viscosidade de submalha
+  junto ao chão é pequena demais). Na prática o atrito só funciona com turbulência sintética na
+  entrada (e uma faixa longa antes do prédio para ela se desenvolver) ou com uma força que mantenha o
+  perfil (o que anula o atrito). A lenta (110–370 MLUPS) é do gancho em torch com máscara; viraria um
+  kernel do Warp se ficar. **Decisão de volta ao usuário** (os números acima): o padrão do código
+  ficou o chão deslizante (`chao = "liso"`), o único que passa hoje; o rugoso fica como opção.
 - **Cubo** (sanidade, não validação; H 10 m, rápido, 213 × 113 × 60 = 1,4 M células): 1000 células
-  sólidas, bloqueio 1,5%, roda sem NaN, 14 377 passos em ~7 s (~2150 MLUPS). As velocidades na frente
-  e atrás a 0,25H (perto de zero) **não** mostram estagnação nem recirculação: com o ar já freado pelo
-  chão nessa altura, não dá para distinguir do que o túnel vazio daria ali.
-- Falta para fechar a 5a2: decisão do chão; dados do AIJ caso A (download com permissão) e a taxa de
+  sólidas, bloqueio 1,5%, roda sem NaN (medido com o chão antigo, sem deslizamento: ~2150 MLUPS). As
+  velocidades perto do chão ainda não foram comparadas com nada publicado (isso é o Cp e o AIJ).
+- Falta para fechar a 5a2: decisão final do chão (deslizante × turbulência sintética); dados do AIJ caso A (download com permissão) e a taxa de
   acerto da VDI 3783-9; Cp a barlavento de um cubo contra valor publicado; rápido × padrão × validação.

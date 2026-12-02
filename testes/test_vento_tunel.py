@@ -91,8 +91,10 @@ def test_dominio_margens_bloqueio_e_limite():
     t = dominio.montar_tunel(v, f, 270.0, "rapido")
     assert t.passo == 1.0 and t.altura == 10.0
     nx, ny, nz = t.forma
-    assert nx >= 200 and ny >= 110 and nz >= 60          # 5H + 10 + 15H, 10 + 2·5H, 6H
-    assert int(t.solido.sum()) == 1000 and t.bloqueio <= dominio.BLOQUEIO_MAX
+    assert nx >= 200 and ny >= 110 and nz >= 61          # 5H + 10 + 15H, 10 + 2·5H, 6H + fantasma
+    assert int(t.solido[:, :, 1:].sum()) == 1000 and t.bloqueio <= dominio.BLOQUEIO_MAX
+    assert int(t.solido[:, :, 0].sum()) == 100           # fantasma sob a planta
+    assert float(t.z()[1]) == 0.5 and not bool(t.fluido[:, :, 0].any())
     largo = caixa(-60, -5, 0, 60, 5, 10)                 # 120 m de frente: bloqueio > 3% → cresce
     t2 = dominio.montar_tunel(*largo, 0.0, "rapido")
     assert t2.bloqueio <= dominio.BLOQUEIO_MAX + 1e-9
@@ -105,6 +107,7 @@ def test_perfil_de_entrada():
     t = dominio.Tunel(2.0, (0, 0, 0), (10, 4, 30), torch.zeros((10, 4, 30), dtype=torch.bool), 20.0,
                       0.0, "cidade", "teste", 0.0)
     assert float(t.perfil(t.z_topo)) == pytest.approx(dominio.U_TOPO)
+    assert t.z_topo == pytest.approx(float(t.z()[-1]))
     a = dominio.expoente("cidade")
     assert float(t.perfil(40.0) / t.perfil(10.0)) == pytest.approx(4 ** a)
     assert t.u_ref == pytest.approx(float(t.perfil(10.0)))
@@ -151,15 +154,31 @@ def test_tunel_vazio_mantem_o_perfil_acima_do_pedestre(tunel_vazio):
     assert tunel_vazio["rho_medio"] == pytest.approx(1.0, abs=0.01)
 
 
-@pytest.mark.xfail(strict=True, reason="chão liso + LES sem modelo de parede freia o ar a 1,5 m (−55 a "
-                   "−100% a 5H); decisão pendente: parede rugosa (lei log) × blocos de rugosidade")
 def test_tunel_vazio_mantem_o_perfil_no_pedestre(tunel_vazio):
+    """Mesmo critério a 1,5 m: ±20% a 5H (com o chão sem atrito; ver `docs/decisoes/5-vento-ia.md`)."""
     assert abs(tunel_vazio["relativo"][5][1.5]) <= 0.20
+    assert tunel_vazio["max_u"] < 1.5 * dominio.U_TOPO          # sem picos espúrios no ar
+
+
+def test_chao_deslizante_igual_a_simetria():
+    """Chão deslizante (camada fantasma, reflexão especular) = metade de um canal com o dobro da
+    altura, cuja linha do meio é um plano de simetria; inclui as direções diagonais do D3Q27."""
+    r = lbm.rodar_isolado(casos.deslizante_contra_simetria)
+    assert len(r["assinaturas"]) == 1
+    assert r["deslizante"].max() > 1e-4
+    np.testing.assert_allclose(r["deslizante"], r["largo_cima"], rtol=0, atol=1e-12)
 
 
 def test_cubo_no_tunel():
     """Sanidade (não é validação): o cubo vira 1000 células e roda sem NaN. As velocidades perto
     do chão ainda não dizem nada (o chão liso já freia o ar ali; ver o túnel vazio)."""
     r = lbm.rodar_isolado(casos.cubo_no_tunel)
-    assert r["finito"] and r["solido"] == 1000
+    assert r["finito"] and r["solido"] == 1000 and r["fantasma_sob_o_cubo"] == 100
     assert r["bloqueio"] <= 0.03
+
+
+def test_atrito_da_lei_log_exato():
+    """O atrito do chão rugoso (diferença exata) não muda ρ e tira de cada nó exatamente
+    ρ·fator·|U|·U de quantidade de movimento horizontal; os nós fora da lista ficam iguais."""
+    r = lbm.rodar_isolado(casos.atrito_exato)
+    assert r["drho"] < 1e-6 and r["dm"] < 1e-6 and r["queda"] > 1e-4

@@ -82,7 +82,7 @@ PhysicsNeMo (IA) · pymoo (otimização) · C# / RhinoCommon / Eto.Forms + WebVi
 
 ## Fatos que valem para tudo (detalhes em `docs/decisoes/`)
 - Repositório privado github.com/arthurlenartowicz-architecture/plugin-otimizacao, branch `main`.
-- Testes: `.venv\Scripts\python.exe -m pytest` (config no `pyproject.toml`; ~130 s, 272 testes).
+- Testes: `.venv\Scripts\python.exe -m pytest` (config no `pyproject.toml`; ~150 s, 275 testes).
 - Convenções: azimute a partir do norte, horário; vetor solar do ponto para o sol; eixos do Rhino
   (x leste, y norte, z cima); geometria em metros no motor (o protocolo leva a `escala`).
 - Clima de referência: Curitiba (`data/epw/`); ano fixo 2017; sol no meio da hora.

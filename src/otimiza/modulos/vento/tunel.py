@@ -8,8 +8,10 @@ XLB para todas as direções, variantes e perfis; ver o aviso em `lbm.py`):
      (ρ = 1 e o perfil de entrada), a 15H depois da geometria. As saídas "livres" do XLB 0.3.2
      (extrapolação) acumulam massa e as de pressão divergem (testes da 5a2 em `docs/decisoes`).
      Os cantos da entrada no chão e no topo também ficam presos no perfil;
-  3. chão (z = 0) e prédios: bounce-back "halfway" (parede na face da célula, sem deslizamento);
-     prédios pela máscara de `lbm.marcar_solido`;
+  3. prédios: bounce-back "halfway" (parede na face da célula), pela máscara de
+     `lbm.marcar_solido`. Chão: camada fantasma em z = 0 com reflexão espelhada (deslizamento livre,
+     `lbm.chao_deslizante`); com `Tunel.chao = "rugoso"`, mais o atrito da lei log
+     (`lbm.chao_rugoso`) e a entrada em perfil log (ver `docs/decisoes/5-vento-ia.md`);
   4. topo: parede que corre a U_TOPO (bounce-back com parede móvel): não deixa ar entrar nem sair
      e arrasta o ar na velocidade do perfil lá em cima (no lugar do deslizamento livre do plano,
      que o XLB 0.3.2 não tem).
@@ -28,6 +30,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import torch
+import warp as wp
 from xlb.operator.boundary_condition import DoNothingBC, HalfwayBounceBackBC, RegularizedBC
 
 from otimiza.modulos.vento import lbm
@@ -63,13 +66,14 @@ def contornos(forma):
         j = np.arange(ny)
         return [[0] * ny + [nx - 1] * ny, j.tolist() * 2, [k] * (2 * ny)]
 
-    # Saída (DoNothing) = a coluna inteira em x = fim e, na entrada, as linhas do chão e do topo:
-    # esses nós ficam presos no estado inicial (ρ = 1, perfil). Se o canto da entrada no chão fosse
-    # parede, a 1ª camada de ar (k = 0) nunca receberia o perfil (o ar bateria e voltaria ali); no
-    # topo, a parede móvel nas pontas empurraria ar em x.
-    saida = _face(forma, 0, nx - 1)
-    presos = [saida[d] + pontas(0)[d][:ny] + pontas(nz - 1)[d][:ny] for d in range(3)]
-    parede = sem_pontas(_face(forma, 2, 0))
+    # Camada z = 0 = "fantasma" do chão deslizante (`lbm.chao_deslizante`); o ar começa em z = 1.
+    # Saída (DoNothing) = a coluna de ar em x = fim e, na entrada, a linha do topo: esses nós ficam
+    # presos no estado inicial (ρ = 1, perfil); no topo, a parede móvel nas pontas empurraria ar em x.
+    # O bounce-back "parede" é criado na camada fantasma só para ter o número (id) usado nas paredes
+    # dos prédios (`lbm.marcar_solido`); a fantasma vira BC_SOLID depois.
+    saida = _face(forma, 0, nx - 1, 1, nz)
+    presos = [saida[d] + pontas(nz - 1)[d][:ny] for d in range(3)]
+    parede = _face(forma, 2, 0)
     topo = sem_pontas(_face(forma, 2, nz - 1))
 
     def fabrica(grade):
@@ -97,6 +101,10 @@ def preparar(tunel: Tunel, re_h: float = RE_H, colisao: str = COLISAO,
     campo[0] = torch.where(tunel.solido, 0.0, u.view(1, 1, -1))   # começa com o perfil em todo o túnel
     lbm.iniciar_equilibrio(sim, campo)
     lbm.impor_dado_contorno(sim, entrada, u.view(1, 1, -1).expand(*tunel.forma))
+    lbm.chao_deslizante(sim)
+    if tunel.chao == "rugoso":
+        mascara = wp.to_torch(sim.bc_mask)[0][:, :, 1]
+        lbm.chao_rugoso(sim, tunel.fator_atrito, (mascara == 0) | (mascara == parede.id))
     return sim
 
 
@@ -113,8 +121,8 @@ class Resultado:
     @property
     def k(self) -> torch.Tensor:
         """Razão de velocidade K = |u| médio ÷ velocidade do perfil a 10 m (0 dentro do sólido)."""
-        return torch.where(self.tunel.solido, torch.zeros_like(self.velocidade_media),
-                           self.velocidade_media / self.tunel.u_ref)
+        return torch.where(self.tunel.fluido, self.velocidade_media / self.tunel.u_ref,
+                           torch.zeros_like(self.velocidade_media))
 
     @property
     def mlups(self) -> float:
