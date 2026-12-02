@@ -248,7 +248,7 @@ casos em `casos.py`. Testes: `testes/test_vento_tunel.py` (19 + 1 xfail, ~40 s).
 - **Mudanças em relação ao plano** (o XLB 0.3.2 não tem deslizamento livre; testes no 3D):
   - topo = parede móvel a U_TOPO (bounce-back com velocidade; não deixa ar entrar nem sair). O topo
     de equilíbrio (ρ = 1 fixo) virou uma saída: o fluxo caía linearmente ao longo do túnel e o ar
-    saía por cima (w = +0,01). As linhas do topo nos cantos da entrada e da saída ficam paradas;
+    saía por cima (w = +0,01);
   - lados periódicos (com bloqueio ≤ 3%, uma fileira de prédios iguais a 10H + largura);
   - saída "DoNothing": o nó da saída não recebe nada de fora e fica no estado inicial (ρ = 1, perfil
     de entrada), a 15H da geometria — funciona como saída fixa no perfil sem perturbação. Testadas
@@ -256,10 +256,14 @@ casos em `casos.py`. Testes: `testes/test_vento_tunel.py` (19 + 1 xfail, ~40 s).
     (ρ médio 15,9 em 6000 passos, só 2% do fluxo sai) e, nos nós das bordas laterais, leria fora do
     campo (y − c_y sem dar a volta); gradiente zero próprio (cópia da coluna anterior) também acumula
     (ρ 34); pressão regularizada e Zou-He divergem em < 500 passos; DoNothing: ρ 1,001 e fluxo
-    saída/entrada 1,007. Se o AIJ mostrar a esteira distorcida, revisito;
-  - colisão BGK com LES de Smagorinsky (C_s 0,17 do XLB) em vez de KBC: com Re_H = 1e5 o KBC criava
-    picos espúrios na saída (|u| até 0,25 com U_TOPO 0,08); a LES fica limpa. Re_H = 1e5 (ν da grade
-    ~4e-6).
+    saída/entrada 1,007. Se o AIJ mostrar a esteira distorcida, revisito. As linhas da entrada no
+    chão e no topo (x = 0, z = 0 e z = fim) também ficam presas no perfil: na 1ª versão o canto do
+    chão era parede e a 1ª camada de ar (k = 0) nunca recebia o perfil (o ar batia e voltava ali);
+    no topo, a parede móvel nas pontas empurraria ar em x;
+  - colisão BGK com LES de Smagorinsky (C_s 0,17 do XLB) em vez de KBC: com os contornos finais
+    (saída DoNothing, topo móvel, cantos presos) o KBC **diverge em < 2000 passos** no túnel vazio,
+    com Re_H = 1e5 e também 1e4, nos passos de 2 m e 1 m; a LES roda limpa (ρ médio 0,9998). Re_H =
+    1e5 (ν da grade ~4e-6).
 - **Defeitos achados e corrigidos no caminho**: (1) o campo começava parado e a partida brusca
   estourava na saída → `iniciar_equilibrio` começa com o perfil; (2) a 1ª versão dele regravava o
   f_1 inteiro e apagava os valores prescritos (pressão, parede móvel) — agora só nós sem contorno;
@@ -269,23 +273,29 @@ casos em `casos.py`. Testes: `testes/test_vento_tunel.py` (19 + 1 xfail, ~40 s).
   (`_mesmo_fluxo_que_o_torch`), para operações do torch nos campos do Warp não correrem junto com um
   passo.
 - **Túnel vazio** (critério fixado antes de rodar: a 5H, ±10% a 10 m e em H, ±20% a 1,5 m), H = 20 m,
-  cidade, relativo à entrada:
+  cidade, túnel estreito (8 células em y, periódico), média de 2 passagens, relativo à entrada:
 
-  | passo | 1,5 m a 2H | 1,5 m a 5H | 1,5 m a 10H | 3 m a 5H | 10 m a 5H | H a 5H |
+  | passo | 1,5 m a 2H | 1,5 m a 5H | 1,5 m a 10H | 10 m a 5H | H a 5H | 10 m a 10H |
   |---|---|---|---|---|---|---|
-  | 2 m (rápido) | −56% | −64% | −86% | −48% | −0,3% | −0,4% |
-  | 1 m (padrão) | −37% | −59% | −65% | −31% | +1,2% | +1,1% |
-  | 0,5 m (validação) | −27% | −44% | −53% | −9% | +0,9% | +0,8% |
+  | 2 m (rápido) | −65% | −80% | −78% | −2% | +6% | −26% |
+  | 1 m (padrão) | −59% | −101% | −74% | +3% | +2% | +2% |
+  | 0,5 m (validação) | −24% | −55% | −71% | +1% | +1% | +1% |
 
-  Acima de ~5 m o perfil se mantém (±1%); perto do chão ele "envelhece" (risco 2 do plano): o perfil
-  de cidade (expoente 0,33) não se sustenta sobre um chão liso, sem rugosidade, e a perda cresce com
-  a distância. **Falha o critério a 1,5 m** em todos os passos (teste marcado `xfail`, para avisar
-  quando passar). Decisão pendente com o usuário: modelo de rugosidade no chão (o certo
-  fisicamente; mais trabalho), blocos de rugosidade no trecho antes do prédio (como num túnel de
-  vento real), ou normalizar K pela velocidade do túnel vazio no mesmo ponto (barato, prática comum,
-  mas não corrige o vento que chega ao prédio).
+  Acima de ~5 m o perfil se mantém (±1–6% a 5H; no passo de 2 m a 10H o freio já chega a 10 m).
+  Perto do chão o ar entra certo (a 1ª camada sai da entrada com o valor do perfil) e é freado até
+  quase parar em ~2H; a camada lenta cresce com a distância. Causa: chão liso sem deslizamento com a
+  LES sem modelo de parede (a viscosidade de submalha fica enorme junto à parede e ninguém a amortece)
+  sob um perfil de cidade (expoente 0,33), que só se sustentaria com a rugosidade de uma cidade
+  (risco 2 do plano). Corrigir o canto da entrada não reduziu a perda (os números acima já são com a
+  correção; antes, com a 1ª camada sem entrada, davam −64/−59/−44% a 5H). **Falha o critério a
+  1,5 m** em todos os passos (teste `xfail`, para avisar quando passar). Normalizar K pelo túnel vazio
+  não resolve: o prédio continua recebendo o ar já freado, e o AIJ (pontos perto do chão) não passaria.
+  Decisão pendente com o usuário: modelo de parede rugosa no chão (lei logarítmica com o z0 do
+  terreno, o certo fisicamente; mais trabalho) ou blocos de rugosidade no trecho antes do prédio (como
+  num túnel de vento real; mais células e ajuste por tentativa).
 - **Cubo** (sanidade, não validação; H 10 m, rápido, 213 × 113 × 60 = 1,4 M células): 1000 células
-  sólidas, bloqueio 1,5%, sem NaN; 0,25H à frente u = 0,002 contra 0,028 sem o prédio (estagnação);
-  atrás ≈ 0 (recirculação); 14 377 passos em ~7 s (~2150 MLUPS).
+  sólidas, bloqueio 1,5%, roda sem NaN, 14 377 passos em ~7 s (~2150 MLUPS). As velocidades na frente
+  e atrás a 0,25H (perto de zero) **não** mostram estagnação nem recirculação: com o ar já freado pelo
+  chão nessa altura, não dá para distinguir do que o túnel vazio daria ali.
 - Falta para fechar a 5a2: decisão do chão; dados do AIJ caso A (download com permissão) e a taxa de
   acerto da VDI 3783-9; Cp a barlavento de um cubo contra valor publicado; rápido × padrão × validação.

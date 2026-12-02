@@ -6,13 +6,13 @@ XLB para todas as direções, variantes e perfis; ver o aviso em `lbm.py`):
      (`lbm.impor_dado_contorno`), não como parâmetro;
   2. saída (x = fim): "DoNothing" do XLB — o nó não recebe nada de fora e fica no estado inicial
      (ρ = 1 e o perfil de entrada), a 15H depois da geometria. As saídas "livres" do XLB 0.3.2
-     (extrapolação) acumulam massa e as de pressão divergem (testes da 5a2 em `docs/decisoes`);
+     (extrapolação) acumulam massa e as de pressão divergem (testes da 5a2 em `docs/decisoes`).
+     Os cantos da entrada no chão e no topo também ficam presos no perfil;
   3. chão (z = 0) e prédios: bounce-back "halfway" (parede na face da célula, sem deslizamento);
      prédios pela máscara de `lbm.marcar_solido`;
   4. topo: parede que corre a U_TOPO (bounce-back com parede móvel): não deixa ar entrar nem sair
      e arrasta o ar na velocidade do perfil lá em cima (no lugar do deslizamento livre do plano,
-     que o XLB 0.3.2 não tem). As duas linhas do topo nos cantos com a entrada e a saída são
-     parede parada.
+     que o XLB 0.3.2 não tem).
 Lados (y): periódicos (também no lugar do deslizamento livre); com bloqueio ≤ 3% e 5H de cada
 lado equivale a uma fileira de prédios iguais bem afastados.
 
@@ -53,20 +53,28 @@ def _face(forma, eixo: int, pos: int, z_de: int = 0, z_ate: int | None = None) -
 def contornos(forma):
     nx, ny, nz = forma
     entrada = _face(forma, 0, 0, 1, nz - 1)
-    saida = _face(forma, 0, nx - 1, 1, nz - 1)
-    chao = _face(forma, 2, 0)
-    topo = _face(forma, 2, nz - 1)
-    # as linhas do topo em x = 0 e x = fim (cantos com a entrada e a saída) ficam paradas: na parede
-    # móvel, as direções que cruzam a entrada/saída levariam a correção de parede móvel e
-    # empurrariam ar em x
-    i = np.asarray(topo[0])
-    canto = (i == 0) | (i == nx - 1)
-    parede = [chao[d] + np.asarray(topo[d])[canto].tolist() for d in range(3)]
-    topo = [np.asarray(topo[d])[~canto].tolist() for d in range(3)]
+
+    def sem_pontas(idx):   # tira as linhas x = 0 e x = fim de uma face horizontal
+        i = np.asarray(idx[0])
+        m = (i != 0) & (i != nx - 1)
+        return [np.asarray(idx[d])[m].tolist() for d in range(3)]
+
+    def pontas(k):         # linhas (x = 0, z = k) e (x = fim, z = k)
+        j = np.arange(ny)
+        return [[0] * ny + [nx - 1] * ny, j.tolist() * 2, [k] * (2 * ny)]
+
+    # Saída (DoNothing) = a coluna inteira em x = fim e, na entrada, as linhas do chão e do topo:
+    # esses nós ficam presos no estado inicial (ρ = 1, perfil). Se o canto da entrada no chão fosse
+    # parede, a 1ª camada de ar (k = 0) nunca receberia o perfil (o ar bateria e voltaria ali); no
+    # topo, a parede móvel nas pontas empurraria ar em x.
+    saida = _face(forma, 0, nx - 1)
+    presos = [saida[d] + pontas(0)[d][:ny] + pontas(nz - 1)[d][:ny] for d in range(3)]
+    parede = sem_pontas(_face(forma, 2, 0))
+    topo = sem_pontas(_face(forma, 2, nz - 1))
 
     def fabrica(grade):
         return [RegularizedBC("velocity", prescribed_value=(U_TOPO, 0.0, 0.0), indices=entrada),
-                DoNothingBC(indices=saida),
+                DoNothingBC(indices=presos),
                 HalfwayBounceBackBC(indices=parede),
                 HalfwayBounceBackBC(prescribed_value=(U_TOPO, 0.0, 0.0), indices=topo)]
     return fabrica

@@ -277,7 +277,7 @@ def faixa_contra_borda(nz: int = 18, passos: int = 20_000) -> dict:
 
 
 def tunel_vazio_estreito(passo: float = 2.0, altura: float = 20.0, terreno: str = "cidade",
-                         ny: int = 8) -> dict:
+                         ny: int = 8, colisao: str | None = None, re_h: float | None = None) -> dict:
     """Túnel vazio (x 20H, z 6H, y estreito: o escoamento não depende de y): velocidade média em
     x/H = 2, 5 e 10 nas alturas 1,5 m, 10 m e H, relativa ao perfil de entrada."""
     from otimiza.modulos.vento import dominio, tunel
@@ -285,7 +285,11 @@ def tunel_vazio_estreito(passo: float = 2.0, altura: float = 20.0, terreno: str 
     nx, nz = int(round(20 * altura / passo)), int(round(6 * altura / passo))
     t = dominio.Tunel(passo, (0.0, 0.0, 0.0), (nx, ny, nz), torch.zeros((nx, ny, nz), dtype=torch.bool,
                       device="cuda"), altura, 0.0, terreno, "teste", 0.0)
-    r = tunel.simular(t)
+    kw = {k: v for k, v in (("colisao", colisao), ("re_h", re_h)) if v is not None}
+    try:
+        r = tunel.simular(t, **kw)
+    except FloatingPointError as e:
+        return {"divergiu": str(e)}
     z = t.z().cpu().numpy()
     ux = r.u_media[0].mean(1).cpu().numpy()
     ent = t.perfil(t.z()).numpy()
@@ -294,7 +298,7 @@ def tunel_vazio_estreito(passo: float = 2.0, altura: float = 20.0, terreno: str 
         i = int(round(xh * altura / passo))
         rel[xh] = {zz: float(np.interp(zz, z, ux[i]) / np.interp(zz, z, ent) - 1) for zz in (1.5, 10.0, altura)}
     return {"relativo": rel, "rho_medio": float(r.rho_media.mean()), "passos": r.passos,
-            "segundos": r.segundos, "assinatura": tunel.preparar.__name__}
+            "segundos": r.segundos, "max_u": float(r.velocidade_media.max())}
 
 
 def perfis_no_mesmo_processo(passos: int = 3000) -> dict:

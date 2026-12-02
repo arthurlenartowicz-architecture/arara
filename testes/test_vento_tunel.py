@@ -151,16 +151,15 @@ def test_tunel_vazio_mantem_o_perfil_acima_do_pedestre(tunel_vazio):
     assert tunel_vazio["rho_medio"] == pytest.approx(1.0, abs=0.01)
 
 
-@pytest.mark.xfail(strict=True, reason="chão liso sem rugosidade freia o ar a 1,5 m (−59% a 5H com "
-                   "passo 1 m); decisão pendente: modelo de rugosidade × normalizar pelo túnel vazio")
+@pytest.mark.xfail(strict=True, reason="chão liso + LES sem modelo de parede freia o ar a 1,5 m (−55 a "
+                   "−100% a 5H); decisão pendente: parede rugosa (lei log) × blocos de rugosidade")
 def test_tunel_vazio_mantem_o_perfil_no_pedestre(tunel_vazio):
     assert abs(tunel_vazio["relativo"][5][1.5]) <= 0.20
 
 
 def test_cubo_no_tunel():
-    """Sanidade (não é validação): o cubo roda sem NaN, freia o ar na frente e deixa uma esteira
-    parada atrás."""
+    """Sanidade (não é validação): o cubo vira 1000 células e roda sem NaN. As velocidades perto
+    do chão ainda não dizem nada (o chão liso já freia o ar ali; ver o túnel vazio)."""
     r = lbm.rodar_isolado(casos.cubo_no_tunel)
     assert r["finito"] and r["solido"] == 1000
-    assert r["u_frente"] < 0.3 * r["u_livre"]
-    assert r["u_atras"] < 0.1 * r["u_livre"]
+    assert r["bloqueio"] <= 0.03
