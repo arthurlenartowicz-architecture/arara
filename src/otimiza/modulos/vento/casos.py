@@ -170,3 +170,67 @@ def medir_mlups(conjunto: str = "D3Q27", colisao: str = "KBC", forma=(200, 110, 
     livre, total = _wp.get_device().free_memory, _wp.get_device().total_memory
     return {"conjunto": conjunto, "colisao": colisao, "forma": forma, "celulas": sim.celulas,
             "mlups": m.mlups, "gpu_usada_gb": (total - livre) / 2**30}
+
+
+def assinaturas_reais() -> dict:
+    """Contornos reais do XLB com valores diferentes têm que ter assinaturas diferentes (e iguais
+    com valores iguais). Roda num processo isolado (precisa do `xlb.init`)."""
+    import xlb
+    from xlb.operator.boundary_condition import ExtrapolationOutflowBC
+    from otimiza.modulos.vento.lbm import BACKEND, PRECISOES, assinatura
+    pp = PRECISOES["FP32FP32"]
+    xlb.init(velocity_set=xlb.velocity_set.D3Q27(precision_policy=pp, compute_backend=BACKEND),
+             default_backend=BACKEND, default_precision_policy=pp)
+    ind = [[0, 0], [1, 2], [0, 0]]
+
+    from otimiza.modulos.vento.lbm import _REGISTRO_BC
+
+    def a(*fabricas):
+        # como na Simulacao: numeração zerada e contornos criados na ordem
+        _REGISTRO_BC.id_to_bc.clear(); _REGISTRO_BC.bc_to_id.clear(); _REGISTRO_BC.next_id = 1
+        return assinatura("D3Q27", "KBC", "FP32FP32", None, [f() for f in fabricas])
+
+    fab = {
+        "equilibrio": lambda u: EquilibriumBC(rho=1.0, u=(u, 0.0, 0.0), indices=ind),
+        "regularizada_velocidade": lambda u: RegularizedBC("velocity", prescribed_value=(u, 0.0, 0.0), indices=ind),
+        "zouhe_velocidade": lambda u: ZouHeBC("velocity", prescribed_value=(u, 0.0, 0.0), indices=ind),
+        "regularizada_pressao": lambda r: RegularizedBC("pressure", prescribed_value=r, indices=ind),
+    }
+    out = {}
+    for nome, f in fab.items():
+        out[nome] = {"iguais": a(lambda: f(0.05)) == a(lambda: f(0.05)),
+                     "diferentes": a(lambda: f(0.05)) != a(lambda: f(0.02))}
+    entrada, saida = (lambda: fab["equilibrio"](0.05)), (lambda: ExtrapolationOutflowBC(indices=ind))
+    out["ordem"] = {"iguais": a(entrada, saida) == a(entrada, saida),
+                    "diferentes": a(entrada, saida) != a(saida, entrada)}
+
+    # mesma lista final, mas criados em outra ordem (o número de cada contorno muda o kernel):
+    # foi o que fez a cavidade rodar com o binário do teste da tampa na 5a1
+    def lista_criando(primeiro_a_tampa):
+        _REGISTRO_BC.id_to_bc.clear(); _REGISTRO_BC.bc_to_id.clear(); _REGISTRO_BC.next_id = 1
+        if primeiro_a_tampa:
+            tampa = fab["equilibrio"](0.05)
+            parede = HalfwayBounceBackBC(indices=ind)
+        else:
+            parede = HalfwayBounceBackBC(indices=ind)
+            tampa = fab["equilibrio"](0.05)
+        return assinatura("D3Q27", "KBC", "FP32FP32", None, [parede, tampa])
+    out["ordem_de_criacao"] = {"iguais": lista_criando(True) == lista_criando(True),
+                               "diferentes": lista_criando(True) != lista_criando(False)}
+    return out
+
+
+def canal_com_entrada(u_entrada: float, n_x: int = 64, n_y: int = 16, passos: int = 3000) -> float:
+    """Canal 2D periódico no y, entrada de velocidade (regularizada) à esquerda e saída por
+    extrapolação à direita: a velocidade média no meio tem que ser a da entrada (teste do defeito
+    de cache com o contorno que o túnel de vento vai usar)."""
+    from xlb.operator.boundary_condition import ExtrapolationOutflowBC
+
+    def contornos(grade):
+        caixa = grade.bounding_box_indices()
+        return [RegularizedBC("velocity", prescribed_value=(u_entrada, 0.0), indices=caixa["left"]),
+                ExtrapolationOutflowBC(indices=caixa["right"])]
+
+    sim = Simulacao((n_x, n_y), omega_de(0.05), contornos, conjunto="D2Q9")
+    sim.avancar(passos)
+    return float(sim.velocidade()[0, n_x // 2, :].mean())

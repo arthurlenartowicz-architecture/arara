@@ -69,16 +69,34 @@ def test_xlb_configuracoes_isoladas():
     u1 = rodar_isolado(casos.velocidade_apos, 0.1)
     u2 = rodar_isolado(casos.velocidade_apos, 0.04)
     assert u1 / u2 == pytest.approx(2.5, rel=0.02)
+    # valor absoluto (medido com o cache vazio): pega também o binário de outra configuração com a
+    # mesma tampa, como o da cavidade, que cria os contornos em outra ordem
+    assert u1 == pytest.approx(0.08383, rel=0.005)
     assert rodar_isolado(casos.duas_configuracoes) == "OutraConfiguracao"
 
 
-def test_assinatura_muda_com_os_contornos():
-    class Tampa:   # imita um contorno do XLB (só os atributos importam)
-        def __init__(self, u):
-            self.u, self.rho, self.indices = (u, 0.0), 1.0, [[0], [1]]
+def test_assinatura_com_contornos_reais_do_xlb():
+    """Contornos reais (inclusive as entradas de velocidade, cujo valor fica num escalar do Warp e na
+    função de perfil): valores iguais = mesma assinatura; valores diferentes ou outra ordem = outra."""
+    r = rodar_isolado(casos.assinaturas_reais)
+    for nome, d in r.items():
+        assert d["iguais"] and d["diferentes"], (nome, d)
 
-    a = assinatura("D2Q9", "BGK", "FP32FP32", None, [Tampa(0.1)])
-    assert a == assinatura("D2Q9", "BGK", "FP32FP32", None, [Tampa(0.1)])
-    assert a != assinatura("D2Q9", "BGK", "FP32FP32", None, [Tampa(0.05)])
-    assert a != assinatura("D2Q9", "KBC", "FP32FP32", None, [Tampa(0.1)])
-    assert a != assinatura("D2Q9", "BGK", "FP32FP32", np.array([1e-6, 0.0]), [Tampa(0.1)])
+
+def test_entrada_regularizada_em_processos_isolados():
+    """O contorno de entrada do túnel (5a2) com duas velocidades: a velocidade média no meio do
+    canal é a da entrada (o kernel não é o da outra configuração)."""
+    for u in (0.05, 0.02):
+        assert rodar_isolado(casos.canal_com_entrada, u) == pytest.approx(u, rel=0.08)
+
+
+def test_assinatura_recusa_tipo_desconhecido():
+    class Estranho:
+        pass
+
+    class Contorno:
+        def __init__(self):
+            self.algo = Estranho()
+
+    with pytest.raises(TypeError, match="não sei classificar"):
+        assinatura("D2Q9", "BGK", "FP32FP32", None, [Contorno()])

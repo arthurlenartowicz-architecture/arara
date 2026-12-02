@@ -161,6 +161,23 @@ Warp, mesma validação); (2) chão sem rugosidade "envelhece" o perfil de entra
   num processo novo, ~5 s de partida). Os binários do XLB no cache padrão (alguns errados) foram
   apagados. Teste: tampas 0,1 e 0,04 em processos isolados dão velocidades na razão 2,5 (±2%), e a
   2ª configuração no mesmo processo é recusada.
+- Assinatura **estrita** (revisão da 5a1, no mesmo dia): a 1ª versão deixava passar em silêncio o que
+  não reconhecia, e o valor das entradas de velocidade do XLB (`RegularizedBC`/`ZouHeBC`) fica num
+  escalar do Warp (`wp.float32`) e na função de perfil: duas entradas com velocidades diferentes teriam
+  a mesma assinatura. Agora `_valor_assinatura` percorre tudo (escalares e vetores do Warp, arrays,
+  funções com o código e os valores capturados, objetos do XLB pelos atributos) e **dá erro** num tipo
+  desconhecido; ignora só o que já está na assinatura (conjunto, precisão, backend) e os kernels. O
+  número de cada contorno **entra** (é constante no kernel): ao tirá-lo, a cavidade (que cria a tampa
+  antes das paredes: tampa = 1) rodou com o binário do teste da tampa (paredes = 1), com a mesma lista
+  final — achado comparando o CUDA gerado nos dois casos. Testes: contornos reais (equilíbrio, entrada
+  regularizada e Zou-He de velocidade, pressão, ordem na lista, ordem de criação) com valores iguais =
+  mesma assinatura e diferentes = outra; entrada regularizada a 0,05 e 0,02 em processos isolados dá
+  essa velocidade no meio do canal; a tampa em valor absoluto (0,08383 medido com o cache vazio).
+- Para o servidor (5a3 em diante, um processo só): o que for **parâmetro de contorno** (velocidade de
+  referência, rugosidade do terreno) muda a assinatura e daria `OutraConfiguracao` na 2ª simulação.
+  Na 5a2 o perfil de entrada tem que ir como **dado em tempo de execução** (campo/array, como a máscara)
+  ou o vento roda num processo trabalhador por configuração; a 5a2 confere montando duas entradas com
+  z0 diferente e comparando as assinaturas.
 - **Posição das paredes no XLB** (medida): a célula marcada com bounce-back "halfway" é fluido e só
   devolve as direções que viriam de fora do domínio; a parede fica **meia célula para fora** dela
   (cavidade: paredes em −0,5 e N − 0,5). Com a convenção "de livro" (parede para dentro) o erro de v
@@ -169,7 +186,7 @@ Warp, mesma validação); (2) chão sem rugosidade "envelhece" o perfil de entra
   contorno. O vento não usa força de corpo; a 5a2 confere a parede de novo com o perfil de entrada.
 - Tampas regularizada e Zou-He divergem (NaN) na cavidade (provavelmente os cantos da tampa, onde a
   normal é ambígua): fica a tampa de equilíbrio, a do exemplo do próprio XLB (1ª ordem na tampa).
-- Validação (`testes/test_vento_lbm.py`, 8 testes, ~35 s; gabarito `testes/referencias/vento/ghia1982.json`
+- Validação (`testes/test_vento_lbm.py`, 10 testes, ~50 s; gabarito `testes/referencias/vento/ghia1982.json`
   = tabelas I e II de Ghia, Ghia & Shin 1982, conferidas contra duas transcrições públicas; Re 1000
   x = 0,9063 divergia entre elas, usado −0,51550 (2 de 3 fontes); Re 400 x = 0,9063 é provável erro de
   impressão do artigo e fica fora). BGK D2Q9, tampa 0,1, n = 129, erro ÷ velocidade da tampa:

@@ -22,6 +22,7 @@ binário de uma configuração antiga (tampa a 0,05 m/s rodando como 0,1). Prote
 """
 from __future__ import annotations
 
+import enum
 import hashlib
 import inspect
 import os
@@ -59,19 +60,64 @@ class OutraConfiguracao(RuntimeError):
     """Uma 2ª configuração de contornos no mesmo processo (ver o aviso no topo do arquivo)."""
 
 
-def _valor_assinatura(v):
+def _ignorar(v) -> bool:
+    """Objetos que não mudam o código por contorno (já estão na assinatura ou são só infraestrutura)."""
+    from xlb.compute_backend import ComputeBackend as _CB
+    from xlb.precision_policy import Precision, PrecisionPolicy as _PP
+    from xlb.velocity_set.velocity_set import VelocitySet
+    return isinstance(v, (VelocitySet, _PP, Precision, _CB, wp.Kernel)) or inspect.ismodule(v) \
+        or inspect.isbuiltin(v)
+
+
+def _valor_assinatura(v, vistos: set | None = None, onde: str = "?") -> str:
+    """Texto estável que muda quando `v` muda. Estrito: um tipo desconhecido é erro (deixar passar
+    em silêncio é justamente o que faria um kernel velho rodar com outro valor)."""
+    vistos = set() if vistos is None else vistos
     if isinstance(v, _TIPOS_SIMPLES):
         return repr(v)
-    if isinstance(v, (tuple, list)) and all(isinstance(x, _TIPOS_SIMPLES) for x in v):
-        return repr(tuple(v))
-    if isinstance(v, np.ndarray) and v.size <= 256:
-        return repr(v.tolist())
-    if isinstance(v, wp.Function) and v.func is not None:   # perfil do usuário: código + valores capturados
-        f = v.func
-        celulas = [c.cell_contents for c in (f.__closure__ or ())]
-        return f"{v.key}:{hashlib.sha256(inspect.getsource(f).encode()).hexdigest()[:12]}:" \
-               f"{[_valor_assinatura(c) for c in celulas]}"
-    return None
+    if isinstance(v, enum.Enum):
+        return f"{type(v).__name__}.{v.name}"
+    if isinstance(v, type):                               # classes (ex.: tipos de vetor do Warp)
+        return f"<tipo {v.__module__}.{v.__qualname__}>"
+    if wp.types.type_is_scalar(type(v)) and hasattr(v, "value"):   # escalar do Warp (ex.: wp.float32(0.05))
+        return repr(v.value)
+    if wp.types.type_is_vector(type(v)) or wp.types.type_is_matrix(type(v)):
+        return repr(np.asarray(v).tolist())
+    if isinstance(v, np.ndarray):
+        if v.size <= 4096:
+            return repr(v.tolist())
+        return f"<array {v.shape} {hashlib.sha256(np.ascontiguousarray(v).tobytes()).hexdigest()[:16]}>"
+    if isinstance(v, (tuple, list)):
+        return "(" + ", ".join(_valor_assinatura(x, vistos, onde) for x in v) + ")"
+    if isinstance(v, dict):
+        return "{" + ", ".join(f"{k!r}: {_valor_assinatura(x, vistos, onde)}" for k, x in sorted(v.items())) + "}"
+    if _ignorar(v):
+        return f"<{type(v).__name__}>"
+    if id(v) in vistos:                                   # ciclo (ex.: a função captura o próprio contorno)
+        return "<ciclo>"
+    vistos.add(id(v))
+    if isinstance(v, wp.Function):
+        return f"wp:{v.key}:{_valor_assinatura(v.func, vistos, onde)}" if v.func is not None else f"wp:{v.key}"
+    if inspect.isfunction(v):                             # código + valores capturados
+        try:
+            codigo = inspect.getsource(v)
+        except (OSError, TypeError):
+            codigo = repr(v.__code__.co_code) + repr(v.__code__.co_consts)
+        celulas = [c.cell_contents for c in (v.__closure__ or ()) if _tem_conteudo(c)]
+        return f"fn:{v.__qualname__}:{hashlib.sha256(codigo.encode()).hexdigest()[:12]}:" \
+               f"{_valor_assinatura(celulas, vistos, onde)}"
+    if type(v).__module__.startswith("xlb."):             # operadores e contornos do XLB: os atributos
+        return f"{type(v).__name__}{_valor_assinatura(dict(vars(v)), vistos, onde)}"
+    raise TypeError(f"assinatura do XLB: não sei classificar {type(v).__module__}.{type(v).__name__} "
+                    f"em {onde}; acrescente o tipo em lbm._valor_assinatura")
+
+
+def _tem_conteudo(celula) -> bool:
+    try:
+        celula.cell_contents
+        return True
+    except ValueError:                                    # célula ainda vazia
+        return False
 
 
 def assinatura(conjunto: str, colisao: str, precisao: str, forca, contornos) -> str:
@@ -81,11 +127,9 @@ def assinatura(conjunto: str, colisao: str, precisao: str, forca, contornos) -> 
     for bc in contornos:
         itens = []
         for k, v in sorted(vars(bc).items()):
-            if k in ("indices", "mesh_vertices"):
+            if k in ("indices", "mesh_vertices"):        # onde fica = máscara (dado, não código)
                 continue
-            r = _valor_assinatura(v)
-            if r is not None:
-                itens.append(f"{k}={r}")
+            itens.append(f"{k}={_valor_assinatura(v, {id(bc)}, f'{type(bc).__name__}.{k}')}")
         partes.append(f"{type(bc).__name__}({', '.join(itens)})")
     return hashlib.sha256("|".join(map(str, partes)).encode()).hexdigest()[:16]
 
