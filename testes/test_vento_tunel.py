@@ -182,3 +182,24 @@ def test_atrito_da_lei_log_exato():
     ρ·fator·|U|·U de quantidade de movimento horizontal; os nós fora da lista ficam iguais."""
     r = lbm.rodar_isolado(casos.atrito_exato)
     assert r["drho"] < 1e-6 and r["dm"] < 1e-6 and r["queda"] > 1e-4
+
+
+def test_gerador_de_turbulencia():
+    """Filtro digital + Lund, sem o LBM: variâncias e u'w' pedidos (±5%), média ≈ 0, variância certa
+    junto ao chão (filtro cortado), correlação exp(−1) no lag T e exp(−π/4) no lag n em y."""
+    r = casos.estatisticas_do_gerador()
+    for medido, pedido in zip(r["var"], (4.0, 2.25, 1.0)):
+        assert medido == pytest.approx(pedido, rel=0.05)
+    assert r["uw"] == pytest.approx(-1.0, rel=0.05)
+    assert max(abs(m) for m in r["media"]) < 0.05
+    assert r["var_chao"] == pytest.approx(4.0, rel=0.05)
+    assert r["corr_t"] == pytest.approx(math.exp(-1), abs=0.04)
+    assert r["corr_y"] == pytest.approx(math.exp(-math.pi / 4), abs=0.03)
+
+
+def test_forca_da_turbulencia_exata():
+    """A força da turbulência no plano: ρ igual e quantidade de movimento + ρ·U·u' exata; nada na
+    camada fantasma nem no topo (a média de u' no tempo é zero: teste do gerador)."""
+    r = lbm.rodar_isolado(casos.forca_da_entrada)
+    assert r["escala"] > 1e-4
+    assert r["drho"] < 1e-5 and r["dm"] < 1e-3 * r["escala"] and r["fantasma_topo"] == 0.0

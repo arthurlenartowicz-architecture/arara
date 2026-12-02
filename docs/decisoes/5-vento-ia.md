@@ -212,7 +212,7 @@ Arquivos: `modulos/vento/voxel.py` (malha → células sólidas), `dominio.py` (
 bloqueio, perfil), `tunel.py` (contornos, máscaras, média no tempo), funções novas em `lbm.py`
 (`limpar_periodicos`, `marcar_solido`, `iniciar_equilibrio`, `impor_dado_contorno`, `pos_passo`,
 `chao_deslizante`, `chao_rugoso`) e
-casos em `casos.py`. Testes: `testes/test_vento_tunel.py` (22, ~55 s).
+casos em `casos.py`. Testes: `testes/test_vento_tunel.py` (24, ~65 s).
 
 - **Voxelização**: só faces da envoltória (fachada, vidro, cobertura, contexto, entorno); a malha é
   separada em peças (vértices soldados a 1 mm). Peça fechada ou aberta só no chão → volume, pelo
@@ -315,6 +315,65 @@ casos em `casos.py`. Testes: `testes/test_vento_tunel.py` (22, ~55 s).
   perfil (o que anula o atrito). A lenta (110–370 MLUPS) é do gancho em torch com máscara; viraria um
   kernel do Warp se ficar. **Decisão de volta ao usuário** (os números acima): o padrão do código
   ficou o chão deslizante (`chao = "liso"`), o único que passa hoje; o rugoso fica como opção.
+- **Turbulência sintética na entrada** (escolha do usuário depois da tabela acima; muda o plano:
+  entrada turbulenta, túnel de teste largo e médias longas). Plano e critérios fixados **antes** de
+  rodar:
+  - gerador de filtro digital (Xie & Castro 2008): ruído gaussiano filtrado em y e z, correlação no
+    tempo exponencial com T = L_x/U(z); transformação de Lund com as tensões de Reynolds da camada
+    superficial neutra (σu, σv, σw = 2,39 / 1,92 / 1,25·u*, Panofsky & Dutton 1984) e u'w' = −u*²
+    (é o u'w' que traz quantidade de movimento de cima para o chão); u* o mesmo da lei log da entrada
+    e do atrito (u* = κ·U_topo / ln((z_topo + z₀)/z₀)); escala integral L_x = 100·(z/30)^0,5 m (AIJ);
+    em y e z, L_x(10 m)/3, no máximo ¼ da grade (o filtro tem largura 4n);
+  - entra como força (diferença exata) num plano 2 células depois da entrada: Δu = U(z)·u'(t) por
+    passo, ou seja, o ar que atravessa a célula leva u' (Kim, Castro & Xie 2013 usam termo-fonte no
+    mesmo espírito); média zero no tempo; zerada perto do topo (parede móvel);
+  - túnel de teste: 20H × 8H × 6H (y periódico; 8H ≈ 8 escalas laterais), H 20 m, cidade; passo 1 m
+    (padrão) primeiro — no de 2 m (rápido) os redemoinhos teriam poucas células e o rápido pode
+    ficar no chão deslizante; média de 6 passagens depois de 2 de transiente, conferida pelas duas
+    metades da janela (diferença de poucos %);
+  - critérios a 5H: média ±20% a 1,5 m e ±10% a 10 m e em H (os de antes); **Iu a 10 m dentro de
+    ±30% do alvo** (para a turbulência não ter simplesmente morrido); max |u| bem abaixo de 0,3 e ρ
+    médio ≈ 1. Se falhar a 1,5 m no passo 1 m, volto ao usuário com a tabela antes de somar qualquer
+    outro mecanismo; até passar, o padrão continua o chão deslizante.
+  - **gerador sozinho** (teste): variâncias 4,00 / 2,24 / 1,00 (pedido 4 / 2,25 / 1), u'w' −1,006
+    (−1), correlação no tempo 0,355 no lag T (e⁻¹ = 0,368) e em y 0,456 no lag n (e^(−π/4) = 0,456);
+    junto ao chão a variância continua certa (filtro cortado e renormalizado);
+  - **túnel vazio turbulento** (`casos.tunel_vazio_turbulento`; relativo ao perfil log da entrada;
+    entre parênteses as duas metades da janela de média; Iu = σu/U alvo, alvo a 10 m = 0,41):
+
+    | passo | x | 1,5 m | 10 m | H (20 m) | Iu a 10 m | u'w' a 10 m ÷ alvo |
+    |---|---|---|---|---|---|---|
+    | 2 m (3 passagens) | 5H | −21% | +15% | +2% | 0,31 | 0,54 |
+    | 1 m (8 passagens) | 0,5H | +1% | +1% | 0% | 0,11 | 0,27 |
+    | 1 m | 2H | −3% | +3% | +1% | 0,27 | 0,60 |
+    | 1 m | **5H** | **+1%** (0/+3) | **+13%** (+10/+15) | **0%** | **0,30** | 0,61 |
+    | 1 m | 10H | +11% | +24% | +5% | 0,30 | 0,51 |
+
+    Passo 1 m: 400 × 160 × 121 = 7,7 M células, 63 mil passos em 388 s (1260 MLUPS; os ganchos em
+    torch custam ~1/3), ρ médio 1,0003, max |u| 0,12. **A 1,5 m passa** (a turbulência resolveu o
+    freio: −60% → +1%), H passa, Iu a 10 m −27% (passa raspando), **10 m falha** (+13% contra ±10%) e
+    o perfil segue mudando com x (a 10H, +24% a 10 m). Perfil inteiro (u médio ÷ entrada; 2ª rodada,
+    mesmos números):
+
+    | z | 0,5H | 2H | 5H | 10H |
+    |---|---|---|---|---|
+    | 0,5 m (1ª camada) | 0,52 | 0,42 | 0,43 | 0,49 |
+    | 1,5 m | 1,01 | 0,97 | 1,01 | 1,11 |
+    | 2,5 m | 1,12 | 1,22 | 1,30 | 1,43 |
+    | 4,5 m | 1,06 | 1,18 | 1,34 | 1,47 |
+    | 9,5 m | 1,01 | 1,04 | 1,14 | 1,26 |
+    | 14,5 m | 1,00 | 1,01 | 1,05 | 1,13 |
+    | 30–100 m | ±1% | ±1% | −2 a +1% | −3 a 0% |
+
+    A vazão (∫u dz) fica igual à da entrada (±0,03%): é uma **redistribuição perto do chão**. A 1ª
+    camada é freada à metade e de 2,5 a 15 m o ar acelera 20–47%; **o 1,5 m passa por acaso**, por
+    estar no cruzamento entre as duas. Hipótese (não medida): o atrito fica todo na 1ª célula e quase
+    nada leva essa falta para as camadas de cima (troca resolvida + submalha fraca entre as camadas 1
+    e 2, o "descasamento da camada log" das LES com modelo de parede); o perfil fica íngreme junto ao
+    chão e, para a vazão fechar, o ar logo acima acelera. Outra coisa vista: logo depois do plano o Iu
+    a 10 m é só ~1/4 do pedido (0,11); o resto cresce até ~2H, provavelmente pelo cisalhamento
+    (também não medido). Pela regra fixada, parei aqui e voltei ao usuário; o chão continua
+    "liso" (deslizante) por padrão e o "rugoso" (atrito + turbulência) fica como opção.
 - **Cubo** (sanidade, não validação; H 10 m, rápido, 213 × 113 × 60 = 1,4 M células): 1000 células
   sólidas, bloqueio 1,5%, roda sem NaN (medido com o chão antigo, sem deslizamento: ~2150 MLUPS). As
   velocidades perto do chão ainda não foram comparadas com nada publicado (isso é o Cp e o AIJ).

@@ -434,9 +434,28 @@ def chao_deslizante(sim: "Simulacao") -> None:
 
 
 def _equilibrio(c: torch.Tensor, w: torch.Tensor, rho: torch.Tensor, u: torch.Tensor) -> torch.Tensor:
-    """f_eq (q, n) para ρ (n,) e u (d, n)."""
-    cu = c @ u
-    return w[:, None] * rho[None] * (1 + 3 * cu + 4.5 * cu * cu - 1.5 * (u * u).sum(0)[None])
+    """f_eq (q, *s) para ρ (*s) e u (d, *s)."""
+    cu = torch.tensordot(c, u, dims=([1], [0]))
+    wv = w.view(-1, *[1] * rho.dim())
+    return wv * rho[None] * (1 + 3 * cu + 4.5 * cu * cu - 1.5 * (u * u).sum(0)[None])
+
+
+class _Momentos:
+    """Pesos e direções do conjunto de velocidades em torch, para mexer nas populações."""
+
+    def __init__(self, sim: "Simulacao", device):
+        self.c = torch.as_tensor(_direcoes(sim), dtype=torch.float32, device=device)   # (q, d)
+        self.w = torch.as_tensor(np.asarray(sim.vs._w), dtype=torch.float32, device=device)
+
+    def rho_u(self, f: torch.Tensor):
+        """ρ (*s) e u (d, *s) de populações f (q, *s)."""
+        rho = f.sum(0)
+        return rho, torch.tensordot(self.c.T, f, dims=([1], [0])) / rho
+
+    def somar_velocidade(self, f: torch.Tensor, rho, u, du):
+        """f += f_eq(ρ, u + Δu) − f_eq(ρ, u), no lugar (f pode ser uma vista do f_0): ρ não muda e
+        a quantidade de movimento muda exatamente ρ·Δu ("diferença exata", Kupershtokh)."""
+        f += (_equilibrio(self.c, self.w, rho, u + du) - _equilibrio(self.c, self.w, rho, u)).to(f.dtype)
 
 
 def chao_rugoso(sim: "Simulacao", fator: float, nos: torch.Tensor) -> None:
@@ -449,19 +468,15 @@ def chao_rugoso(sim: "Simulacao", fator: float, nos: torch.Tensor) -> None:
     a quantidade de movimento muda exatamente ρ·Δu. Chame depois de `chao_deslizante` (o atrito
     entra antes do espelho, para o fantasma refletir o valor já freado). Use em `nos` só fluido
     comum (nunca nós de entrada/saída: o DoNothing acumularia o atrito)."""
-    c = torch.as_tensor(_direcoes(sim), dtype=torch.float32, device=nos.device)
-    w = torch.as_tensor(np.asarray(sim.vs._w), dtype=torch.float32, device=nos.device)
-    ct = c.T.contiguous()
+    m = _Momentos(sim, nos.device)
+    peso = nos.to(torch.float32)
 
     def atritar(s: "Simulacao"):
         f = wp.to_torch(s.f0)[:, :, :, 1]          # vista da camada 1: (q, nx, ny)
-        g = f[:, nos].float()
-        rho = g.sum(0)
-        u = (ct @ g) / rho
+        rho, u = m.rho_u(f.float())
         uh = u.clone()
         uh[2] = 0
-        k = (fator * uh.norm(dim=0)).clamp(max=1.0)  # nunca inverte o sentido
-        g = g + _equilibrio(c, w, rho, u - k * uh) - _equilibrio(c, w, rho, u)
-        f[:, nos] = g.to(f.dtype)
+        k = (fator * uh.norm(dim=0)).clamp(max=1.0) * peso   # nunca inverte o sentido
+        m.somar_velocidade(f, rho, u, -k * uh)
 
     sim.pos_passo.insert(0, atritar)

@@ -17,7 +17,7 @@ Onde fica cada coisa. Leia só a parte que interessa à tarefa; os porquês de c
 | `modulos/termico/` | `envoltoria` (compacidade, WWR), `conforto_externo` (UTCI), `rc` + `zona` (modelo RC), `conforto_interno`, `modulo` |
 | `modulos/estrutura/` | `fem` (barras em lote), `prototipos` (treliça Pratt, `TUBOS`), `modulo` |
 | `modulos/carbono_custo/` | `fatores.json` (editável), `fatores.py`, `modulo` |
-| `modulos/vento/` | 5a1: `lbm` (casca do XLB: `Simulacao`, `rodar_isolado`, assinatura de kernels; 5a2: máscaras de sólido, perfil como dado), `casos` (cavidade, Poiseuille, Ghia, MLUPS, túnel vazio, cubo). 5a2: `voxel` (malha → células), `dominio` (giro, passo, margens, perfil), `tunel` (contornos, simulação por direção, média) |
+| `modulos/vento/` | 5a1: `lbm` (casca do XLB: `Simulacao`, `rodar_isolado`, assinatura de kernels; 5a2: máscaras de sólido, perfil como dado), `casos` (cavidade, Poiseuille, Ghia, MLUPS, túnel vazio, cubo). 5a2: `voxel` (malha → células), `dominio` (giro, passo, margens, perfil), `tunel` (contornos, simulação por direção, média; chão deslizante ou rugoso), `entrada` (turbulência sintética: filtro digital + Lund, força num plano) |
 | `modulos/programa/` | `necessidades.py` (programa.json), `modulo` (índices, adjacências, `detalhes_programa`) |
 | `otimizacao/otimizador.py` | `otimizar`, `Sessao` (ask/tell), GA, CMA-ES, NSGA-II/III, RVEA, `Resultado` |
 | `otimizacao/pareto.py`, `progresso.py` | frente, hipervolume, clusters, `exportar`; progresso por geração |

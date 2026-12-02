@@ -10,6 +10,8 @@ A convenção "dentro" (paredes em 0,5 e N − 1,5, como no LBM de livro) fica p
 """
 from __future__ import annotations
 
+import time
+
 import numpy as np
 import torch
 from xlb.operator.boundary_condition import EquilibriumBC, HalfwayBounceBackBC, RegularizedBC, ZouHeBC
@@ -411,3 +413,144 @@ def atrito_exato(fator: float = 0.3) -> dict:
     esperado = m0 - rho0 * fator * uh.norm(dim=0) * uh * nos
     return {"drho": float((rho1 - rho0).abs().max()), "dm": float((m1 - esperado).abs().max()),
             "queda": float((m0 - m1)[0].abs().max())}
+
+
+def estatisticas_do_gerador(passos: int = 6000, intervalo: int = 10) -> dict:
+    """Gerador de turbulência sozinho (sem LBM): variâncias, u'w', média, correlação no tempo (lag
+    T) e em y (lag n) medidas × pedidas."""
+    from otimiza.modulos.vento.entrada import Gerador
+
+    ny, nz, t, n = 256, 48, 20, 4.0
+    g = Gerador(ny, nz, (2.0, 1.5, 1.0), -1.0, t, n, n, 1.0, semente=3)
+    amostras, anterior, corr_t = [], {}, []
+    for k in range(passos):
+        u = g.passo()
+        if k % intervalo == 0:
+            amostras.append(u.clone())
+        if k % 200 == 0:
+            anterior[k + t] = u[0].clone()
+        if k in anterior:
+            a = anterior.pop(k)
+            corr_t.append(float((a * u[0]).mean() / (a.std() * u[0].std())))
+    s = torch.stack(amostras)                     # (N, 3, ny, nz)
+    uu = s[:, 0]
+    corr_y = float((uu * torch.roll(uu, int(n), dims=1)).mean() / uu.var())
+    return {"var": [float(s[:, i].var()) for i in range(3)], "uw": float((s[:, 0] * s[:, 2]).mean()),
+            "media": [float(s[:, i].mean()) for i in range(3)],
+            "var_chao": float(s[:, 0, :, 0].var()), "corr_t": sum(corr_t) / len(corr_t), "corr_y": corr_y}
+
+
+def tunel_vazio_turbulento(passo: float = 1.0, altura: float = 20.0, terreno: str = "cidade",
+                           largura: float = 8.0, passagens: float = 8.0, transiente: float = 2.0,
+                           intervalo: int = 10) -> dict:
+    """Túnel vazio com chão rugoso e turbulência sintética (20H × `largura`·H × 6H): média e Iu nas
+    alturas 1,5 m, 10 m e H em x/H = 0,5 (logo depois da força), 2, 5 e 10; cada estatística também
+    nas duas metades da janela de média (convergência)."""
+    from otimiza.modulos.vento import dominio, entrada, tunel
+
+    nx, ny = int(round(20 * altura / passo)), int(round(largura * altura / passo))
+    nz = int(round(6 * altura / passo)) + 1
+    t = dominio.Tunel(passo, (0.0, 0.0, 0.0), (nx, ny, nz), torch.zeros((nx, ny, nz), dtype=torch.bool,
+                      device="cuda"), altura, 0.0, terreno, "teste", 0.0, chao="rugoso")
+    sim = tunel.preparar(t)
+    estacoes = {xh: int(round(xh * altura / passo)) for xh in (0.5, 2, 5, 10)}
+    ix = torch.tensor(list(estacoes.values()), device="cuda")
+    n_trans = int(tunel.passagem(t) * transiente)
+    n_media = int(tunel.passagem(t) * (passagens - transiente)) // intervalo
+    t0 = time.perf_counter()
+    sim.avancar(n_trans)
+    if not torch.isfinite(sim.velocidade()).all():
+        return {"divergiu": f"no transiente ({sim.passos} passos)"}
+    somas = [[torch.zeros((len(ix), nz), device="cuda", dtype=torch.float64) for _ in range(4)]
+             for _ in range(2)]                 # por metade: Σu, Σu², Σw, Σuw (média em y)
+    cont = [0, 0]
+    max_u = 0.0
+    for k in range(n_media):
+        sim.avancar(intervalo)
+        u = sim.velocidade()[:, ix].double()    # (3, est, ny, nz)
+        h = 0 if k < n_media // 2 else 1
+        for s, v in zip(somas[h], (u[0], u[0] ** 2, u[2], u[0] * u[2])):
+            s += v.mean(1)
+        cont[h] += 1
+        if k % 200 == 0:
+            v = sim.velocidade()
+            v = v.norm(dim=0)[t.fluido]
+            if not torch.isfinite(v).all():
+                return {"divergiu": f"{sim.passos} passos"}
+            max_u = max(max_u, float(v.max()))
+    torch.cuda.synchronize()
+    seg = time.perf_counter() - t0
+    a = entrada.alvo(t)
+    z = t.z().numpy()
+
+    def stats(h):
+        su, su2, sw, suw = (x / cont[h] for x in somas[h])
+        return su, (su2 - su * su).clamp(min=0).sqrt(), su * 0 + suw - su * sw
+
+    metades = [stats(0), stats(1)]
+    soma_tot = [sum(x) for x in zip(*somas)]
+    n = cont[0] + cont[1]
+    su, su2, sw, suw = (x / n for x in soma_tot)
+    media, sigma, uw = su, (su2 - su * su).clamp(min=0).sqrt(), suw - su * sw
+    U = a["U"].double().cpu().numpy()
+    out = {}
+    for e, (xh, _) in enumerate(estacoes.items()):
+        d = {}
+        for zz in (1.5, 10.0, altura):
+            def em(v):
+                return float(np.interp(zz, z, v[e].cpu().numpy()))
+            u_alvo = float(np.interp(zz, z, U))
+            d[zz] = {"rel": em(media) / u_alvo - 1,
+                     "rel_metades": [em(m[0]) / u_alvo - 1 for m in metades],
+                     "iu": em(sigma) / u_alvo, "iu_alvo": entrada.SIGMAS[0] * a["u_estrela"] / u_alvo,
+                     "iu_metades": [em(m[1]) / u_alvo for m in metades],
+                     "uw_rel": em(uw) / a["uw"]}
+        out[xh] = d
+    ar = slice(1, nz - 1)
+    perfis = {xh: (media[e, ar].cpu().numpy() / U[ar]).tolist() for e, xh in enumerate(estacoes)}
+    vazao = {xh: float(media[e, ar].sum().cpu()) / float(U[ar].sum()) for e, xh in enumerate(estacoes)}
+    return {"estacoes": out, "perfis": perfis, "z": z[ar].tolist(), "vazao": vazao,
+            "max_u": max_u, "rho_medio": float(sim.densidade()[t.fluido].mean()),
+            "passos": sim.passos, "segundos": seg, "mlups": t.celulas * sim.passos / seg / 1e6,
+            "forma": t.forma}
+
+
+def forca_da_entrada(chamadas: int = 50) -> dict:
+    """Gancho da turbulência (`entrada.instalar`) aplicado à mão, sem o LBM andar: ρ não muda e a
+    quantidade de movimento do plano muda exatamente ρ·U(z)·u'(t) por chamada, só no ar comum
+    (zero na fantasma, no topo e fora do plano)."""
+    import warp as wp
+
+    from otimiza.modulos.vento import dominio, entrada, lbm
+
+    forma = (6, 32, 24)
+    t = dominio.Tunel(1.0, (0.0, 0.0, 0.0), forma, torch.zeros(forma, dtype=torch.bool, device="cuda"),
+                      4.0, 0.0, "cidade", "teste", 0.0, chao="rugoso")
+    sim = Simulacao(forma, 1.0, None, conjunto="D3Q27", colisao="BGK", precisao="FP32FP32")
+    lbm.iniciar_equilibrio(sim, torch.zeros((3, *forma), device="cuda"))
+    g = entrada.instalar(sim, t)
+    pedidos = []
+    passo_original = g.passo
+
+    def registrar():
+        u = passo_original()
+        pedidos.append(u.clone())
+        return u
+
+    g.passo = registrar
+    c = torch.as_tensor(lbm._direcoes(sim), dtype=torch.float32, device="cuda")
+
+    def momentos():
+        f = wp.to_torch(sim.f0).float()
+        return f.sum(0).clone(), torch.einsum("qd,q...->d...", c, f).clone()
+
+    rho0, m0 = momentos()
+    for _ in range(chamadas):
+        sim.pos_passo[0](sim)
+    rho1, m1 = momentos()
+    U = entrada.alvo(t)["U"].cuda().view(1, -1)
+    esperado = torch.zeros_like(m0)
+    esperado[:, entrada.X_PLANO] = sum(pedidos) * U * rho0[entrada.X_PLANO]
+    return {"drho": float((rho1 - rho0).abs().max()), "dm": float((m1 - m0 - esperado).abs().max()),
+            "escala": float(esperado.abs().max()),
+            "fantasma_topo": float((m1 - m0)[:, :, :, [0, -1]].abs().max())}
