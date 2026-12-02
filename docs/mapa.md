@@ -45,6 +45,7 @@ Compilar (Rhino fechado): `dotnet build rhino\plugin\Otimiza.GH -c Release` → 
 - `scripts/`: `conferir_*.py` (comparam o que o Rhino gravou com a conta em Python), `gerar_ref_*.py`
   (gabaritos com o Ladybug Tools/EnergyPlus), `otimizar_exemplo.py`, `medir_nativo.py` (4f5: sala 48 × 20 nativa),
   `check_gpu.py`.
+- `constraints.txt`: versões travadas (torch, Warp, numpy); toda instalação usa `pip install -c constraints.txt`.
 - `data/epw/`: arquivo climático de Curitiba. `resultados/`: saídas (fora do git).
 
 ## Decisões por etapa (`docs/decisoes/`)

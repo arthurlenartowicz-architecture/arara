@@ -1,6 +1,6 @@
 # Etapa 5 — ambiente atualizado, vento (XLB) e IA substituta
 
-## Plano (proposto em 2026-12-02, revisto no mesmo dia; aguardando aprovação; nada instalado)
+## Plano (aprovado em 2026-12-02 com as decisões abaixo; 5.0 feita, ver o fim; 5a1 em diante a fazer)
 
 Regra combinada com o usuário (2026-12-02): tudo o que o projeto usa fica na **versão mais
 recente**. Quando duas "mais recentes" não cabem juntas, o conflito vai para o usuário decidir.
@@ -130,7 +130,9 @@ Warp, mesma validação); (2) chão sem rugosidade "envelhece" o perfil de entra
   | 4f5 sala 48 × 20 nativa (`medir_nativo.py`) | 2,05–2,08 s | 2,00–2,07 s |
   | 4f5 aquecimento (1ª chamada num processo novo) | 9,4–16,3 s | 1,3 s |
 
-  Tudo igual dentro de ±2% (ruído); nada ficou mais lento. O aquecimento caiu muito (cache de
-  kernels do Warp 1.20 e carga mais rápida do torch 2.15; não investigado a fundo).
-- Não conferido no Rhino aberto: o caminho do Python é o mesmo e `test_cliente_cs` (o console C#
-  que faz o papel do Rhino contra o servidor real) passa.
+  Tudo igual dentro de ±2% (ruído); nada ficou mais lento. O aquecimento caiu muito (não
+  investigado).
+- Servidor subido exatamente como o `.rhp` faz (`Comum.Subir`: `.venv\Scripts\python.exe -m
+  otimiza.servidor --porta`, PYTHONPATH=src): respondeu `/geradores` e `/gerar` (prédio) e desligou
+  por `/encerrar`. `test_cliente_cs` passa. **Não conferido com o Rhino aberto** (painel otimizando a
+  sala no modo nativo): fica para a conferência da 5a5 ou quando o usuário pedir.
