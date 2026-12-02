@@ -63,6 +63,7 @@ PhysicsNeMo (IA) · pymoo (otimização) · C# / RhinoCommon / Eto.Forms + WebVi
   - [x] 4f5 parâmetros nativos: o servidor gera e avalia, sem o GH; sala 48 × 20 em ~2,6 s (`4f5-nativos.md`)
 - [ ] 5. Vento (XLB) + IA substituta (plano em `5-vento-ia.md`)
   - [x] 5.0 ambiente nas versões mais recentes: Python 3.14, PyTorch 2.15 cu132, Warp 1.20
+  - [x] 5a1 LBM (XLB 0.3.2) validado: cavidade × Ghia 1982, Poiseuille; ~2500 MLUPS em D3Q27
 
 ## Regras de trabalho
 - Sempre em português (código e nomes de variáveis podem ser em português)
@@ -81,7 +82,7 @@ PhysicsNeMo (IA) · pymoo (otimização) · C# / RhinoCommon / Eto.Forms + WebVi
 
 ## Fatos que valem para tudo (detalhes em `docs/decisoes/`)
 - Repositório privado github.com/arthurlenartowicz-architecture/plugin-otimizacao, branch `main`.
-- Testes: `.venv\Scripts\python.exe -m pytest` (config no `pyproject.toml`; ~60 s, 243 testes).
+- Testes: `.venv\Scripts\python.exe -m pytest` (config no `pyproject.toml`; ~85 s, 251 testes).
 - Convenções: azimute a partir do norte, horário; vetor solar do ponto para o sol; eixos do Rhino
   (x leste, y norte, z cima); geometria em metros no motor (o protocolo leva a `escala`).
 - Clima de referência: Curitiba (`data/epw/`); ano fixo 2017; sol no meio da hora.

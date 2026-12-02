@@ -32,5 +32,8 @@ docs/ notebooks/
 .venv\Scripts\python.exe scripts\check_gpu.py
 ```
 
+XLB (vento, 5a1): `pip install -c constraints.txt --no-deps xlb==0.3.2` e depois
+`pip install -c constraints.txt jax pyvista trimesh numpy-stl pydantic ruff nvtx` (ele pede Warp < 1.20).
+
 `constraints.txt` trava torch, Warp e numpy (use `-c constraints.txt` em toda instalação).
 Versões exatas em `requirements-lock.txt`.

@@ -136,3 +136,56 @@ Warp, mesma validação); (2) chão sem rugosidade "envelhece" o perfil de entra
   otimiza.servidor --porta`, PYTHONPATH=src): respondeu `/geradores` e `/gerar` (prédio) e desligou
   por `/encerrar`. `test_cliente_cs` passa. **Não conferido com o Rhino aberto** (painel otimizando a
   sala no modo nativo): fica para a conferência da 5a5 ou quando o usuário pedir.
+
+## 5a1 — LBM (XLB) instalado e validado (2026-12-02)
+- Instalação (aprovada pelo usuário): `pip install -c constraints.txt --no-deps xlb==0.3.2` e depois as
+  dependências dele (jax/jaxlib 0.12.1 de CPU, pyvista 0.49.3 + vtk 9.7.2, trimesh 5.2.2, numpy-stl,
+  pydantic, ruff, nvtx), todas com `-c constraints.txt`: torch, Warp 1.20.0 e numpy não mudaram.
+  O XLB pede `warp-lang<1.20` só no extra `[warp]`, então o `pip check` não acusa nada.
+  **O XLB roda no Warp 1.20 e na RTX 5070 (sm_120).**
+- `modulos/vento/lbm.py`: casca fina (`Simulacao`: grade, conjunto D2Q9/D3Q19/D3Q27, colisão
+  BGK/KBC/Smagorinsky, contornos do XLB, força; `avancar`, `velocidade`/`densidade` como tensor do
+  torch sem cópia, `ate_estacionar` que para em NaN); `modulos/vento/casos.py`: cavidade, Poiseuille,
+  comparação com Ghia, medição de MLUPS.
+- **Defeito do XLB achado (igual no Warp 1.19 e 1.20, então não é da escolha do 1.20):** o XLB monta
+  os kernels como funções internas que capturam os parâmetros dos contornos (velocidade da tampa,
+  número de cada contorno), e o Warp não põe esses valores no hash. Uma 2ª simulação com outros
+  contornos no mesmo processo rodava o kernel da 1ª (campo parado), e o cache em disco entregava o
+  binário de outra configuração (tampa a 0,05 rodando como 0,1, mesmo em processo novo). Tentativas que
+  não bastaram: descarregar os módulos; pôr uma "assinatura" nas opções do módulo (o binário errado ia
+  para o cache sob a chave certa). Proteção adotada (`lbm.py`): (1) `assinatura` = conjunto, colisão,
+  precisão, força e tipo + parâmetros de cada contorno; (2) cada assinatura usa a sua pasta de cache
+  de kernels (`<cache do Warp>/otimiza_xlb/<assinatura>`); (3) a numeração dos contornos é zerada a
+  cada simulação; (4) um processo aceita várias simulações só com a mesma assinatura (forma da grade e
+  ω podem mudar: não entram no kernel); outra assinatura = `OutraConfiguracao` → `rodar_isolado` (roda
+  num processo novo, ~5 s de partida). Os binários do XLB no cache padrão (alguns errados) foram
+  apagados. Teste: tampas 0,1 e 0,04 em processos isolados dão velocidades na razão 2,5 (±2%), e a
+  2ª configuração no mesmo processo é recusada.
+- **Posição das paredes no XLB** (medida): a célula marcada com bounce-back "halfway" é fluido e só
+  devolve as direções que viriam de fora do domínio; a parede fica **meia célula para fora** dela
+  (cavidade: paredes em −0,5 e N − 0,5). Com a convenção "de livro" (parede para dentro) o erro de v
+  dobrava. A tampa (EquilibriumBC) fica na linha de células do topo. Com força de corpo (Poiseuille) a
+  parede efetiva fica a 0,20–0,26 célula para fora (não 0,5): a força não deve agir nas células de
+  contorno. O vento não usa força de corpo; a 5a2 confere a parede de novo com o perfil de entrada.
+- Tampas regularizada e Zou-He divergem (NaN) na cavidade (provavelmente os cantos da tampa, onde a
+  normal é ambígua): fica a tampa de equilíbrio, a do exemplo do próprio XLB (1ª ordem na tampa).
+- Validação (`testes/test_vento_lbm.py`, 8 testes, ~35 s; gabarito `testes/referencias/vento/ghia1982.json`
+  = tabelas I e II de Ghia, Ghia & Shin 1982, conferidas contra duas transcrições públicas; Re 1000
+  x = 0,9063 divergia entre elas, usado −0,51550 (2 de 3 fontes); Re 400 x = 0,9063 é provável erro de
+  impressão do artigo e fica fora). BGK D2Q9, tampa 0,1, n = 129, erro ÷ velocidade da tampa:
+
+  | Re | u máx | u rms | v máx | v rms | passos |
+  |---|---|---|---|---|---|
+  | 100 | 0,016 | 0,008 | 0,008 | 0,004 | 18 000 |
+  | 400 | 0,043 | 0,020 | 0,015 | 0,008 | 42 000 |
+  | 1000 | 0,068 | 0,029 | 0,032 | 0,018 | 60 000 |
+  | 1000, n = 257 | 0,037 | 0,014 | 0,017 | 0,009 | 102 000 |
+
+  O maior erro fica na camada fina sob a tampa (y 0,95–0,98) e cai à metade ao dobrar a grade
+  (convergência consistente). Critérios do teste = medido + ~15%; convergência: n 257 < 0,65 × n 129
+  em Re 1000. KBC dá o mesmo que BGK em Re 100. Poiseuille (FP64): curvatura −d²u/dy² = g/ν com −0,9%
+  (ω 1,25) e −0,6% (ω 1,07), perfil parabólico (rms < 0,1%).
+- Velocidade na RTX 5070 (caixa periódica, FP32): D3Q19 BGK ~3600 MLUPS; D3Q27 BGK/KBC/Smagorinsky
+  ~2500 MLUPS (1,3 M e 10,6 M células; GPU ~1,5 e ~3,7 GB contando o que já estava em uso). 2D pequeno
+  (129²) ~300 MLUPS (limitado pelo lançamento de kernels); 257² ~1070. Um túnel de 1,3 M células faz
+  ~1900 passos/s: ~5 s por direção no rápido, como o plano estimava.

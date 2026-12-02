@@ -1,0 +1,172 @@
+"""Casos clássicos para validar o LBM (5a1): cavidade com tampa móvel e Poiseuille.
+
+Posição das paredes (medida na 5a1, ver `docs/decisoes/5-vento-ia.md`): o XLB trata a célula
+marcada com bounce-back "halfway" como **fluido** e devolve só as direções que viriam de fora do
+domínio; a parede fica meia célula **para fora** dela. A tampa (EquilibriumBC) fica na própria
+linha de células do topo. Para N células por lado (convenção "fora", a padrão):
+  x: paredes em −0,5 e N − 0,5 → largura N
+  y: fundo em −0,5, tampa em N − 1 → altura N − 0,5
+A convenção "dentro" (paredes em 0,5 e N − 1,5, como no LBM de livro) fica para comparar.
+"""
+from __future__ import annotations
+
+import numpy as np
+import torch
+from xlb.operator.boundary_condition import EquilibriumBC, HalfwayBounceBackBC, RegularizedBC, ZouHeBC
+
+from otimiza.modulos.vento.lbm import Simulacao, omega_de
+
+
+def _paredes_cavidade(grade):
+    caixa = grade.bounding_box_indices()
+    sem_cantos = grade.bounding_box_indices(remove_edges=True)
+    paredes = [caixa["bottom"][i] + caixa["left"][i] + caixa["right"][i] for i in range(2)]
+    paredes = np.unique(np.array(paredes), axis=-1).tolist()
+    return paredes, sem_cantos["top"]
+
+
+def cavidade_2d(re: float, n: int = 129, u_tampa: float = 0.1, colisao: str = "BGK",
+                max_passos: int = 400_000, tol: float = 1e-7, precisao: str = "FP32FP32",
+                parede: str = "fora", tampa: str = "equilibrio") -> dict:
+    """Cavidade quadrada com tampa móvel. Devolve os perfis normalizados nas linhas centrais.
+
+    u_tampa = 0,1 (Mach ≈ 0,17): o erro de compressibilidade fica bem abaixo do de discretização.
+    """
+    x0 = {"fora": -0.5, "dentro": 0.5}[parede]          # parede esquerda e fundo
+    largura = (n - 1 - x0) - x0
+    altura = (n - 1) - x0
+    nu = u_tampa * largura / re
+    omega = omega_de(nu)
+
+    def contornos(grade):
+        paredes, indices_tampa = _paredes_cavidade(grade)
+        if tipo_tampa == "equilibrio":
+            bc_tampa = EquilibriumBC(rho=1.0, u=(u_tampa, 0.0), indices=indices_tampa)
+        elif tipo_tampa == "regularizada":
+            bc_tampa = RegularizedBC("velocity", prescribed_value=(u_tampa, 0.0), indices=indices_tampa)
+        else:
+            bc_tampa = ZouHeBC("velocity", prescribed_value=(u_tampa, 0.0), indices=indices_tampa)
+        return [HalfwayBounceBackBC(indices=paredes), bc_tampa]
+
+    tipo_tampa = tampa
+    sim = Simulacao((n, n), omega, contornos, conjunto="D2Q9", colisao=colisao, precisao=precisao)
+    passos = sim.ate_estacionar(max_passos, intervalo=2000, tol=tol, escala=u_tampa)
+    u = sim.velocidade().double().cpu() / u_tampa       # (2, n, n), índice [comp, i(x), j(y)]
+    medida = sim.avancar(200)
+    idx = torch.arange(n, dtype=torch.float64)
+    x = (idx - x0) / largura
+    y = (idx - x0) / altura
+    meio = (n - 1) // 2                                  # coluna com x = 0,5 (n ímpar)
+    jm = x0 + 0.5 * altura                               # y = 0,5 pode cair entre duas linhas
+    j0, a = int(jm), jm - int(jm)
+    v_meio = (1 - a) * u[1, :, j0] + a * u[1, :, j0 + 1]
+    so_fluido = slice(0, n) if parede == "fora" else slice(1, n - 1)
+    return {
+        "re": re, "n": n, "omega": omega, "passos": passos, "mlups": medida.mlups, "parede": parede, "tampa": tampa,
+        "y": y[so_fluido.start:].numpy(), "u_vertical": u[0, meio, so_fluido.start:].numpy(),
+        "x": x[so_fluido].numpy(), "v_horizontal": v_meio[so_fluido].numpy(),
+        "x_meio": float(x[meio]),
+    }
+
+
+def cavidades(res=(100, 400, 1000), n: int = 129, **kw) -> list[dict]:
+    """Várias cavidades no mesmo processo (mesma tampa = mesma configuração de contornos)."""
+    return [cavidade_2d(re, n=n, **kw) for re in res]
+
+
+def ghia_e_convergencia() -> list[dict]:
+    """O conjunto dos testes: Re 100/400/1000 com n = 129 e Re 1000 com n = 257 (um processo só:
+    a forma da grade não muda o kernel)."""
+    return cavidades(n=129) + [cavidade_2d(1000, n=257)]
+
+
+def velocidade_apos(u_tampa: float, passos: int = 2000, n: int = 65) -> float:
+    """|u| máximo no interior da cavidade depois de `passos` (teste do defeito de cache do XLB:
+    tem que ser proporcional à tampa)."""
+    def contornos(grade):
+        paredes, tampa = _paredes_cavidade(grade)
+        return [HalfwayBounceBackBC(indices=paredes),
+                EquilibriumBC(rho=1.0, u=(u_tampa, 0.0), indices=tampa)]
+
+    sim = Simulacao((n, n), 1.5, contornos, conjunto="D2Q9")
+    sim.avancar(passos)
+    return float(sim.velocidade()[:, 1:-1, 1:-2].abs().max())
+
+
+def poiseuille(altura: int = 32, comprimento: int = 8, forca: float = 1e-6, omega: float = 1.25,
+               colisao: str = "BGK", precisao: str = "FP64FP64", passos: int = 60_000) -> dict:
+    """Canal entre duas placas, periódico no x, puxado por uma força de corpo g.
+
+    Solução analítica: parábola com curvatura −d²u/dy² = g/ν. O que este caso confere é a
+    viscosidade (ν = (1/ω − 1/2)/3) e a força: a curvatura ajustada nos nós do meio do canal.
+    A posição da parede com força fica a ~0,2–0,26 célula para fora da célula de contorno (e não
+    0,5 como na cavidade, sem força): registrado em `5-vento-ia.md`; o vento não usa força de corpo.
+    `altura` + 2 células na vertical (as duas de contorno são fluido no XLB).
+    """
+    n_y = altura + 2
+
+    def contornos(grade):
+        caixa = grade.bounding_box_indices()
+        paredes = [caixa["bottom"][i] + caixa["top"][i] for i in range(2)]
+        paredes = np.unique(np.array(paredes), axis=-1).tolist()
+        return [HalfwayBounceBackBC(indices=paredes)]
+
+    sim = Simulacao((comprimento, n_y), omega, contornos, conjunto="D2Q9", colisao=colisao,
+                    precisao=precisao, forca=(forca, 0.0))
+    sim.avancar(passos)
+    vel = sim.velocidade().double().cpu()
+    u = vel[0, comprimento // 2].numpy()
+    j = np.arange(n_y, dtype=np.float64)
+    miolo = slice(4, n_y - 4)                       # longe das paredes
+    c = np.polyfit(j[miolo], u[miolo], 2)
+    raizes = np.sort(np.roots(c).real)
+    nu = (1.0 / omega - 0.5) / 3.0
+    return {"u": u, "j": j, "curvatura": float(-2 * c[0]), "g_sobre_nu": forca / nu,
+            "raizes": raizes, "u_max": float(u.max()), "v_max": float(vel[1].abs().max()),
+            "ajuste_rms": float(np.sqrt(((np.polyval(c, j[miolo]) - u[miolo]) ** 2).mean()) / u.max())}
+
+
+def duas_configuracoes() -> str:
+    """2ª configuração de contornos no mesmo processo: tem que dar OutraConfiguracao."""
+    velocidade_apos(0.1, passos=10)
+    try:
+        velocidade_apos(0.05, passos=10)
+    except Exception as e:   # noqa: BLE001
+        return type(e).__name__
+    return "nenhum erro"
+
+
+def comparar_ghia(c: dict, ref: dict) -> dict:
+    """Diferença LBM − Ghia nas estações da tabela (velocidades ÷ tampa). Os pontos de parede
+    (u = 0 no fundo, v = 0 nas laterais) entram no perfil do LBM antes de interpolar; os pontos
+    da lista `excluir` do gabarito ficam fora."""
+    re = str(int(c["re"]))
+    yg = np.array(ref["u_linha_vertical"]["y"])
+    xg = np.array(ref["v_linha_horizontal"]["x"])
+    y = np.concatenate([[0.0], c["y"][c["y"] > 0]])
+    u = np.concatenate([[0.0], c["u_vertical"][c["y"] > 0]])
+    m = (c["x"] > 0) & (c["x"] < 1)
+    x = np.concatenate([[0.0], c["x"][m], [1.0]])
+    v = np.concatenate([[0.0], c["v_horizontal"][m], [0.0]])
+    du = np.interp(yg, y, u) - np.array(ref["u_linha_vertical"]["u"][re])
+    dv = np.interp(xg, x, v) - np.array(ref["v_linha_horizontal"]["v"][re])
+    fora = ref.get("excluir", {}).get("v_linha_horizontal", {}).get(re, [])
+    dv = dv[~np.isin(np.round(xg, 4), np.round(fora, 4))]
+    return {"u_max": float(np.abs(du).max()), "u_rms": float(np.sqrt((du ** 2).mean())),
+            "v_max": float(np.abs(dv).max()), "v_rms": float(np.sqrt((dv ** 2).mean())),
+            "du": du, "dv": dv}
+
+
+def medir_mlups(conjunto: str = "D3Q27", colisao: str = "KBC", forma=(200, 110, 60),
+                passos: int = 300, precisao: str = "FP32FP32") -> dict:
+    """Velocidade do LBM numa caixa periódica (sem contornos): milhões de células por segundo e
+    memória da GPU usada."""
+    import torch as _t
+    _t.cuda.reset_peak_memory_stats()
+    sim = Simulacao(forma, 1.9, None, conjunto=conjunto, colisao=colisao, precisao=precisao)
+    sim.avancar(20)                                        # aquece (compila)
+    m = sim.avancar(passos)
+    import warp as _wp
+    livre, total = _wp.get_device().free_memory, _wp.get_device().total_memory
+    return {"conjunto": conjunto, "colisao": colisao, "forma": forma, "celulas": sim.celulas,
+            "mlups": m.mlups, "gpu_usada_gb": (total - livre) / 2**30}
