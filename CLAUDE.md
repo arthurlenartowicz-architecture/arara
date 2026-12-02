@@ -13,8 +13,9 @@ experiente: explique o essencial de cada passo, sem exagero.
 - `rhino/plugin/LEIAME.md`: compilar, instalar e usar o plugin C# (componentes e painel).
 
 ## Máquina
-- Windows, GPU NVIDIA RTX 5070 (Blackwell, 12 GB VRAM), CUDA 12.8+, PyTorch e Warp (sm_120)
-- Python 3.12 em `.venv` (versões em `requirements-lock.txt`); .NET 8 SDK; Rhino 8.
+- Windows, GPU NVIDIA RTX 5070 (Blackwell, 12 GB VRAM), CUDA 13.2 (driver até 13.5), sm_120
+- Python 3.14.10 em `.venv`, PyTorch 2.15.0+cu132, Warp 1.20.0 (versões em `requirements-lock.txt`;
+  instale sempre com `-c constraints.txt`); .NET 8 SDK; Rhino 8. `.venv-torch211` = ambiente antigo.
 - O motor de cálculo roda local, na GPU
 
 ## Arquitetura
@@ -60,7 +61,8 @@ PhysicsNeMo (IA) · pymoo (otimização) · C# / RhinoCommon / Eto.Forms + WebVi
   - [x] 4f3 componentes de cena e análise, campos, Cores (`4f3-cena-analise.md`)
   - [x] 4f4 painel no Rhino (`4f4-painel.md`)
   - [x] 4f5 parâmetros nativos: o servidor gera e avalia, sem o GH; sala 48 × 20 em ~2,6 s (`4f5-nativos.md`)
-- [ ] 5. Vento (XLB) + IA substituta
+- [ ] 5. Vento (XLB) + IA substituta (plano em `5-vento-ia.md`)
+  - [x] 5.0 ambiente nas versões mais recentes: Python 3.14, PyTorch 2.15 cu132, Warp 1.20
 
 ## Regras de trabalho
 - Sempre em português (código e nomes de variáveis podem ser em português)
@@ -69,6 +71,8 @@ PhysicsNeMo (IA) · pymoo (otimização) · C# / RhinoCommon / Eto.Forms + WebVi
 - Todo módulo novo precisa de teste de validação contra uma referência
   (Ladybug, Karamba ou resultado analítico) antes de ser dado como pronto
 - Peça confirmação antes de instalar pacotes grandes ou mudar a arquitetura
+- Sempre a versão mais recente de todo software/biblioteca/algoritmo; se duas não cabem juntas,
+  mostre o conflito e deixe eu escolher
 - Nunca versionar no git: resultados de simulação, dados de treino, modelos
   treinados, arquivos .3dm grandes (manter no .gitignore)
 - Ao terminar uma etapa: marcar o checkbox acima (uma linha) e registrar as decisões em
@@ -77,7 +81,7 @@ PhysicsNeMo (IA) · pymoo (otimização) · C# / RhinoCommon / Eto.Forms + WebVi
 
 ## Fatos que valem para tudo (detalhes em `docs/decisoes/`)
 - Repositório privado github.com/arthurlenartowicz-architecture/plugin-otimizacao, branch `main`.
-- Testes: `.venv\Scripts\python.exe -m pytest` (config no `pyproject.toml`; ~70 s, 243 testes).
+- Testes: `.venv\Scripts\python.exe -m pytest` (config no `pyproject.toml`; ~60 s, 243 testes).
 - Convenções: azimute a partir do norte, horário; vetor solar do ponto para o sol; eixos do Rhino
   (x leste, y norte, z cima); geometria em metros no motor (o protocolo leva a `escala`).
 - Clima de referência: Curitiba (`data/epw/`); ano fixo 2017; sol no meio da hora.

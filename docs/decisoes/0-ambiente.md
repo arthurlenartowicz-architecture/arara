@@ -10,3 +10,9 @@ Decisões registradas (texto movido do CLAUDE.md em 2026-12-01, sem mudanças).
 - Repositório privado: github.com/arthurlenartowicz-architecture/plugin-otimizacao
   (branch `main`).
 - Testes: `.venv\Scripts\python.exe -m pytest` (config no `pyproject.toml`).
+- Etapa 5.0 (2026-12-02): ambiente trocado pelas versões mais recentes (regra do usuário):
+  Python 3.14.10 (instalador oficial, só para o usuário, sem mexer no PATH), PyTorch
+  2.15.0+cu132 (índice cu132 do PyTorch; no Windows o 2.15 só sai com CUDA 13.2), Warp 1.20.0,
+  driver 621.47 (CUDA até 13.5). `constraints.txt` trava torch/Warp/numpy para toda instalação
+  futura. O ambiente antigo ficou em `.venv-torch211` (fora do git). Detalhes e medições em
+  `5-vento-ia.md`.

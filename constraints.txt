@@ -1,0 +1,6 @@
+# Versões travadas do ambiente (Etapa 5.0). Toda instalação usa este arquivo:
+#   .venv\Scripts\python.exe -m pip install <pacote> -c constraints.txt
+# assim nada troca o torch, o Warp ou o numpy em silêncio. Para atualizar, mude aqui primeiro.
+torch==2.15.0+cu132
+warp-lang==1.20.0
+numpy==2.5.5

@@ -22,14 +22,15 @@ docs/ notebooks/
 
 ## Ambiente
 
-- Windows, RTX 5070 (Blackwell, sm_120), driver 621.24
-- Python 3.12, PyTorch 2.11.0+cu128, NVIDIA Warp 1.19.0
+- Windows, RTX 5070 (Blackwell, sm_120), driver 621.47 (CUDA até 13.5)
+- Python 3.14.10, PyTorch 2.15.0+cu132, NVIDIA Warp 1.20.0 (Etapa 5.0)
 
 ```powershell
-py -3.12 -m venv .venv
-.venv\Scripts\python.exe -m pip install torch --index-url https://download.pytorch.org/whl/cu128
-.venv\Scripts\python.exe -m pip install warp-lang numpy
+& "$env:LOCALAPPDATA\Programs\Python\Python314\python.exe" -m venv .venv
+.venv\Scripts\python.exe -m pip install torch==2.15.0+cu132 --index-url https://download.pytorch.org/whl/cu132
+.venv\Scripts\python.exe -m pip install -c constraints.txt warp-lang numpy pymoo cma scipy matplotlib pytest
 .venv\Scripts\python.exe scripts\check_gpu.py
 ```
 
+`constraints.txt` trava torch, Warp e numpy (use `-c constraints.txt` em toda instalação).
 Versões exatas em `requirements-lock.txt`.
