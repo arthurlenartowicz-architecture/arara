@@ -381,7 +381,8 @@ def deslizante_contra_simetria(m: int = 9, passos: int = 20_000) -> dict:
     return {"largo_cima": largo[m:], "deslizante": meio[1:], "assinaturas": {sa, sb}}
 
 
-def atrito_exato(fator: float = 0.3, fator_amostra: float = 0.1, amostra: int = 3) -> dict:
+def atrito_exato(fator: float = 0.3, fator_amostra: float = 0.1, amostra: int = 3,
+                 filtro: float | None = 50.0) -> dict:
     """Uma chamada do atrito da lei log (`lbm.chao_rugoso`) à mão, sem o LBM andar, com a tensão
     tirada da camada `amostra`: ρ não muda; a quantidade de movimento horizontal da camada 1 cai
     exatamente ρ·fator_s·|U_s|·U_s (U_s da amostra); na coluna x = 1 a amostra é sólida e vale a
@@ -408,7 +409,7 @@ def atrito_exato(fator: float = 0.3, fator_amostra: float = 0.1, amostra: int = 
 
     nos = torch.ones(forma[:2], dtype=torch.bool, device="cuda")
     nos[0] = False
-    lbm.chao_rugoso(sim, fator, nos, amostra, fator_amostra)
+    lbm.chao_rugoso(sim, fator, nos, amostra, fator_amostra, filtro)   # filtro começa na amostra atual
     rho0, m0 = momentos(1)
     rs, ms = momentos(amostra)
     sim.pos_passo[0](sim)
@@ -421,8 +422,9 @@ def atrito_exato(fator: float = 0.3, fator_amostra: float = 0.1, amostra: int = 
     us[:, 1] = u1[:, 1]
     fa = torch.full(forma[:2], fator_amostra, device="cuda")
     fa[1] = fator
-    tau = torch.minimum(fa * us.norm(dim=0) ** 2, u1.norm(dim=0)) * nos
-    esperado = m0 - rho0 * tau * us / us.norm(dim=0)
+    s_ = us / us.norm(dim=0)
+    tau = torch.minimum(fa * us.norm(dim=0) ** 2, (u1 * s_).sum(0).clamp(min=0)) * nos
+    esperado = m0 - rho0 * tau * s_
     return {"drho": float((rho1 - rho0).abs().max()), "dm": float((m1 - esperado).abs().max()),
             "queda": float((m0 - m1)[0].abs().max()), "amostra_mexeu": float((ms1 - ms).abs().max()),
             "cortes": int(sim.atrito["cortes"])}
@@ -528,7 +530,7 @@ def tunel_vazio_turbulento(passo: float = 1.0, altura: float = 20.0, terreno: st
     faixa = slice(int(round(4 * altura / passo)), int(round(6 * altura / passo)))
     tau = float(sim.atrito["tau"][faixa].mean()) / max(sim.atrito["passos"], 1)
     return {"tau_rel": tau / a["u_estrela"] ** 2,
-            "cortes": int(sim.atrito["cortes"]) / max(sim.atrito["passos"], 1) / (ny * (faixa.stop - faixa.start)),
+            "cortes": int(sim.atrito["cortes"]) / max(sim.atrito["passos"], 1) / sim.atrito["nos"],
             "estacoes": out, "perfis": perfis, "z": z[ar].tolist(), "vazao": vazao,
             "max_u": max_u, "rho_medio": float(sim.densidade()[t.fluido].mean()),
             "passos": sim.passos, "segundos": seg, "mlups": t.celulas * sim.passos / seg / 1e6,

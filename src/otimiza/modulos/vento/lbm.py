@@ -459,7 +459,7 @@ class _Momentos:
 
 
 def chao_rugoso(sim: "Simulacao", fator: float, nos: torch.Tensor, amostra: int = 1,
-                fator_amostra: float | None = None) -> None:
+                fator_amostra: float | None = None, filtro: float | None = None) -> None:
     """Atrito do chão pela lei log, sobre o chão deslizante: depois de cada passo, os nós `nos`
     ((nx, ny) bool) da camada z = 1 perdem a quantidade de movimento da tensão de parede
     τ = ρ·u*², com u* = κ·|U_s| / ln((z_s + z₀)/z₀), U_s = velocidade horizontal na camada
@@ -467,10 +467,11 @@ def chao_rugoso(sim: "Simulacao", fator: float, nos: torch.Tensor, amostra: int 
 
     Com `amostra` = 1 a tensão sai da própria 1ª camada; com uma camada mais alta (Kawai & Larsson
     2012, Phys. Fluids 24, 015105) ela não cai quando a 1ª camada fica lenta. Onde a célula da
-    amostra não é ar comum (prédio, contorno), usa a 1ª camada e `fator`. O módulo do Δu é limitado
-    a |U₁| (com a amostra na 1ª camada, nunca inverte o sentido; com a amostra mais alta a direção
-    vem dela e a 1ª camada PODE inverter — visto no túnel da 5a2); quantas vezes o limite age fica em
-    `sim.atrito["cortes"]`,
+    amostra não é ar comum (prédio, contorno), usa a 1ª camada e `fator`. `filtro` (passos): a
+    velocidade da amostra passa por um filtro exponencial no tempo antes de virar tensão
+    (Ū ← (1 − 1/T)·Ū + U/T; Yang, Park & Moin 2017). O Δu fica na direção ŝ da amostra e seu módulo
+    é limitado a max(U₁·ŝ, 0): a 1ª camada nunca é empurrada para trás ao longo de ŝ; quantas vezes
+    o limite age fica em `sim.atrito["cortes"]`,
     e a soma de τ/ρ por nó em `sim.atrito["tau"]` (zere os dois para medir uma janela).
 
     Aplicada pela "diferença exata" (Kupershtokh): f += f_eq(ρ, u + Δu) − f_eq(ρ, u) → ρ não muda e
@@ -485,8 +486,20 @@ def chao_rugoso(sim: "Simulacao", fator: float, nos: torch.Tensor, amostra: int 
         fa = torch.where(valido, float(fator_amostra), float(fator)).float()
     else:
         fa = float(fator)
-    sim.atrito = {"tau": torch.zeros(nos.shape, device=nos.device), "passos": 0,
+    sim.atrito = {"tau": torch.zeros(nos.shape, device=nos.device), "passos": 0, "nos": int(nos.sum()),
                   "cortes": torch.zeros((), device=nos.device, dtype=torch.int64)}
+    eps = 1.0 / max(float(filtro), 1.0) if filtro else 1.0
+
+    def amostrar(f0):
+        _, u1 = m.rho_u(f0[:, :, :, 1].float())
+        u1[2] = 0
+        if valido is None:
+            return u1
+        _, us = m.rho_u(f0[:, :, :, amostra].float())
+        us[2] = 0
+        return torch.where(valido, us, u1)
+
+    media = amostrar(wp.to_torch(sim.f0))           # começa com a amostra do campo inicial
 
     def atritar(s: "Simulacao"):
         f0 = wp.to_torch(s.f0)
@@ -494,17 +507,14 @@ def chao_rugoso(sim: "Simulacao", fator: float, nos: torch.Tensor, amostra: int 
         rho, u = m.rho_u(f.float())
         uh = u.clone()
         uh[2] = 0
-        us = uh
-        if valido is not None:
-            _, us = m.rho_u(f0[:, :, :, amostra].float())
-            us[2] = 0
-            us = torch.where(valido, us, uh)
-        mod_s = us.norm(dim=0)
+        media.mul_(1 - eps).add_(eps * amostrar(f0))
+        mod_s = media.norm(dim=0)
+        dir_s = media / mod_s.clamp(min=1e-12)
         tau = fa * mod_s * mod_s                    # u*², unidades da grade
-        limite = uh.norm(dim=0)
+        limite = (uh * dir_s).sum(0).clamp(min=0)   # não empurra a 1ª camada para trás ao longo de ŝ
         s.atrito["cortes"] += ((tau > limite) & nos).sum()
         tau = torch.minimum(tau, limite) * peso
-        m.somar_velocidade(f, rho, u, -tau * us / mod_s.clamp(min=1e-12))
+        m.somar_velocidade(f, rho, u, -tau * dir_s)
         s.atrito["tau"] += tau
         s.atrito["passos"] += 1
 

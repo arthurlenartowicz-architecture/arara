@@ -105,9 +105,10 @@ def preparar(tunel: Tunel, re_h: float = RE_H, colisao: str = COLISAO,
     lbm.chao_deslizante(sim)
     if tunel.chao == "rugoso":
         mascara = wp.to_torch(sim.bc_mask)[0][:, :, 1]
-        lbm.chao_rugoso(sim, tunel.fator_atrito(1), (mascara == 0) | (mascara == parede.id),
-                        amostra, tunel.fator_atrito(amostra))
         from otimiza.modulos.vento import entrada
+        filtro = (amostra - 0.5) / entrada.u_estrela(tunel)   # T_f = z_s/u* (passos)
+        lbm.chao_rugoso(sim, tunel.fator_atrito(1), (mascara == 0) | (mascara == parede.id),
+                        amostra, tunel.fator_atrito(amostra), filtro)
         sim.turbulencia = entrada.instalar(sim, tunel)
     return sim
 

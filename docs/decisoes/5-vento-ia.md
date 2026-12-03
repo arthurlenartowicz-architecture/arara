@@ -404,6 +404,31 @@ casos em `casos.py`. Testes: `testes/test_vento_tunel.py` (24, ~65 s).
   por isso). E na 1ª versão (amostra na 1ª camada) o τ medido foi 0,58 do alvo, não ~0,2 como a
   conta dizia: atrito de menos, mas menos do que o previsto. Parei e voltei ao usuário; o padrão
   continua "liso"; `CAMADA_AMOSTRA` ficou em 3 (só vale no "rugoso", que não é padrão).
+- **Amostra filtrada** (escolha do usuário, 2026-12-03). Regras fixadas antes de rodar:
+  - a velocidade da amostra (3ª camada) passa por um filtro exponencial no tempo, por coluna:
+    Ū_s ← (1 − 1/T_f)·Ū_s + U_s/T_f, com **T_f = z_s/u*** (tempo de giro dos redemoinhos na altura
+    da amostra; ~365 passos no passo 1 m e no de 2 m) — a ideia de filtrar a amostra é de Bou-Zeid,
+    Meneveau & Parlange 2005 (Phys. Fluids 17, 025105; lá o filtro é no espaço) e o filtro no tempo
+    é o de Yang, Park & Moin 2017 (Phys. Rev. Fluids 2, 104601); u* = κ|Ū_s|/ln((z_s+z₀)/z₀);
+  - o limite passa a valer na direção: |Δu| ≤ max(U₁·ŝ, 0), ŝ = direção de Ū_s — a 1ª camada não
+    pode mais ser empurrada para trás ao longo de ŝ;
+  - critérios os mesmos (a 5H: 1,5 m ±20%, 10 m e H ±10%, Iu a 10 m ±30%, toda camada de 1,5 m a H
+    ±20%); passo 2 m (curto) e 1 m (8 passagens). Se falhar, volto ao usuário.
+  Resultado (a 5H; "limite" = fração dos nós-passos em que o limite da direção cortou o atrito):
+
+  | passo | τ/alvo | limite | 0,5 m | 1,5 m | 2,5–4,5 m | 10 m | H | Iu 10 m |
+  |---|---|---|---|---|---|---|---|---|
+  | 2 m (3 pass.) | 0,89 | ~0,4 | — | −64% | — | +12% | +2% | 0,36 |
+  | 1 m (8 pass.) | 0,56 | 0,75 | −0,14 | −7% | **+26 a +28%** | **+11%** | 0% | 0,33 |
+
+  **Falhou** (10 m +11% e a faixa 1,5 m–H vai a +28%); a 10H piora (10 m +19%, 2,5–4,5 m +35%). Mesmo
+  padrão das versões anteriores: a 1ª camada fica parada (média −0,14 da entrada), o limite corta o
+  atrito em 3/4 dos passos, a coluna recebe ~½ do atrito certo e o ar de 2–15 m acelera. Leitura
+  (hipótese, consistente com as três rodadas): o gargalo não é a fórmula da tensão, é a passagem de
+  quantidade de movimento da 2ª para a 1ª camada — qualquer atrito tirado só da 1ª camada a esvazia
+  antes de chegar ao valor certo. Corrigir isso pede outro mecanismo (atrito distribuído em algumas
+  camadas / arrasto de rugosidade, ou viscosidade extra junto ao chão), decisão do usuário. O padrão
+  continua "liso".
 - **Cubo** (sanidade, não validação; H 10 m, rápido, 213 × 113 × 60 = 1,4 M células): 1000 células
   sólidas, bloqueio 1,5%, roda sem NaN (medido com o chão antigo, sem deslizamento: ~2150 MLUPS). As
   velocidades perto do chão ainda não foram comparadas com nada publicado (isso é o Cp e o AIJ).
