@@ -1,0 +1,108 @@
+"""Validação contra o AIJ caso A (prédio isolado b × b × 2b; Meng & Hibi 1998): gabarito,
+geometria, entrada medida, interpolação nos pontos e taxa de acerto. Regras em
+`docs/decisoes/5-vento-ia.md` (5a2, AIJ caso A); gabarito em `testes/referencias/aij/`.
+"""
+from __future__ import annotations
+
+import csv
+from pathlib import Path
+
+import numpy as np
+import torch
+
+KAPPA = 0.41
+B_PADRAO = 10.0                 # m: b no túnel virtual (H = 2b = 20 m)
+U_H_TUNEL = 4.491               # m/s: U da entrada em z = 2b (aba Inflow)
+PASTA = Path(__file__).resolve().parents[4] / "testes" / "referencias" / "aij"
+ABAS = {"vertical": "caso_a_corte_vertical.csv", "z0125": "caso_a_z0125.csv", "z125": "caso_a_z125.csv"}
+D_REL, W_ABS = 0.25, 0.08       # taxa de acerto (resumo secundário da VDI 3783-9; ver docs)
+
+
+def _ler(nome: str, pasta: Path = PASTA) -> dict[str, np.ndarray]:
+    with open(pasta / nome, encoding="utf-8") as f:
+        linhas = list(csv.DictReader(f))
+    return {k: np.array([float(r[k]) for r in linhas]) for k in linhas[0]}
+
+
+def entrada_medida(b: float = B_PADRAO, pasta: Path = PASTA) -> dict:
+    """Perfil da aba Inflow para `Tunel.entrada_dados` (z em m, velocidades em m/s do túnel).
+    u'w' (não medido) = −u*², u* da lei log ajustada aos pontos z ≤ b, constante até 2b e caindo
+    linear a zero em 7,5b."""
+    d = _ler("caso_a_entrada.csv", pasta)
+    zb = d["z_b"]
+    baixo = zb <= 1.0
+    inclinacao, _ = np.polyfit(np.log(zb[baixo]), d["U"][baixo], 1)
+    u_estrela = KAPPA * inclinacao
+    queda = np.clip((7.5 - zb) / (7.5 - 2.0), 0.0, 1.0)
+    return {"z": zb * b, "U": d["U"], "su": d["su"], "sv": d["sv"], "sw": d["sw"],
+            "uw": -u_estrela ** 2 * queda, "u_estrela": u_estrela, "ganho": 1.0}
+
+
+def predio(b: float = B_PADRAO):
+    """Caixa b × b × 2b centrada em x = y = 0, no chão (vértices, faces)."""
+    h = 0.5 * b
+    v = np.array([[x, y, z] for z in (0.0, 2 * b) for y in (-h, h) for x in (-h, h)], float)
+    f = np.array([[0, 2, 1], [1, 2, 3], [4, 5, 6], [5, 7, 6], [0, 1, 4], [1, 5, 4],
+                  [2, 6, 3], [3, 6, 7], [0, 4, 2], [2, 4, 6], [1, 3, 5], [3, 7, 5]])
+    return v, f
+
+
+def pontos(pasta: Path = PASTA) -> dict[str, dict[str, np.ndarray]]:
+    """Os três conjuntos medidos (coordenadas em b; U, V, W em m/s)."""
+    return {k: _ler(n, pasta) for k, n in ABAS.items()}
+
+
+def _indices(tunel, xyz_m: np.ndarray) -> np.ndarray:
+    """Coordenadas fracionárias de célula (N, 3) para pontos em m (x, y no sistema do túnel, sem
+    giro para direção 270°; z acima do chão). Centros: x = origem + (i + ½)·passo, z = (k − ½)·passo."""
+    p = tunel.passo
+    fi = (xyz_m[:, 0] - tunel.origem[0]) / p - 0.5
+    fj = (xyz_m[:, 1] - tunel.origem[1]) / p - 0.5
+    fk = xyz_m[:, 2] / p + 0.5
+    return np.stack([fi, fj, fk], 1)
+
+
+def em_ar(tunel, xyz_m: np.ndarray) -> np.ndarray:
+    """(N,) bool: as 8 células da interpolação trilinear de cada ponto são ar (nem sólido, nem a
+    camada fantasma, nem fora da grade)."""
+    f = _indices(tunel, xyz_m)
+    i0 = np.floor(f).astype(int)
+    ar = tunel.fluido.cpu().numpy()
+    ok = np.ones(len(f), bool)
+    for d in np.ndindex(2, 2, 2):
+        idx = i0 + np.array(d)
+        dentro = np.all((idx >= 0) & (idx < np.array(tunel.forma)), axis=1)
+        ok &= dentro
+        idx = np.clip(idx, 0, np.array(tunel.forma) - 1)
+        ok &= ar[idx[:, 0], idx[:, 1], idx[:, 2]]
+    return ok
+
+
+def interpolar(campo: torch.Tensor, tunel, xyz_m: np.ndarray) -> np.ndarray:
+    """Interpolação trilinear de `campo` (C, nx, ny, nz) nos pontos (N, 3) em m → (C, N)."""
+    f = _indices(tunel, xyz_m)
+    i0 = np.floor(f).astype(int)
+    t = f - i0
+    c = campo.detach().double().cpu().numpy()
+    out = np.zeros((c.shape[0], len(f)))
+    for d in np.ndindex(2, 2, 2):
+        idx = i0 + np.array(d)
+        w = np.prod(np.where(np.array(d) == 1, t, 1 - t), axis=1)
+        out += w * c[:, idx[:, 0], idx[:, 1], idx[:, 2]]
+    return out
+
+
+def taxa_acerto(p: np.ndarray, o: np.ndarray, d: float = D_REL, w: float = W_ABS) -> float:
+    """Fração dos pontos com |P − O| ≤ d·|O| ou |P − O| ≤ w (valores normalizados)."""
+    e = np.abs(p - o)
+    return float(np.mean((e <= d * np.abs(o)) | (e <= w)))
+
+
+def regiao(x_b: np.ndarray, y_b: np.ndarray, z_b: np.ndarray) -> np.ndarray:
+    """Rótulo de cada ponto: frente (x < −0,5b), telhado (sobre a planta, z > 2b), lados
+    (−0,5b ≤ x ≤ 0,5b fora da planta) ou esteira (x > 0,5b)."""
+    r = np.full(len(x_b), "lados", dtype=object)
+    r[x_b < -0.5] = "frente"
+    r[x_b > 0.5] = "esteira"
+    r[(np.abs(x_b) <= 0.5) & (np.abs(y_b) <= 0.5) & (z_b > 2.0)] = "telhado"
+    return r

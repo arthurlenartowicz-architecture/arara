@@ -73,6 +73,9 @@ class Tunel:
     bloqueio: float
     info: dict = field(default_factory=dict)
     chao: str = "liso"           # "liso" (sem atrito, perfil de potência) | "rugoso" (lei log)
+    turbulenta: bool = False     # turbulência sintética na entrada também no chão liso
+    # perfil medido (ex.: AIJ): {"z": m, "U", "su", "sv", "sw": mesma unidade, "uw": unidade², "ganho"}
+    entrada_dados: dict | None = None
 
     @property
     def celulas(self) -> int:
@@ -104,6 +107,10 @@ class Tunel:
         """Velocidade do perfil de entrada (unidades da grade) na altura z (m acima do chão): lei de
         potência no chão liso, lei log (z₀ do terreno) no rugoso."""
         z = torch.as_tensor(z, dtype=torch.float64).clamp(min=1e-9)
+        if self.entrada_dados is not None:
+            d = self.entrada_dados
+            u = np.interp(z.cpu().numpy(), d["z"], d["U"])      # constante fora da tabela
+            return torch.as_tensor(U_TOPO * u / d["U"][-1], dtype=torch.float64)
         if self.chao == "rugoso":
             z0 = RUGOSIDADE[self.terreno]
             return U_TOPO * torch.log((z + z0) / z0) / math.log((self.z_topo + z0) / z0)

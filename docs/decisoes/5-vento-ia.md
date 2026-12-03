@@ -212,7 +212,7 @@ Arquivos: `modulos/vento/voxel.py` (malha → células sólidas), `dominio.py` (
 bloqueio, perfil), `tunel.py` (contornos, máscaras, média no tempo), funções novas em `lbm.py`
 (`limpar_periodicos`, `marcar_solido`, `iniciar_equilibrio`, `impor_dado_contorno`, `pos_passo`,
 `chao_deslizante`, `chao_rugoso`) e
-casos em `casos.py`. Testes: `testes/test_vento_tunel.py` (25, ~70 s).
+casos em `casos.py`. Testes: `testes/test_vento_tunel.py` (28, ~75 s).
 
 - **Voxelização**: só faces da envoltória (fachada, vidro, cobertura, contexto, entorno); a malha é
   separada em peças (vértices soldados a 1 mm). Peça fechada ou aberta só no chão → volume, pelo
@@ -462,6 +462,44 @@ casos em `casos.py`. Testes: `testes/test_vento_tunel.py` (25, ~70 s).
   z₀ = 1 m), então o chão escolhido terá de ser conferido de novo com aquela entrada. O código do
   rugoso fica (opção `chao = "rugoso"`, distribuído por padrão; `distribuido=False` volta à amostra
   filtrada).
+- **AIJ caso A** (prédio isolado b × b × 2b, Meng & Hibi 1998; gabarito em `testes/referencias/aij/`,
+  baixado pelo usuário em 2026-12-03). Regras fixadas **antes** de rodar contra os resultados:
+  - configuração: b = 10 m (H = 20 m), nível padrão (passo 1 m = b/10), direção 270° (vento de oeste,
+    sem giro), margens do `montar_tunel`; **chão deslizante + turbulência sintética** com o perfil da
+    aba Inflow (é a condição de contorno do experimento, que tem Iu ≈ 0,18–0,24). Rápido (b = 5
+    células: os pontos a 0,125b ficam a 0,6 célula do chão) e validação (~80 M células, acima do
+    limite de 30 M) ficam fora; vão como limites;
+  - entrada: U(z) da tabela, constante acima de 7,5b; σu, σv, σw da tabela (proporcionais a U);
+    u'w' (a tabela não traz) = −u*² com u* da lei log ajustada aos pontos z ≤ b (u* = 0,035·U_H),
+    constante até 2b e caindo linear a zero em 7,5b; escala integral (a tabela não traz): a do AIJ
+    para cargas, L_x = 100·(z/30)^0,5 m com z em escala real (b = 10 m) — **suposição**;
+  - normalização: velocidades ÷ U_H, U_H = velocidade da entrada em z = H (no túnel 4,491 m/s);
+  - **etapa A** (túnel sem o prédio, mesmo domínio): no lugar do prédio, U(z) a ±10% da tabela para
+    0,125b ≤ z ≤ 3,5b e σu a ±30% para z ≤ 2b. Permitida **uma** recalibração do ganho da força (só
+    com a aba Inflow, nunca com os resultados), depois congelado. Se falhar, paro antes do prédio;
+  - **etapa B** (uma rodada com o prédio): campo médio no tempo, interpolação trilinear nos 186
+    pontos (verificado antes que todos caem em ar); y espelhado (V → −V) onde há os dois lados;
+    convergência pelas duas metades da janela; taxa de acerto q (fração dos pontos com
+    |P − O| ≤ 0,25·|O| ou |P − O| ≤ 0,08, normalizados) para U, V e W, e por região (frente,
+    telhado, lados, esteira) e a 0,125b em separado. D = 0,25 e W = 0,08 vêm de um resumo
+    secundário da VDI 3783-9 (exemplo da Dlubal), e o limiar q ≥ 66% é de memória, **não
+    confirmado** no texto da norma: o resultado é um indicador, não um veredito da VDI. Nada é
+    ajustado depois de ver os resultados.
+  - **etapa A, resultado** (`scripts/validar_vento_aij.py vazio`; 413 × 213 × 121 = 10,6 M células,
+    ~62 mil passos em 7 min, 1560 MLUPS; erro relativo à aba Inflow no centro do prédio):
+
+    | z/b | 0,0625 | 0,125 | 0,25 | 0,5 | 1 | 2 | 3,125 | 5 |
+    |---|---|---|---|---|---|---|---|---|
+    | U, ganho 1 | +18% | **+12%** | +7% | +4% | +2% | −1% | 0% | 0% |
+    | σu, ganho 1 | −11% | −11% | −11% | −12% | −17% | −23% | −31% | −40% |
+    | U, ganho 1,19 | +21% | **+15%** | +9% | +6% | +2% | −1% | 0% | 0% |
+    | σu, ganho 1,19 | +3% | +2% | +1% | −1% | −6% | −10% | −18% | −28% |
+
+    A única recalibração permitida (ganho = 1/0,84 pela média de σu até 2b) deixou σu a ±10% até
+    2b, mas **U a 0,125b falha** (+12% → +15%; limite ±10%): sem atrito no chão, o ar junto dele
+    acelera ao longo dos 10b até o prédio, e mais turbulência mistura mais (piora). Acima de b o
+    perfil fica a ±2%. Pela regra, **parei antes da rodada com o prédio** e voltei ao usuário; o
+    ganho fica congelado em 1,19.
 - **Cubo** (sanidade, não validação; H 10 m, rápido, 213 × 113 × 60 = 1,4 M células): 1000 células
   sólidas, bloqueio 1,5%, roda sem NaN (medido com o chão antigo, sem deslizamento: ~2150 MLUPS). As
   velocidades perto do chão ainda não foram comparadas com nada publicado (isso é o Cp e o AIJ).

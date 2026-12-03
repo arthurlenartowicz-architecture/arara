@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import math
 
+import numpy as np
 import torch
 import torch.nn.functional as F
 import warp as wp
@@ -99,8 +100,18 @@ def u_estrela(tunel: Tunel) -> float:
 def alvo(tunel: Tunel) -> dict:
     """Estatísticas pedidas ao gerador, por camada (nz,): U, σu, σv, σw, u'w', T (passos), janela."""
     z = tunel.z()
-    us = u_estrela(tunel)
     u = tunel.perfil(z).float()
+    d = tunel.entrada_dados
+    if d is not None:                 # perfil medido: σ e u'w' da tabela, na escala da grade
+        esc = U_TOPO / float(d["U"][-1])
+        zz = z.numpy()
+        sig = [torch.as_tensor(np.interp(zz, d["z"], d[k]) * esc, dtype=torch.float32) for k in ("su", "sv", "sw")]
+        uw = torch.as_tensor(np.interp(zz, d["z"], d["uw"]) * esc * esc, dtype=torch.float32)
+        us = float(np.sqrt(max(-float(d["uw"][0]), 0.0)) * esc)
+    else:
+        us = u_estrela(tunel)
+        sig = [s * us for s in SIGMAS]
+        uw = -us * us
     lx = escala_x(z) / tunel.passo                                   # células
     t = (lx / u.double().clamp(min=1e-6)).float()
     janela = torch.ones_like(u)
@@ -110,8 +121,8 @@ def alvo(tunel: Tunel) -> dict:
     janela[0] = 0                     # fantasma
     janela[-1] = 0                    # topo (parede móvel)
     lyz = float(escala_x(Z_REF)) / 3 / tunel.passo
-    return {"U": u, "sig": [s * us for s in SIGMAS], "uw": -us * us, "T": t, "janela": janela,
-            "l_yz": lyz, "u_estrela": us}
+    return {"U": u, "sig": sig, "uw": uw, "T": t, "janela": janela, "l_yz": lyz, "u_estrela": us,
+            "ganho": float(d.get("ganho", 1.0)) if d is not None else 1.0}
 
 
 def instalar(sim: "lbm.Simulacao", tunel: Tunel, x: int = X_PLANO, semente: int = 0) -> Gerador:
@@ -123,7 +134,7 @@ def instalar(sim: "lbm.Simulacao", tunel: Tunel, x: int = X_PLANO, semente: int 
     g = Gerador(ny, nz, a["sig"], a["uw"], a["T"], a["l_yz"], a["l_yz"], a["janela"], semente, dev)
     m = lbm._Momentos(sim, dev)
     mascara = wp.to_torch(sim.bc_mask)[0][x]
-    escala = (a["U"].to(dev).view(1, -1) * (mascara == 0)).float()     # (ny, nz); 0 fora do ar comum
+    escala = (a["ganho"] * a["U"].to(dev).view(1, -1) * (mascara == 0)).float()   # 0 fora do ar comum
 
     def forcar(s: "lbm.Simulacao"):
         f = wp.to_torch(s.f0)[:, x]                     # vista do plano: (q, ny, nz)

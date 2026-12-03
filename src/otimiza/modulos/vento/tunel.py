@@ -118,7 +118,9 @@ def preparar(tunel: Tunel, re_h: float = RE_H, colisao: str = COLISAO,
             filtro = (amostra - 0.5) / entrada.u_estrela(tunel)   # T_f = z_s/u* (passos)
             lbm.chao_rugoso(sim, tunel.fator_atrito(1), (mascara == 0) | (mascara == parede.id),
                             amostra, tunel.fator_atrito(amostra), filtro)
-        sim.turbulencia = entrada.instalar(sim, tunel)
+    if tunel.chao == "rugoso" or tunel.turbulenta:
+        from otimiza.modulos.vento import entrada as gerador
+        sim.turbulencia = gerador.instalar(sim, tunel)
     return sim
 
 

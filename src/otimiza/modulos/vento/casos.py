@@ -631,3 +631,94 @@ def atrito_distribuido_exato(fator_amostra: float = 0.1, fator_chao: float = 0.3
             "fora": float((m1 - m0)[:, 0].abs().max()), "amostra": float((m1 - m0)[:, :, :, 4:].abs().max()),
             "coluna_total": float(((m0 - m1)[:2, 3:, :, 1:4].norm(dim=0).sum(-1)
                                    / (rho0[3:, :, 1:4].mean(-1) * ue2[3:])).mean())}
+
+
+def aij_caso_a(etapa: str = "vazio", passagens: float = 8.0, transiente: float = 2.0, ganho: float = 1.0,
+               intervalo: int = 10) -> dict:
+    """AIJ caso A no túnel (regras em docs/decisoes/5-vento-ia.md): chão deslizante + turbulência
+    sintética com a entrada medida, nível padrão, b = 10 m. `etapa`: "vazio" (mesmo domínio sem o
+    prédio; perfil e σu no lugar do prédio × aba Inflow) ou "predio" (campo médio nos 186 pontos).
+    Velocidades ÷ U_H (a da entrada em z = 2b). Cada resultado também nas duas metades da janela."""
+    from otimiza.modulos.vento import aij, dominio, tunel
+
+    b = aij.B_PADRAO
+    v, f = aij.predio(b)
+    t = dominio.montar_tunel(v, f, 270.0, "padrao", terreno="campo")
+    d = aij.entrada_medida(b)
+    d["ganho"] = ganho
+    t.entrada_dados = d
+    t.turbulenta = True
+    if etapa == "vazio":
+        t.solido = torch.zeros_like(t.solido)
+    pts = aij.pontos()
+    xyz = {k: np.stack([p["x_b"] * b, p["y_b"] * b, p["z_b"] * b], 1) for k, p in pts.items()}
+    if etapa == "predio":
+        for k, x in xyz.items():
+            espelho = x * np.array([1, -1, 1])
+            if not (aij.em_ar(t, x).all() and aij.em_ar(t, espelho).all()):
+                raise ValueError(f"pontos do AIJ ({k}) fora do ar")
+    sim = tunel.preparar(t)
+    u_h = float(t.perfil(2 * b))
+    ix = int(round((0.0 - t.origem[0]) / t.passo - 0.5))          # coluna no centro do prédio
+    n_trans = int(tunel.passagem(t) * transiente)
+    n_media = int(tunel.passagem(t) * (passagens - transiente)) // intervalo
+    t0 = time.perf_counter()
+    sim.avancar(n_trans)
+    if not torch.isfinite(sim.velocidade()).all():
+        return {"divergiu": f"no transiente ({sim.passos} passos)"}
+    nz = t.forma[2]
+    if etapa == "vazio":
+        somas = [[torch.zeros(nz, device="cuda", dtype=torch.float64) for _ in range(2)] for _ in range(2)]
+    else:
+        somas = [torch.zeros((3, *t.forma), device="cuda") for _ in range(2)]
+    cont = [0, 0]
+    max_u = 0.0
+    for k in range(n_media):
+        sim.avancar(intervalo)
+        h = 0 if k < n_media // 2 else 1
+        u = sim.velocidade()
+        if etapa == "vazio":
+            ux = u[0, ix].double()                                   # (ny, nz)
+            somas[h][0] += ux.mean(0)
+            somas[h][1] += (ux * ux).mean(0)
+        else:
+            somas[h] += u
+        cont[h] += 1
+        if k % 200 == 0:
+            m = u.norm(dim=0)[t.fluido]
+            if not torch.isfinite(m).all():
+                return {"divergiu": f"{sim.passos} passos"}
+            max_u = max(max_u, float(m.max()))
+    torch.cuda.synchronize()
+    seg = time.perf_counter() - t0
+    info = {"forma": t.forma, "passos": sim.passos, "segundos": seg, "mlups": t.celulas * sim.passos / seg / 1e6,
+            "max_u": max_u, "u_h": u_h, "rho_medio": float(sim.densidade()[t.fluido].mean())}
+    if etapa == "vazio":
+        z = t.z().numpy()
+        tab = aij._ler("caso_a_entrada.csv")
+        out = {}
+        for nome, (a, c) in (("total", (sum(s[0] for s in somas) / sum(cont), sum(s[1] for s in somas) / sum(cont))),
+                             ("metade1", (somas[0][0] / cont[0], somas[0][1] / cont[0])),
+                             ("metade2", (somas[1][0] / cont[1], somas[1][1] / cont[1]))):
+            um = a.cpu().numpy()
+            su = np.sqrt(np.maximum(c.cpu().numpy() - um * um, 0))
+            out[nome] = {"U": np.interp(tab["z_b"] * b, z, um) / u_h,
+                         "su": np.interp(tab["z_b"] * b, z, su) / u_h}
+        return {**info, "z_b": tab["z_b"], "U_ref": tab["U"] / aij.U_H_TUNEL,
+                "su_ref": tab["su"] / aij.U_H_TUNEL, **out}
+    medias = {"total": (somas[0] + somas[1]) / sum(cont), "metade1": somas[0] / cont[0],
+              "metade2": somas[1] / cont[1]}
+    res = {}
+    for k, x in xyz.items():
+        espelho = x * np.array([1, -1, 1])
+        r = {}
+        for nome, campo in medias.items():
+            a = aij.interpolar(campo, t, x)
+            e = aij.interpolar(campo, t, espelho)
+            e[1] *= -1
+            r[nome] = 0.5 * (a + e) / u_h                              # (3, N): U, V, W ÷ U_H
+        p = pts[k]
+        r["ref"] = np.stack([p["U"], p["V"], p["W"]]) / aij.U_H_TUNEL
+        r["xyz_b"] = np.stack([p["x_b"], p["y_b"], p["z_b"]])
+        res[k] = r
+    return {**info, "pontos": res}

@@ -212,3 +212,48 @@ def test_atrito_distribuido_exato():
     assert r["drho"] < 1e-6 and r["dm"] < 1e-6 and r["queda"] > 1e-5
     assert r["fora"] == 0.0 and r["amostra"] == 0.0 and r["cortes"] == 0
     assert r["coluna_total"] == pytest.approx(1.0, rel=5e-3)   # ρ varia ~1% entre as camadas
+
+
+# ------------------------------------------------------------------ AIJ caso A (sem o LBM)
+
+def test_aij_gabarito_e_pontos_no_ar():
+    """O gabarito carrega (66 + 60 + 60 pontos) e, no túnel padrão do caso A (b = 10 m), todo ponto
+    e seu espelho em y caem em ar: as 8 células da interpolação nem sólidas nem fantasma."""
+    from otimiza.modulos.vento import aij
+    v, f = aij.predio()
+    t = dominio.montar_tunel(v, f, 270.0, "padrao", terreno="campo")
+    assert int(t.solido[:, :, 1:].sum()) == 10 * 10 * 20
+    pts = aij.pontos()
+    assert [len(p["U"]) for p in pts.values()] == [66, 60, 60]
+    for p in pts.values():
+        xyz = np.stack([p["x_b"], p["y_b"], p["z_b"]], 1) * aij.B_PADRAO
+        assert aij.em_ar(t, xyz).all() and aij.em_ar(t, xyz * np.array([1, -1, 1])).all()
+
+
+def test_interpolacao_trilinear_exata_num_campo_linear():
+    from otimiza.modulos.vento import aij
+    forma = (12, 10, 9)
+    t = dominio.Tunel(0.5, (-3.0, -2.0, 0.0), forma, torch.zeros(forma, dtype=torch.bool), 2.0, 270.0,
+                      "campo", "teste", 0.0)
+    x = t.x().view(-1, 1, 1).expand(forma)
+    y = t.y().view(1, -1, 1).expand(forma)
+    z = t.z().view(1, 1, -1).expand(forma)
+    campo = torch.stack([1 + 2 * x - y + 0.5 * z, x * 0 + 3.0])
+    p = np.array([[-1.3, 0.1, 1.7], [0.2, -0.9, 0.6]])
+    np.testing.assert_allclose(aij.interpolar(campo, t, p)[0], 1 + 2 * p[:, 0] - p[:, 1] + 0.5 * p[:, 2], atol=1e-12)
+    np.testing.assert_allclose(aij.interpolar(campo, t, p)[1], 3.0, atol=1e-12)
+
+
+def test_perfil_e_turbulencia_da_entrada_medida():
+    """Com `entrada_dados`, o perfil segue a tabela do AIJ (U(H)/U(topo) = 4,491/6,751) e o gerador
+    pede σ e u'w' da tabela, na escala da grade."""
+    from otimiza.modulos.vento import aij, entrada
+    forma = (10, 8, 141)
+    t = dominio.Tunel(1.0, (0, 0, 0), forma, torch.zeros(forma, dtype=torch.bool), 20.0, 270.0, "campo",
+                      "teste", 0.0, turbulenta=True, entrada_dados=aij.entrada_medida())
+    assert float(t.perfil(20.0) / t.perfil(t.z_topo)) == pytest.approx(4.491 / 6.751, rel=1e-9)
+    a = entrada.alvo(t)
+    k = int(np.argmin(np.abs(t.z().numpy() - 20.0)))
+    esc = dominio.U_TOPO / 6.751
+    assert float(a["sig"][0][k]) == pytest.approx(0.807 * esc, rel=0.02)
+    assert float(a["uw"][k]) == pytest.approx(-aij.entrada_medida()["u_estrela"] ** 2 * esc ** 2, rel=1e-5)
