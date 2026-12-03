@@ -519,3 +519,60 @@ def chao_rugoso(sim: "Simulacao", fator: float, nos: torch.Tensor, amostra: int 
         s.atrito["passos"] += 1
 
     sim.pos_passo.insert(0, atritar)
+
+
+def chao_rugoso_distribuido(sim: "Simulacao", ar: torch.Tensor, fator_amostra: float, filtro: float,
+                            fator_chao: float) -> None:
+    """Atrito da lei log repartido nas N primeiras camadas de ar (esquema próprio, no espírito do
+    arrasto de dossel). `ar`: (N + 1, nx, ny) bool — ar comum nas camadas 1..N (onde o atrito age) e
+    na camada N + 1 (a amostra). Depois de cada passo:
+
+    - Ū_s = velocidade horizontal da camada N + 1, filtrada no tempo (Ū ← (1 − 1/T)·Ū + U/T);
+      u*² = fator_amostra·|Ū_s|² (onde a amostra não é ar comum: u*² = fator_chao·|U₁|²);
+    - Δu_k = −c·|U_k|·U_k nas camadas k = 1..N, c = u*² / Σ_k |U_k|² (horizontal): a soma de ρ·Δu
+      na coluna é ρ·u*² e cada camada perde ∝ |U_k|²; limite c·|U_k| ≤ 1 (nunca inverte).
+
+    Diagnóstico em `sim.atrito`: "tau" (nx, ny) soma de u*² aplicado, "camadas" (N,) soma por camada,
+    "cortes" (quantas vezes o limite agiu), "passos", "nos". Chame depois de `chao_deslizante`."""
+    n = ar.shape[0] - 1
+    m = _Momentos(sim, ar.device)
+    pesos = ar[:n].float()                           # (N, nx, ny)
+    valido = ar[n] & ar[0]
+    eps = 1.0 / max(float(filtro), 1.0)
+    sim.atrito = {"tau": torch.zeros(ar.shape[1:], device=ar.device), "passos": 0,
+                  "nos": int(ar[0].sum()), "camadas": torch.zeros(n, device=ar.device),
+                  "cortes": torch.zeros((), device=ar.device, dtype=torch.int64)}
+
+    def horizontal(f0, k):
+        _, u = m.rho_u(f0[:, :, :, k].float())
+        u[2] = 0
+        return u
+
+    media = horizontal(wp.to_torch(sim.f0), n + 1)
+
+    def atritar(s: "Simulacao"):
+        f0 = wp.to_torch(s.f0)
+        media.mul_(1 - eps).add_(eps * horizontal(f0, n + 1))
+        camadas = []
+        for k in range(1, n + 1):
+            f = f0[:, :, :, k]
+            rho, u = m.rho_u(f.float())
+            uh = u.clone()
+            uh[2] = 0
+            camadas.append((f, rho, u, uh))
+        u1 = camadas[0][3].norm(dim=0)
+        u_estrela2 = torch.where(valido, fator_amostra * media.square().sum(0), fator_chao * u1 * u1)
+        soma = sum(pesos[k] * c[3].square().sum(0) for k, c in enumerate(camadas))
+        coef = u_estrela2 / soma.clamp(min=1e-20)
+        for k, (f, rho, u, uh) in enumerate(camadas):
+            mod = uh.norm(dim=0)
+            ck = coef * mod
+            corta = (ck > 1) & ar[k]
+            s.atrito["cortes"] += corta.sum()
+            ck = ck.clamp(max=1.0) * pesos[k]
+            m.somar_velocidade(f, rho, u, -ck * uh)
+            s.atrito["camadas"][k] += (ck * mod)[ar[0]].mean()
+            s.atrito["tau"] += ck * mod
+        s.atrito["passos"] += 1
+
+    sim.pos_passo.insert(0, atritar)

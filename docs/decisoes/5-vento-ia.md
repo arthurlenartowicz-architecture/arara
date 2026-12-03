@@ -212,7 +212,7 @@ Arquivos: `modulos/vento/voxel.py` (malha → células sólidas), `dominio.py` (
 bloqueio, perfil), `tunel.py` (contornos, máscaras, média no tempo), funções novas em `lbm.py`
 (`limpar_periodicos`, `marcar_solido`, `iniciar_equilibrio`, `impor_dado_contorno`, `pos_passo`,
 `chao_deslizante`, `chao_rugoso`) e
-casos em `casos.py`. Testes: `testes/test_vento_tunel.py` (24, ~65 s).
+casos em `casos.py`. Testes: `testes/test_vento_tunel.py` (25, ~70 s).
 
 - **Voxelização**: só faces da envoltória (fachada, vidro, cobertura, contexto, entorno); a malha é
   separada em peças (vértices soldados a 1 mm). Peça fechada ou aberta só no chão → volume, pelo
@@ -429,6 +429,39 @@ casos em `casos.py`. Testes: `testes/test_vento_tunel.py` (24, ~65 s).
   antes de chegar ao valor certo. Corrigir isso pede outro mecanismo (atrito distribuído em algumas
   camadas / arrasto de rugosidade, ou viscosidade extra junto ao chão), decisão do usuário. O padrão
   continua "liso".
+- **Atrito distribuído** (escolha do usuário, 2026-12-03; esquema próprio, inspirado no arrasto de
+  dossel — sem citação de um trabalho que faça exatamente isto). Regras fixadas antes de rodar, sem
+  ajuste depois:
+  - u* da amostra filtrada na **4ª camada** (filtro T_f = z_s/u*, como antes);
+  - a tensão ρu*² sai das **3 primeiras camadas de ar**, repartida como arrasto quadrático:
+    Δu_k = −c·|U_k|·U_k, c = u*²/Σ|U_k|² (a camada mais rápida perde mais; a parada quase nada, e a
+    direção é a da própria camada, então nada inverte); limite c·|U_k| ≤ 1, contado;
+  - mesma regra nos dois passos: zona de 3 m no passo 1 m e de 6 m no de 2 m. **O 1,5 m fica dentro
+    da zona** nos dois passos: lá a velocidade depende da repartição, não da lei log — por isso o
+    critério da faixa inteira (toda camada de 1,5 m a H a ±20% a 5H) segue valendo, com os outros;
+  - máscara de cada camada separada (só ar comum e parede; entrada, saída e topo nunca);
+  - diagnóstico: τ total ÷ alvo (deve dar ~1), parte de cada camada, fração do limite.
+  Se falhar, é a 4ª variante do chão rugoso: fica registrado que acabaram os ajustes na tensão de
+  parede (o que resta é mexer no modelo de submalha junto ao chão, pesquisa sem prazo).
+  Resultado (a 5H; parte = atrito médio de cada camada ÷ u*² alvo, camadas 1/2/3):
+
+  | passo | τ/alvo | parte | 0,5 m | 1,5 m | 2,5 m | 10 m | H | faixa 1,5 m–H | Iu 10 m |
+  |---|---|---|---|---|---|---|---|---|---|
+  | 2 m (3 pass.) | 1,26 | — | — | +36% | — | +9% | 0% | 0,96–1,10 | 0,34 |
+  | 1 m (8 pass.) | 1,12 | 0,24/0,31/0,63 | **1,04** | **−33%** | **0,76** | +8% | +2% | **0,67**–1,10 | 0,35 |
+
+  **Falhou** (1,5 m −33% e a faixa cai a 0,67), e o perfil fica sem sentido físico: a 1ª camada
+  corre (1,04 a 5H; 1,47 a 10H) porque leva pouco atrito e está sobre o chão deslizante, e a 2ª e a
+  3ª ficam lentas porque a 3ª, a mais rápida, leva 63% do atrito. O total de atrito agora fica perto
+  do certo (1,12), o limite nunca agiu e o 10 m passa — mas a repartição desarruma o perfil dentro
+  da zona. O cálculo fica mais lento (800 MLUPS no passo 1 m; 612 s).
+  **Fim da linha do chão rugoso por ajustes na tensão de parede** (4 variantes: amostra na 1ª camada,
+  na 3ª, filtrada, distribuída). O que resta é mexer no modelo de submalha junto ao chão (pesquisa,
+  sem prazo). Recomendação: seguir para o AIJ caso A com o chão deslizante, que passa no túnel vazio
+  nos passos 1 m e 0,5 m. Obs.: o AIJ usa o perfil medido no túnel dele (não o "cidade" com
+  z₀ = 1 m), então o chão escolhido terá de ser conferido de novo com aquela entrada. O código do
+  rugoso fica (opção `chao = "rugoso"`, distribuído por padrão; `distribuido=False` volta à amostra
+  filtrada).
 - **Cubo** (sanidade, não validação; H 10 m, rápido, 213 × 113 × 60 = 1,4 M células): 1000 células
   sólidas, bloqueio 1,5%, roda sem NaN (medido com o chão antigo, sem deslizamento: ~2150 MLUPS). As
   velocidades perto do chão ainda não foram comparadas com nada publicado (isso é o Cp e o AIJ).

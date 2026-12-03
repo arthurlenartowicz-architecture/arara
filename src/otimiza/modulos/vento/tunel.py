@@ -38,6 +38,7 @@ from otimiza.modulos.vento.dominio import U_TOPO, Tunel
 
 RE_H = 1e5
 CAMADA_AMOSTRA = 3   # camada de ar de onde o atrito tira a velocidade (Kawai & Larsson 2012)
+CAMADAS_ATRITO = 3   # atrito distribuído: camadas de ar que perdem a tensão (amostra na seguinte)
 COLISAO = "SmagorinskyLESBGK"   # LES; o KBC criava picos na saída com Re alto (ver docs)
 
 
@@ -91,7 +92,8 @@ def viscosidade(tunel: Tunel, re_h: float = RE_H) -> float:
 
 
 def preparar(tunel: Tunel, re_h: float = RE_H, colisao: str = COLISAO,
-             precisao: str = "FP32FP32", amostra: int = CAMADA_AMOSTRA) -> lbm.Simulacao:
+             precisao: str = "FP32FP32", amostra: int = CAMADA_AMOSTRA,
+             distribuido: bool = True) -> lbm.Simulacao:
     sim = lbm.Simulacao(tunel.forma, lbm.omega_de(viscosidade(tunel, re_h)), contornos(tunel.forma),
                         conjunto="D3Q27", colisao=colisao, precisao=precisao)
     entrada, _, parede, _ = sim.contornos
@@ -106,9 +108,16 @@ def preparar(tunel: Tunel, re_h: float = RE_H, colisao: str = COLISAO,
     if tunel.chao == "rugoso":
         mascara = wp.to_torch(sim.bc_mask)[0][:, :, 1]
         from otimiza.modulos.vento import entrada
-        filtro = (amostra - 0.5) / entrada.u_estrela(tunel)   # T_f = z_s/u* (passos)
-        lbm.chao_rugoso(sim, tunel.fator_atrito(1), (mascara == 0) | (mascara == parede.id),
-                        amostra, tunel.fator_atrito(amostra), filtro)
+        if distribuido:
+            n = CAMADAS_ATRITO
+            m3 = wp.to_torch(sim.bc_mask)[0][:, :, 1:n + 2]
+            ar = ((m3 == 0) | (m3 == parede.id)).permute(2, 0, 1).contiguous()
+            filtro = (n + 0.5) / entrada.u_estrela(tunel)          # T_f = z_s/u*, amostra na camada N+1
+            lbm.chao_rugoso_distribuido(sim, ar, tunel.fator_atrito(n + 1), filtro, tunel.fator_atrito(1))
+        else:
+            filtro = (amostra - 0.5) / entrada.u_estrela(tunel)   # T_f = z_s/u* (passos)
+            lbm.chao_rugoso(sim, tunel.fator_atrito(1), (mascara == 0) | (mascara == parede.id),
+                            amostra, tunel.fator_atrito(amostra), filtro)
         sim.turbulencia = entrada.instalar(sim, tunel)
     return sim
 

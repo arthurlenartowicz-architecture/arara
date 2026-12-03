@@ -479,6 +479,8 @@ def tunel_vazio_turbulento(passo: float = 1.0, altura: float = 20.0, terreno: st
     sim.atrito["tau"].zero_()
     sim.atrito["cortes"].zero_()
     sim.atrito["passos"] = 0
+    if "camadas" in sim.atrito:
+        sim.atrito["camadas"].zero_()
     somas = [[torch.zeros((len(ix), nz), device="cuda", dtype=torch.float64) for _ in range(4)]
              for _ in range(2)]                 # por metade: Σu, Σu², Σw, Σuw (média em y)
     cont = [0, 0]
@@ -529,7 +531,8 @@ def tunel_vazio_turbulento(passo: float = 1.0, altura: float = 20.0, terreno: st
     vazao = {xh: float(media[e, ar].sum().cpu()) / float(U[ar].sum()) for e, xh in enumerate(estacoes)}
     faixa = slice(int(round(4 * altura / passo)), int(round(6 * altura / passo)))
     tau = float(sim.atrito["tau"][faixa].mean()) / max(sim.atrito["passos"], 1)
-    return {"tau_rel": tau / a["u_estrela"] ** 2,
+    camadas = (sim.atrito["camadas"] / max(sim.atrito["passos"], 1) / a["u_estrela"] ** 2).tolist()         if "camadas" in sim.atrito else []
+    return {"tau_rel": tau / a["u_estrela"] ** 2, "camadas_rel": camadas,
             "cortes": int(sim.atrito["cortes"]) / max(sim.atrito["passos"], 1) / sim.atrito["nos"],
             "estacoes": out, "perfis": perfis, "z": z[ar].tolist(), "vazao": vazao,
             "max_u": max_u, "rho_medio": float(sim.densidade()[t.fluido].mean()),
@@ -576,3 +579,55 @@ def forca_da_entrada(chamadas: int = 50) -> dict:
     return {"drho": float((rho1 - rho0).abs().max()), "dm": float((m1 - m0 - esperado).abs().max()),
             "escala": float(esperado.abs().max()),
             "fantasma_topo": float((m1 - m0)[:, :, :, [0, -1]].abs().max())}
+
+
+def atrito_distribuido_exato(fator_amostra: float = 0.1, fator_chao: float = 0.3) -> dict:
+    """Uma chamada do atrito distribuído (`lbm.chao_rugoso_distribuido`, 3 camadas, amostra na 4ª)
+    à mão: ρ igual em toda camada; cada camada k perde exatamente ρ·min(c·|U_k|, 1)·U_k com
+    c = u*²/Σ|U_k|²; a camada da amostra e as colunas fora do ar ficam intactas. Colunas: x = 0 fora
+    do ar; x = 1 com a amostra fora do ar (u*² da 1ª camada); x = 2 sem a 2ª camada."""
+    import warp as wp
+
+    from otimiza.modulos.vento import lbm
+
+    forma = (6, 5, 7)
+    sim = Simulacao(forma, 1.0, lambda gr: [HalfwayBounceBackBC(indices=_indices(forma, lambda q: q[2] == 6))],
+                    conjunto="D3Q27", colisao="BGK", precisao="FP32FP32")
+    g = torch.Generator(device="cuda").manual_seed(2)
+    u = 0.05 * torch.rand((3, *forma), device="cuda", generator=g) - 0.01
+    lbm.iniciar_equilibrio(sim, u)
+    f = wp.to_torch(sim.f0)
+    f[:, :, :, 1:4] += 1e-3 * torch.rand(f[:, :, :, 1:4].shape, device="cuda", generator=g)
+    ar = torch.ones((4, *forma[:2]), dtype=torch.bool, device="cuda")
+    ar[:, 0] = False
+    ar[3, 1] = False
+    ar[1, 2] = False
+    c = torch.as_tensor(lbm._direcoes(sim), dtype=torch.float32, device="cuda")
+
+    def momentos():
+        fk = wp.to_torch(sim.f0).float()
+        return fk.sum(0).clone(), torch.einsum("qd,qxyz->dxyz", c, fk).clone()
+
+    lbm.chao_rugoso_distribuido(sim, ar, fator_amostra, 50.0, fator_chao)
+    rho0, m0 = momentos()
+    sim.pos_passo[0](sim)
+    rho1, m1 = momentos()
+    uh = m0 / rho0
+    uh[2] = 0
+    us2 = uh[:, :, :, 4].square().sum(0)
+    u1 = uh[:, :, :, 1].norm(dim=0)
+    valido = ar[3] & ar[0]
+    ue2 = torch.where(valido, fator_amostra * us2, fator_chao * u1 * u1)
+    soma = sum(ar[k].float() * uh[:, :, :, k + 1].square().sum(0) for k in range(3))
+    coef = ue2 / soma.clamp(min=1e-20)
+    esperado = m0.clone()
+    for k in range(3):
+        uk = uh[:, :, :, k + 1]
+        ck = (coef * uk.norm(dim=0)).clamp(max=1.0) * ar[k]
+        esperado[:, :, :, k + 1] -= rho0[:, :, k + 1] * ck * uk
+    removido = (m0 - m1)[0, :, :, 1:4].sum(-1)
+    return {"drho": float((rho1 - rho0).abs().max()), "dm": float((m1 - esperado).abs().max()),
+            "queda": float(removido.abs().max()), "cortes": int(sim.atrito["cortes"]),
+            "fora": float((m1 - m0)[:, 0].abs().max()), "amostra": float((m1 - m0)[:, :, :, 4:].abs().max()),
+            "coluna_total": float(((m0 - m1)[:2, 3:, :, 1:4].norm(dim=0).sum(-1)
+                                   / (rho0[3:, :, 1:4].mean(-1) * ue2[3:])).mean())}

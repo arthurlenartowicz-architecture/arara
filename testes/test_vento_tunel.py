@@ -203,3 +203,12 @@ def test_forca_da_turbulencia_exata():
     r = lbm.rodar_isolado(casos.forca_da_entrada)
     assert r["escala"] > 1e-4
     assert r["drho"] < 1e-5 and r["dm"] < 1e-3 * r["escala"] and r["fantasma_topo"] == 0.0
+
+
+def test_atrito_distribuido_exato():
+    """Atrito repartido nas 3 primeiras camadas: ρ igual; cada camada perde exatamente
+    ρ·c·|U_k|·U_k; a soma na coluna é ρ·u*²; a amostra e as colunas fora do ar ficam intactas."""
+    r = lbm.rodar_isolado(casos.atrito_distribuido_exato)
+    assert r["drho"] < 1e-6 and r["dm"] < 1e-6 and r["queda"] > 1e-5
+    assert r["fora"] == 0.0 and r["amostra"] == 0.0 and r["cortes"] == 0
+    assert r["coluna_total"] == pytest.approx(1.0, rel=5e-3)   # ρ varia ~1% entre as camadas
