@@ -109,11 +109,11 @@ class Tunel:
             return U_TOPO * torch.log((z + z0) / z0) / math.log((self.z_topo + z0) / z0)
         return U_TOPO * (z / self.z_topo) ** expoente(self.terreno)
 
-    @property
-    def fator_atrito(self) -> float:
-        """(κ / ln((z₁ + z₀)/z₀))², z₁ = ½ passo (centro da 1ª camada de ar); ver `lbm.chao_rugoso`."""
+    def fator_atrito(self, camada: int = 1) -> float:
+        """(κ / ln((z + z₀)/z₀))² no centro da `camada` (1 = 1ª de ar, z = ½ passo); ver
+        `lbm.chao_rugoso`."""
         z0 = RUGOSIDADE[self.terreno]
-        return (KAPPA / math.log((0.5 * self.passo + z0) / z0)) ** 2
+        return (KAPPA / math.log(((camada - 0.5) * self.passo + z0) / z0)) ** 2
 
     @property
     def u_ref(self) -> float:

@@ -381,38 +381,51 @@ def deslizante_contra_simetria(m: int = 9, passos: int = 20_000) -> dict:
     return {"largo_cima": largo[m:], "deslizante": meio[1:], "assinaturas": {sa, sb}}
 
 
-def atrito_exato(fator: float = 0.3) -> dict:
-    """Um passo do atrito da lei log (`lbm.chao_rugoso`) aplicado à mão, sem o LBM andar: ρ não
-    muda e a quantidade de movimento horizontal de cada nó cai exatamente ρ·fator·|U|·U."""
+def atrito_exato(fator: float = 0.3, fator_amostra: float = 0.1, amostra: int = 3) -> dict:
+    """Uma chamada do atrito da lei log (`lbm.chao_rugoso`) à mão, sem o LBM andar, com a tensão
+    tirada da camada `amostra`: ρ não muda; a quantidade de movimento horizontal da camada 1 cai
+    exatamente ρ·fator_s·|U_s|·U_s (U_s da amostra); na coluna x = 1 a amostra é sólida e vale a
+    própria camada 1 com `fator`; a camada da amostra fica intacta; x = 0 fica sem atrito."""
     import warp as wp
+    from xlb.cell_type import BC_SOLID
 
     from otimiza.modulos.vento import lbm
 
-    forma = (6, 5, 4)
-    sim = Simulacao(forma, 1.0, lambda gr: [HalfwayBounceBackBC(indices=_indices(forma, lambda q: q[2] == 3))],
+    forma = (6, 5, 6)
+    sim = Simulacao(forma, 1.0, lambda gr: [HalfwayBounceBackBC(indices=_indices(forma, lambda q: q[2] == 5))],
                     conjunto="D3Q27", colisao="BGK", precisao="FP32FP32")
     g = torch.Generator(device="cuda").manual_seed(1)
     u = 0.05 * torch.rand((3, *forma), device="cuda", generator=g) - 0.01
     lbm.iniciar_equilibrio(sim, u)
-    f = wp.to_torch(sim.f0)[:, :, :, 1]
-    f += 1e-3 * torch.rand(f.shape, device="cuda", generator=g)     # tira do equilíbrio
+    f = wp.to_torch(sim.f0)
+    f[:, :, :, 1] += 1e-3 * torch.rand(f[:, :, :, 1].shape, device="cuda", generator=g)
+    wp.to_torch(sim.bc_mask)[0][1, :, amostra] = BC_SOLID
     c = torch.as_tensor(lbm._direcoes(sim), dtype=torch.float32, device="cuda")
 
-    def momentos():
-        f1 = wp.to_torch(sim.f0)[:, :, :, 1].float()
-        return f1.sum(0).clone(), torch.einsum("qd,qxy->dxy", c, f1).clone()
+    def momentos(k):
+        fk = wp.to_torch(sim.f0)[:, :, :, k].float()
+        return fk.sum(0).clone(), torch.einsum("qd,qxy->dxy", c, fk).clone()
 
     nos = torch.ones(forma[:2], dtype=torch.bool, device="cuda")
-    nos[0] = False                                                    # um trecho fica sem atrito
-    lbm.chao_rugoso(sim, fator, nos)
-    rho0, m0 = momentos()
+    nos[0] = False
+    lbm.chao_rugoso(sim, fator, nos, amostra, fator_amostra)
+    rho0, m0 = momentos(1)
+    rs, ms = momentos(amostra)
     sim.pos_passo[0](sim)
-    rho1, m1 = momentos()
-    uh = m0 / rho0
-    uh[2] = 0
-    esperado = m0 - rho0 * fator * uh.norm(dim=0) * uh * nos
+    rho1, m1 = momentos(1)
+    _, ms1 = momentos(amostra)
+    u1 = m0 / rho0
+    us = ms / rs
+    u1[2] = 0
+    us[2] = 0
+    us[:, 1] = u1[:, 1]
+    fa = torch.full(forma[:2], fator_amostra, device="cuda")
+    fa[1] = fator
+    tau = torch.minimum(fa * us.norm(dim=0) ** 2, u1.norm(dim=0)) * nos
+    esperado = m0 - rho0 * tau * us / us.norm(dim=0)
     return {"drho": float((rho1 - rho0).abs().max()), "dm": float((m1 - esperado).abs().max()),
-            "queda": float((m0 - m1)[0].abs().max())}
+            "queda": float((m0 - m1)[0].abs().max()), "amostra_mexeu": float((ms1 - ms).abs().max()),
+            "cortes": int(sim.atrito["cortes"])}
 
 
 def estatisticas_do_gerador(passos: int = 6000, intervalo: int = 10) -> dict:
@@ -442,7 +455,7 @@ def estatisticas_do_gerador(passos: int = 6000, intervalo: int = 10) -> dict:
 
 def tunel_vazio_turbulento(passo: float = 1.0, altura: float = 20.0, terreno: str = "cidade",
                            largura: float = 8.0, passagens: float = 8.0, transiente: float = 2.0,
-                           intervalo: int = 10) -> dict:
+                           intervalo: int = 10, amostra: int | None = None) -> dict:
     """Túnel vazio com chão rugoso e turbulência sintética (20H × `largura`·H × 6H): média e Iu nas
     alturas 1,5 m, 10 m e H em x/H = 0,5 (logo depois da força), 2, 5 e 10; cada estatística também
     nas duas metades da janela de média (convergência)."""
@@ -452,7 +465,7 @@ def tunel_vazio_turbulento(passo: float = 1.0, altura: float = 20.0, terreno: st
     nz = int(round(6 * altura / passo)) + 1
     t = dominio.Tunel(passo, (0.0, 0.0, 0.0), (nx, ny, nz), torch.zeros((nx, ny, nz), dtype=torch.bool,
                       device="cuda"), altura, 0.0, terreno, "teste", 0.0, chao="rugoso")
-    sim = tunel.preparar(t)
+    sim = tunel.preparar(t, **({} if amostra is None else {"amostra": amostra}))
     estacoes = {xh: int(round(xh * altura / passo)) for xh in (0.5, 2, 5, 10)}
     ix = torch.tensor(list(estacoes.values()), device="cuda")
     n_trans = int(tunel.passagem(t) * transiente)
@@ -461,6 +474,9 @@ def tunel_vazio_turbulento(passo: float = 1.0, altura: float = 20.0, terreno: st
     sim.avancar(n_trans)
     if not torch.isfinite(sim.velocidade()).all():
         return {"divergiu": f"no transiente ({sim.passos} passos)"}
+    sim.atrito["tau"].zero_()
+    sim.atrito["cortes"].zero_()
+    sim.atrito["passos"] = 0
     somas = [[torch.zeros((len(ix), nz), device="cuda", dtype=torch.float64) for _ in range(4)]
              for _ in range(2)]                 # por metade: Σu, Σu², Σw, Σuw (média em y)
     cont = [0, 0]
@@ -509,7 +525,11 @@ def tunel_vazio_turbulento(passo: float = 1.0, altura: float = 20.0, terreno: st
     ar = slice(1, nz - 1)
     perfis = {xh: (media[e, ar].cpu().numpy() / U[ar]).tolist() for e, xh in enumerate(estacoes)}
     vazao = {xh: float(media[e, ar].sum().cpu()) / float(U[ar].sum()) for e, xh in enumerate(estacoes)}
-    return {"estacoes": out, "perfis": perfis, "z": z[ar].tolist(), "vazao": vazao,
+    faixa = slice(int(round(4 * altura / passo)), int(round(6 * altura / passo)))
+    tau = float(sim.atrito["tau"][faixa].mean()) / max(sim.atrito["passos"], 1)
+    return {"tau_rel": tau / a["u_estrela"] ** 2,
+            "cortes": int(sim.atrito["cortes"]) / max(sim.atrito["passos"], 1) / (ny * (faixa.stop - faixa.start)),
+            "estacoes": out, "perfis": perfis, "z": z[ar].tolist(), "vazao": vazao,
             "max_u": max_u, "rho_medio": float(sim.densidade()[t.fluido].mean()),
             "passos": sim.passos, "segundos": seg, "mlups": t.celulas * sim.passos / seg / 1e6,
             "forma": t.forma}

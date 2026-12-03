@@ -374,6 +374,36 @@ casos em `casos.py`. Testes: `testes/test_vento_tunel.py` (24, ~65 s).
     a 10 m é só ~1/4 do pedido (0,11); o resto cresce até ~2H, provavelmente pelo cisalhamento
     (também não medido). Pela regra fixada, parei aqui e voltei ao usuário; o chão continua
     "liso" (deslizante) por padrão e o "rugoso" (atrito + turbulência) fica como opção.
+- **Ajuste do rugoso** (escolha do usuário, 2026-12-03). Causa provável: o atrito tira u* da
+  velocidade da própria 1ª camada; com ela freada a ~0,43, a tensão sai ~0,43² ≈ 0,2 da certa — a
+  coluna inteira fica com atrito de menos e o ar acima acelera (realimentação). Ajuste: **velocidade
+  da amostra numa camada mais alta** (Kawai & Larsson 2012, Phys. Fluids 24, 015105): u* = κ|U_s| /
+  ln((z_s + z₀)/z₀) na **3ª camada de ar** (`tunel.CAMADA_AMOSTRA`, fixada antes de rodar; z_s =
+  2,5 m no passo 1 m, 5 m no de 2 m), aplicada à 1ª camada. No perfil log da entrada isso dá o u*
+  certo para qualquer z_s: entrada e chão ficam em equilíbrio por construção. Onde a amostra não é
+  ar comum (prédio, contorno), volta para a 1ª camada. Diagnóstico: τ médio aplicado em 4H–6H ÷ u*²
+  alvo, e quantas vezes o limite "não inverter" age. Critério novo (além dos de antes, inalterados):
+  **a 5H, toda camada de 1,5 m até H a ±20% da entrada** (da última vez o 1,5 m passou por estar no
+  cruzamento). Rodo o passo 1 m e o de 2 m; se falhar, volto ao usuário (outros mecanismos, como
+  arrasto distribuído na altura da rugosidade ou mexer na LES junto ao chão, são decisões dele).
+  Resultado (túnel vazio turbulento, a 5H; τ = média do aplicado em 4H–6H ÷ u*² alvo):
+
+  | passo | amostra | τ/alvo | 0,5 m | 1,5 m | 10 m | H | Iu 10 m | camadas 1,5 m–H |
+  |---|---|---|---|---|---|---|---|---|
+  | 2 m (3 pass.) | 1ª camada | 0,58 | — | −21% | +15% | +2% | 0,31 | 1,01–1,23 |
+  | 2 m (3 pass.) | 3ª camada | 1,32 | — | −125% | +7% | +3% | 0,40 | 0,53–1,08 |
+  | 1 m (8 pass.) | 1ª camada | — | 0,43 | +1% | +13% | 0% | 0,30 | 1,01–1,34 |
+  | 1 m (8 pass.) | 3ª camada | 1,32 | **−2,17** | **−77%** | +7% | +3% | 0,35 | **0,23**–1,07 |
+
+  **Falhou.** Com a amostra mais alta, 10 m, H e a turbulência ficam bons (Iu 0,35 de 0,41, u'w'
+  0,91 do alvo), mas o chão recebe atrito **demais** (τ 1,32 do alvo) e a 1ª camada **inverte**
+  (média −2,2× a entrada, desde 0,5H): a direção do atrito vem da amostra (que corre para a frente)
+  e o limite só segura o módulo, então a 1ª camada é empurrada para trás todo passo. Hipótese para o
+  τ alto (não medida): o atrito usa a velocidade instantânea, e a média de |U_s|² com Iu ~0,6 a
+  2,5 m fica ~1,3–1,6 × o |Ū_s|² da lei log (Bou-Zeid et al. 2005 filtram a amostra no tempo/espaço
+  por isso). E na 1ª versão (amostra na 1ª camada) o τ medido foi 0,58 do alvo, não ~0,2 como a
+  conta dizia: atrito de menos, mas menos do que o previsto. Parei e voltei ao usuário; o padrão
+  continua "liso"; `CAMADA_AMOSTRA` ficou em 3 (só vale no "rugoso", que não é padrão).
 - **Cubo** (sanidade, não validação; H 10 m, rápido, 213 × 113 × 60 = 1,4 M células): 1000 células
   sólidas, bloqueio 1,5%, roda sem NaN (medido com o chão antigo, sem deslizamento: ~2150 MLUPS). As
   velocidades perto do chão ainda não foram comparadas com nada publicado (isso é o Cp e o AIJ).

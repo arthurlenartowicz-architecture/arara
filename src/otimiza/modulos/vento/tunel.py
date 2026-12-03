@@ -37,6 +37,7 @@ from otimiza.modulos.vento import lbm
 from otimiza.modulos.vento.dominio import U_TOPO, Tunel
 
 RE_H = 1e5
+CAMADA_AMOSTRA = 3   # camada de ar de onde o atrito tira a velocidade (Kawai & Larsson 2012)
 COLISAO = "SmagorinskyLESBGK"   # LES; o KBC criava picos na saída com Re alto (ver docs)
 
 
@@ -90,7 +91,7 @@ def viscosidade(tunel: Tunel, re_h: float = RE_H) -> float:
 
 
 def preparar(tunel: Tunel, re_h: float = RE_H, colisao: str = COLISAO,
-             precisao: str = "FP32FP32") -> lbm.Simulacao:
+             precisao: str = "FP32FP32", amostra: int = CAMADA_AMOSTRA) -> lbm.Simulacao:
     sim = lbm.Simulacao(tunel.forma, lbm.omega_de(viscosidade(tunel, re_h)), contornos(tunel.forma),
                         conjunto="D3Q27", colisao=colisao, precisao=precisao)
     entrada, _, parede, _ = sim.contornos
@@ -104,7 +105,8 @@ def preparar(tunel: Tunel, re_h: float = RE_H, colisao: str = COLISAO,
     lbm.chao_deslizante(sim)
     if tunel.chao == "rugoso":
         mascara = wp.to_torch(sim.bc_mask)[0][:, :, 1]
-        lbm.chao_rugoso(sim, tunel.fator_atrito, (mascara == 0) | (mascara == parede.id))
+        lbm.chao_rugoso(sim, tunel.fator_atrito(1), (mascara == 0) | (mascara == parede.id),
+                        amostra, tunel.fator_atrito(amostra))
         from otimiza.modulos.vento import entrada
         sim.turbulencia = entrada.instalar(sim, tunel)
     return sim

@@ -458,11 +458,20 @@ class _Momentos:
         f += (_equilibrio(self.c, self.w, rho, u + du) - _equilibrio(self.c, self.w, rho, u)).to(f.dtype)
 
 
-def chao_rugoso(sim: "Simulacao", fator: float, nos: torch.Tensor) -> None:
+def chao_rugoso(sim: "Simulacao", fator: float, nos: torch.Tensor, amostra: int = 1,
+                fator_amostra: float | None = None) -> None:
     """Atrito do chão pela lei log, sobre o chão deslizante: depois de cada passo, os nós `nos`
     ((nx, ny) bool) da camada z = 1 perdem a quantidade de movimento da tensão de parede
-    τ = ρ·u*², com u* = κ·|U₁| / ln((z₁ + z₀)/z₀) → Δu = −fator·|U₁|·U₁ (só a parte horizontal),
-    fator = (κ / ln((z₁ + z₀)/z₀))².
+    τ = ρ·u*², com u* = κ·|U_s| / ln((z_s + z₀)/z₀), U_s = velocidade horizontal na camada
+    `amostra` (z_s) → Δu = −fator_s·|U_s|·U_s, fator_s = (κ / ln((z_s + z₀)/z₀))².
+
+    Com `amostra` = 1 a tensão sai da própria 1ª camada; com uma camada mais alta (Kawai & Larsson
+    2012, Phys. Fluids 24, 015105) ela não cai quando a 1ª camada fica lenta. Onde a célula da
+    amostra não é ar comum (prédio, contorno), usa a 1ª camada e `fator`. O módulo do Δu é limitado
+    a |U₁| (com a amostra na 1ª camada, nunca inverte o sentido; com a amostra mais alta a direção
+    vem dela e a 1ª camada PODE inverter — visto no túnel da 5a2); quantas vezes o limite age fica em
+    `sim.atrito["cortes"]`,
+    e a soma de τ/ρ por nó em `sim.atrito["tau"]` (zere os dois para medir uma janela).
 
     Aplicada pela "diferença exata" (Kupershtokh): f += f_eq(ρ, u + Δu) − f_eq(ρ, u) → ρ não muda e
     a quantidade de movimento muda exatamente ρ·Δu. Chame depois de `chao_deslizante` (o atrito
@@ -470,13 +479,33 @@ def chao_rugoso(sim: "Simulacao", fator: float, nos: torch.Tensor) -> None:
     comum (nunca nós de entrada/saída: o DoNothing acumularia o atrito)."""
     m = _Momentos(sim, nos.device)
     peso = nos.to(torch.float32)
+    valido = None
+    if amostra != 1:
+        valido = (wp.to_torch(sim.bc_mask)[0][:, :, amostra] == 0) & nos
+        fa = torch.where(valido, float(fator_amostra), float(fator)).float()
+    else:
+        fa = float(fator)
+    sim.atrito = {"tau": torch.zeros(nos.shape, device=nos.device), "passos": 0,
+                  "cortes": torch.zeros((), device=nos.device, dtype=torch.int64)}
 
     def atritar(s: "Simulacao"):
-        f = wp.to_torch(s.f0)[:, :, :, 1]          # vista da camada 1: (q, nx, ny)
+        f0 = wp.to_torch(s.f0)
+        f = f0[:, :, :, 1]                          # vista da camada 1: (q, nx, ny)
         rho, u = m.rho_u(f.float())
         uh = u.clone()
         uh[2] = 0
-        k = (fator * uh.norm(dim=0)).clamp(max=1.0) * peso   # nunca inverte o sentido
-        m.somar_velocidade(f, rho, u, -k * uh)
+        us = uh
+        if valido is not None:
+            _, us = m.rho_u(f0[:, :, :, amostra].float())
+            us[2] = 0
+            us = torch.where(valido, us, uh)
+        mod_s = us.norm(dim=0)
+        tau = fa * mod_s * mod_s                    # u*², unidades da grade
+        limite = uh.norm(dim=0)
+        s.atrito["cortes"] += ((tau > limite) & nos).sum()
+        tau = torch.minimum(tau, limite) * peso
+        m.somar_velocidade(f, rho, u, -tau * us / mod_s.clamp(min=1e-12))
+        s.atrito["tau"] += tau
+        s.atrito["passos"] += 1
 
     sim.pos_passo.insert(0, atritar)
