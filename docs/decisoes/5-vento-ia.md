@@ -500,6 +500,26 @@ casos em `casos.py`. Testes: `testes/test_vento_tunel.py` (28, ~75 s).
     acelera ao longo dos 10b até o prédio, e mais turbulência mistura mais (piora). Acima de b o
     perfil fica a ±2%. Pela regra, **parei antes da rodada com o prédio** e voltei ao usuário; o
     ganho fica congelado em 1,19.
+  - **etapa B** (rodada a pedido do usuário mesmo com a etapa A falhando a 0,125b; ganho 1,19
+    congelado; `scripts/validar_vento_aij.py predio 1.19`; 7 min; saída em `resultados/vento/`).
+    Taxa de acerto q (D = 0,25, W = 0,08, velocidades ÷ U_H):
+
+    | conjunto | U | V | W | q_U nas duas metades |
+    |---|---|---|---|---|
+    | corte vertical (66) | 73% | 100% | 76% | 70 / 73% |
+    | pedestre z = 0,125b (60) | 68% | 92% | 92% | 63 / 73% |
+    | z = 1,25b (60) | 80% | 88% | 98% | 77 / 80% |
+    | **todos (186)** | **74%** | **94%** | **88%** | |
+
+    Por região (q de U): frente 100% / 62% (0,125b) / 100% (1,25b); telhado 88%; lados 90%;
+    **esteira 56–69%**, com o vento simulado em média 0,09–0,10 U_H mais lento que o medido (a esteira
+    se recupera devagar demais; piores pontos logo atrás do prédio, x = 0,75–1,25b, perto do chão e
+    na altura do telhado). Acima do limiar de 66% (não confirmado) no total e nos dois cortes
+    horizontais, mas o pedestre fica no limite (as metades da janela dão 63% e 73%: a média de 6
+    passagens ainda flutua ±5 pontos ali; maior diferença entre metades 0,17 U_H, na esteira). Leitura:
+    o túnel acerta o desvio do vento pelo prédio (frente, lados, telhado) e erra a recuperação da
+    esteira — compatível com o chão sem atrito e a resolução de b/10, mas não testado. Indicador, não
+    veredito da VDI.
 - **Cubo** (sanidade, não validação; H 10 m, rápido, 213 × 113 × 60 = 1,4 M células): 1000 células
   sólidas, bloqueio 1,5%, roda sem NaN (medido com o chão antigo, sem deslizamento: ~2150 MLUPS). As
   velocidades perto do chão ainda não foram comparadas com nada publicado (isso é o Cp e o AIJ).
