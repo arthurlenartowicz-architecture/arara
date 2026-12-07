@@ -1,0 +1,96 @@
+{
+ "fonte": "Botella, O., Peyret, R. (1998). Benchmark spectral results on the lid-driven cavity flow. Comput. Fluids 27(4), 421-433. Tabelas 9 (u em x = 0,5) e 10 (v em y = 0,5), Re 1000; colocacao de Chebyshev (N = 160). Estacoes de Ghia et al. 1982.",
+ "transcricoes": [
+  "https://raw.githubusercontent.com/Yuvraj2710/IncompressibleCFD/master/examples/lid_driven_cavity/data/botella_re1000_u.csv e botella_re1000_v.csv (u e v; citam as tabelas 9 e 10)",
+  "Povitsky, A. (2020), arXiv 1807.04896, tabela A-1 (u; cita Botella, tabela 9, p. 426): os 15 valores iguais",
+  "Papadopoulos, Y., 2-D lid-driven square cavity flow benchmark Re = 1000, www.acenumerics.com, tabela 2, coluna y = 0,5 (v; psi minimo -0,118936603, o mesmo de Botella): os 15 valores iguais"
+ ],
+ "observacoes": [
+  "O artigo original (pago) nao foi lido; os valores vem de duas transcricoes independentes por componente, iguais em todos os 7 digitos."
+ ],
+ "coordenadas": "cavidade unitaria, tampa em y = 1 andando em +x com velocidade 1 (v negativo perto de x = 0,9, como em Ghia)",
+ "u_linha_vertical": {
+  "y": [
+   1.0,
+   0.9766,
+   0.9688,
+   0.9609,
+   0.9531,
+   0.8516,
+   0.7344,
+   0.6172,
+   0.5,
+   0.4531,
+   0.2813,
+   0.1719,
+   0.1016,
+   0.0703,
+   0.0625,
+   0.0547,
+   0.0
+  ],
+  "u": {
+   "1000": [
+    1.0,
+    0.6644227,
+    0.5808359,
+    0.5169277,
+    0.4723329,
+    0.3372212,
+    0.1886747,
+    0.0570178,
+    -0.0620561,
+    -0.1081999,
+    -0.2803696,
+    -0.3885691,
+    -0.3004561,
+    -0.2228955,
+    -0.20233,
+    -0.1812881,
+    0.0
+   ]
+  }
+ },
+ "v_linha_horizontal": {
+  "x": [
+   1.0,
+   0.9688,
+   0.9609,
+   0.9531,
+   0.9453,
+   0.9063,
+   0.8594,
+   0.8047,
+   0.5,
+   0.2344,
+   0.2266,
+   0.1563,
+   0.0938,
+   0.0781,
+   0.0703,
+   0.0625,
+   0.0
+  ],
+  "v": {
+   "1000": [
+    0.0,
+    -0.2279225,
+    -0.2936869,
+    -0.3553213,
+    -0.4103754,
+    -0.5264392,
+    -0.4264545,
+    -0.3202137,
+    0.0257995,
+    0.3253592,
+    0.3339924,
+    0.3769189,
+    0.3330442,
+    0.3099097,
+    0.2962703,
+    0.2807056,
+    0.0
+   ]
+  }
+ }
+}

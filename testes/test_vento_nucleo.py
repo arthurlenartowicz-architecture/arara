@@ -1,0 +1,325 @@
+"""5a2, opção B, marco 1: o núcleo LBM próprio em Warp (`modulos/vento/nucleo.py`).
+
+Critérios fixados em `docs/decisoes/5-vento-ia.md` antes de rodar. Ghia e Poiseuille usam as mesmas
+tolerâncias do XLB (`test_vento_lbm.py`); os contornos novos (tensão imposta, chão deslizante, entrada
+e saída) são conferidos contra soluções analíticas e contra o balanço exato de quantidade de movimento.
+"""
+import numpy as np
+import pytest
+
+from otimiza.modulos.vento import casos
+from otimiza.modulos.vento.nucleo import Contornos, Simulacao
+from testes.referencias import PASTA, carregar
+from testes.test_vento_lbm import CRITERIOS
+
+
+def _nu(tau: float) -> float:
+    return (tau - 0.5) / 3.0
+
+
+def _canal(chao: str, topo: str, g: float, nz: int = 33,
+           passos: int = 60_000, tau: float = 0.8, solido_topo: bool = False) -> np.ndarray:
+    """Canal periódico em x e y puxado por g no x. Devolve u_x(k) numa coluna (k = camada)."""
+    forma = (4, 1, nz)
+    solido = None
+    if solido_topo:
+        solido = np.zeros(forma, dtype=bool)
+        solido[:, :, -1] = True
+    sim = Simulacao(forma, _nu(tau), solido=solido, contornos=Contornos(chao=chao, topo=topo),
+                    cs=0.0, forca=(g, 0.0, 0.0))
+    sim.iniciar()
+    sim.avancar(passos)
+    return sim.velocidade()[0, 2, 0, :].astype(np.float64)
+
+
+def _parabola(u: np.ndarray, miolo: slice):
+    k = np.arange(len(u), dtype=np.float64)
+    c = np.polyfit(k[miolo], u[miolo], 2)
+    rms = np.sqrt(((np.polyval(c, k[miolo]) - u[miolo]) ** 2).mean()) / u.max()
+    return float(-2 * c[0]), float(rms)
+
+
+def test_repouso_fica_em_repouso():
+    sim = Simulacao((8, 4, 8), 0.05, contornos=Contornos(), cs=0.10)
+    sim.iniciar()
+    sim.avancar(100)
+    assert np.abs(sim.velocidade()).max() < 1e-7
+    assert np.abs(sim.densidade()[:, :, 1:] - 1).max() < 1e-6
+
+
+def test_poiseuille_viscosidade():
+    g, tau = 1e-6, 0.8
+    u = _canal("parede", "parede", g, tau=tau)
+    curv, rms = _parabola(u, slice(5, 30))
+    assert curv == pytest.approx(g / _nu(tau), rel=0.015)
+    assert rms < 1e-3
+
+
+def test_paredes_por_mascara_iguais_as_do_dominio():
+    a = _canal("parede", "parede", 1e-6, nz=33, passos=4000)
+    b = _canal("parede", "parede", 1e-6, nz=34, passos=4000, solido_topo=True)
+    assert np.abs(a[1:33] - b[1:33]).max() < 1e-6 * np.abs(a).max()
+
+
+def test_chao_deslizante_e_metade_do_canal():
+    """Tensão nula no chão = plano de simetria: u = g/(2ν)·(H² − z²), z a partir da face do chão."""
+    g, tau = 1e-6, 0.8
+    u = _canal("tensao", "parede", g, tau=tau)
+    z = np.arange(len(u)) - 0.5
+    alt = 32.0
+    analitico = g / (2 * _nu(tau)) * (alt ** 2 - z ** 2)
+    assert np.abs(u[1:] - analitico[1:]).max() < 0.02 * analitico[1]
+
+
+def test_couette_por_tensao_no_topo():
+    t, tau = 1e-6, 0.8
+    sim = Simulacao((4, 1, 33), _nu(tau), contornos=Contornos(chao="parede", topo="tensao", tau_topo=(t, 0.0)),
+                    cs=0.0)
+    sim.iniciar()
+    sim.avancar(60_000)
+    u = sim.velocidade()[0, 2, 0, :].astype(np.float64)
+    k = np.arange(len(u), dtype=np.float64)
+    inclinacao = np.polyfit(k[2:-2], u[2:-2], 1)[0]
+    assert inclinacao == pytest.approx(t / _nu(tau), rel=0.01)
+
+
+def test_fluxo_de_quantidade_de_movimento_exato():
+    """Chão e topo com tensão imposta: a quantidade de movimento total muda exatamente
+    (τ_topo − τ_chão)·A por passo, e a massa não muda."""
+    tc, tt = np.array([2e-6, -1e-6]), np.array([5e-6, 3e-6])
+    forma = (16, 12, 18)
+    sim = Simulacao(forma, _nu(0.7), contornos=Contornos(chao="tensao", tau_chao=tuple(tc), topo="tensao",
+                                                         tau_topo=tuple(tt)), cs=0.10)
+    sim.iniciar()
+    m0 = sim.densidade()[:, :, 1:].astype(np.float64).sum()
+    n = 400
+    sim.avancar(n)
+    rho = sim.densidade()[:, :, 1:].astype(np.float64)
+    qdm = (rho * sim.velocidade()[:2, :, :, 1:].astype(np.float64)).sum(axis=(1, 2, 3))
+    esperado = n * (tt - tc) * forma[0] * forma[1]
+    assert qdm == pytest.approx(esperado, rel=1e-3)
+    assert rho.sum() == pytest.approx(m0, rel=1e-6)
+
+
+def test_tunel_laminar_entrada_e_saida():
+    """Entrada com velocidade dada, saída com ρ = 1, chão e topo deslizantes: o escoamento uniforme
+    atravessa o túnel sem mudar."""
+    forma, U = (64, 4, 18), 0.05
+    sim = Simulacao(forma, _nu(0.6), contornos=Contornos(x="tunel", chao="tensao", topo="tensao"), cs=0.0)
+    u_in = np.zeros((3, forma[1], forma[2]), dtype=np.float32)
+    u_in[0] = U
+    sim.impor_entrada(u_in)
+    sim.iniciar(u=(U, 0.0, 0.0))
+    sim.avancar(4000)
+    u, rho = sim.velocidade()[:, :, :, 1:], sim.densidade()[:, :, 1:]
+    assert np.abs(u[0, 1:-1] / U - 1).max() < 0.01
+    assert np.abs(rho - 1).max() < 1e-3
+    fluxo = (rho * u[0]).sum(axis=(1, 2))
+    assert fluxo[-2] / fluxo[1] == pytest.approx(1.0, abs=1e-3)
+
+
+def test_memoria_por_celula():
+    assert Simulacao((32, 32, 32), 0.01).bytes_por_celula() <= 112
+
+
+# ---------- cavidade de Ghia (quase 2D: plano x–z, ny = 1 periódico) ----------
+
+def cavidade(re: float, n: int = 129, u_tampa: float = 0.1, max_passos: int = 400_000,
+             tol: float = 1e-7) -> dict:
+    """n células de fluido por lado; paredes laterais por máscara, chão fantasma, tampa = topo móvel.
+    Paredes no meio do caminho: x = (i + ½)/n, y = (j + ½)/n."""
+    forma = (n + 2, 1, n + 1)
+    solido = np.zeros(forma, dtype=bool)
+    solido[0], solido[-1] = True, True
+    sim = Simulacao(forma, u_tampa * n / re, solido=solido, cs=0.0,
+                    contornos=Contornos(chao="parede", topo="parede", u_topo=(u_tampa, 0.0, 0.0)))
+    sim.iniciar()
+    passos = sim.ate_estacionar(max_passos, intervalo=2000, tol=tol, escala=u_tampa)
+    u = sim.velocidade()[:, 1:-1, 0, 1:].astype(np.float64) / u_tampa   # (3, n, n): [comp, i, j]
+    pos = (np.arange(n) + 0.5) / n
+    meio = n // 2
+    return {"re": re, "n": n, "passos": passos,
+            "y": np.append(pos, 1.0), "u_vertical": np.append(u[0, meio, :], 1.0),
+            "x": pos, "v_horizontal": u[2, :, meio]}
+
+
+@pytest.fixture(scope="module")
+def ghia():
+    return carregar(PASTA / "vento", "ghia1982.json")
+
+
+@pytest.fixture(scope="module")
+def cavidades():
+    return [cavidade(re) for re in (100, 400, 1000)] + [cavidade(1000, n=257, max_passos=800_000)]
+
+
+@pytest.mark.parametrize("re", [100, 400, 1000])
+def test_cavidade_contra_ghia(cavidades, ghia, re, capsys):
+    c = next(c for c in cavidades if c["re"] == re and c["n"] == 129)
+    e = casos.comparar_ghia(c, ghia)
+    with capsys.disabled():
+        print(f"\nnúcleo, cavidade Re {re} (n 129, {c['passos']} passos): "
+              f"u máx {e['u_max']:.4f} rms {e['u_rms']:.4f} | v máx {e['v_max']:.4f} rms {e['v_rms']:.4f}")
+    for k, lim in CRITERIOS[re].items():
+        assert e[k] < lim, (k, e[k], lim)
+
+
+def test_cavidade_converge_com_a_grade(cavidades, capsys):
+    """Contra a solução espectral de Botella & Peyret 1998 (Re 1000), e não contra Ghia: com o núcleo
+    novo, o erro em n 129 já chega perto do da própria tabela de Ghia junto à parede de jusante."""
+    ref = carregar(PASTA / "vento", "botella1998.json")
+    grossa = casos.comparar_ghia(next(c for c in cavidades if c["re"] == 1000 and c["n"] == 129), ref)
+    fina = casos.comparar_ghia(next(c for c in cavidades if c["re"] == 1000 and c["n"] == 257), ref)
+    with capsys.disabled():
+        print("\nnúcleo x Botella, Re 1000, n 129 -> 257: " +
+              ", ".join(f"{k} {grossa[k]:.4f} -> {fina[k]:.4f}" for k in ("u_max", "u_rms", "v_max", "v_rms")))
+    for k in ("u_rms", "v_rms", "u_max", "v_max"):
+        assert fina[k] < 0.65 * grossa[k], (k, fina[k], grossa[k])
+
+
+# ---------- marco 2: chão log (iMEM), esponja ----------
+
+def _canal_log(tau_topo, z0: float, solido=None, forma=(4, 4, 33), passos: int = 80_000, u0=(0.0, 0.0, 0.0)):
+    t = np.hypot(*tau_topo)
+    sim = Simulacao(forma, _nu(0.8), solido=solido, cs=0.0,
+                    contornos=Contornos(chao="log", z0=z0, u_estrela_ref=np.sqrt(t),
+                                        topo="tensao", tau_topo=tuple(tau_topo)))
+    sim.iniciar(u=u0)
+    sim.avancar(passos)
+    return sim
+
+
+def test_chao_log_equilibra_a_tensao_do_topo():
+    """Regime permanente: a tensão do chão = a do topo, e a amostra (camada 2) segue a lei log.
+    Parte do perfil permanente (lei log na amostra + parte linear τ/ν) e roda ~3 tempos de relaxação
+    (H·U_s/2τ ≈ 1e5 passos): um chão errado teria tempo de levar a amostra para longe. Do repouso,
+    o canal leva ~600 mil passos para acelerar."""
+    tau, z0, nz = np.array([0.6e-6, 0.8e-6]), 0.1, 33
+    esperado = np.sqrt(np.hypot(*tau)) / 0.41 * np.log(1.5 / z0)
+    z = np.arange(nz) - 0.5
+    perfil = esperado + np.hypot(*tau) / _nu(0.8) * (z - 1.5)
+    u0 = np.stack([perfil * tau[0] / np.hypot(*tau), perfil * tau[1] / np.hypot(*tau), 0 * z])
+    sim = _canal_log(tau, z0, u0=u0, passos=300_000)
+    t_chao = sim.tensao_chao().reshape(-1, 2).mean(axis=0)
+    assert t_chao == pytest.approx(tau, rel=0.01)
+    us = sim.velocidade()[:2, :, :, 2].reshape(2, -1).mean(axis=1).astype(np.float64)
+    assert np.hypot(*us) == pytest.approx(esperado, rel=0.01)
+    angulo = np.degrees(np.arctan2(us[1], us[0]) - np.arctan2(tau[1], tau[0]))
+    assert abs(angulo) < 1.0
+
+
+def test_chao_log_sob_beiral_usa_a_camada_1():
+    tau, z0 = np.array([1e-6, 0.0]), 0.05
+    forma = (8, 4, 33)
+    solido = np.zeros(forma, dtype=bool)
+    solido[2, :, 2] = True                            # beiral: camada 2 sólida, camada 1 livre
+    sim = _canal_log(tau, z0, solido=solido, forma=forma, passos=20_000)
+    u1 = sim.velocidade()[0, 2, :, 1].astype(np.float64).mean()
+    esperado = (0.41 * u1 / np.log(0.5 / z0)) ** 2
+    assert sim.tensao_chao()[2, :, 0].mean() == pytest.approx(esperado, rel=0.01)
+
+
+def test_esponja_perfil_de_viscosidade():
+    nu, x_s, L = 0.01, 40, 20
+    sim = Simulacao((64, 2, 6), nu, esponja=(x_s, L))
+    x = np.arange(64)
+    nu_s = np.where(x >= x_s, (1 / 6) * ((x - x_s) / L) ** 2, 0.0)
+    assert sim.tau0_x.numpy() == pytest.approx(0.5 + 3 * (nu + nu_s), rel=1e-6)
+
+
+def test_esponja_nao_perturba_escoamento_uniforme():
+    forma, U = (64, 4, 18), 0.05
+    sim = Simulacao(forma, _nu(0.6), contornos=Contornos(x="tunel", chao="tensao", topo="tensao"), cs=0.10,
+                    esponja=(40, 20))
+    u_in = np.zeros((3, forma[1], forma[2]), dtype=np.float32)
+    u_in[0] = U
+    sim.impor_entrada(u_in)
+    sim.iniciar(u=(U, 0.0, 0.0))
+    sim.avancar(4000)
+    u = sim.velocidade()[:, :, :, 1:]
+    assert np.abs(u[0, 1:-1] / U - 1).max() < 0.01
+
+
+# ---------- marco 3: zona de força gaussiana ----------
+
+def test_zona_gaussiana_soma_um_e_centrada():
+    sim = Simulacao((40, 2, 6), 0.01)
+    sim.zona_forca(x_c=8.0, sigma=2.0)
+    g = sim.G_x.numpy().astype(np.float64)
+    assert g.sum() == pytest.approx(1.0, abs=1e-6)
+    assert (g * np.arange(40)).sum() == pytest.approx(8.0, abs=1e-3)
+
+
+def test_zona_impulso_exato():
+    """d constante na zona, domínio periódico, chão e topo deslizantes: Σρu cresce d·(ny·nz_ar) por passo."""
+    forma = (32, 6, 10)
+    sim = Simulacao(forma, _nu(0.7), contornos=Contornos(chao="tensao", topo="tensao"), cs=0.10)
+    sim.zona_forca(x_c=12.0, sigma=2.0)
+    d = np.zeros((3, forma[1], forma[2]), dtype=np.float32)
+    d[0, :, 1:] = 1e-5
+    d[2, :, 1:] = -4e-6
+    sim.impor_zona(d)
+    sim.iniciar()
+    n = 200
+    sim.avancar(n)
+    rho = sim.densidade()[:, :, 1:].astype(np.float64)
+    qdm = (rho * sim.velocidade()[:, :, :, 1:].astype(np.float64)).sum(axis=(1, 2, 3))
+    ar = forma[1] * (forma[2] - 1)
+    # a velocidade física soma Δu/2 (meio passo de força): esperado (n + ½)·d·A
+    assert qdm[0] == pytest.approx((n + 0.5) * 1e-5 * ar, rel=1e-3)
+    # em z, chão e topo devolvem a quantidade de movimento: só confere que não explode
+    assert np.isfinite(qdm).all()
+
+
+# ---------- estabilidade com τ0 → 0,5 (colisão híbrida: RR3 no miolo, BGK nas bordas) ----------
+
+def test_perturbacao_decai_sem_fonte_com_tau_perto_de_meio():
+    """Ruído injetado por 200 passos e desligado, ν = 1e-5 (τ0 = 0,50003), chão e topo deslizantes:
+    sem fonte, a energia das flutuações não pode crescer. O BGK cresce (0,003 → 0,02, ρ até 5%)."""
+    forma = (48, 48, 40)
+    rng = np.random.default_rng(0)
+    sim = Simulacao(forma, 1e-5, contornos=Contornos(chao="tensao", topo="tensao"), cs=0.10)
+    sim.iniciar(u=(0.06, 0.0, 0.0))
+    sim.zona_forca(x_c=10.0, sigma=2.0)
+    d = (rng.standard_normal((3, forma[1], forma[2])) * 1e-3).astype(np.float32)
+    d[:, :, 0] = 0
+    sim.impor_zona(d)
+    sim.avancar(200)
+    sim.impor_zona(np.zeros_like(d))
+
+    def rms():
+        u = sim.velocidade()[:, :, :, 1:]
+        f = u - u.mean(axis=(1, 2), keepdims=True)
+        return float(np.sqrt((f ** 2).sum(0).mean()))
+
+    sim.avancar(1000)
+    r0 = rms()
+    sim.avancar(5000)
+    assert rms() <= r0
+    assert np.abs(sim.densidade()[:, :, 1:] - 1).max() < 1e-2
+
+
+# ---------- notas do AIJ (marco 4) ----------
+
+def test_recolamento_pela_troca_de_sinal():
+    from otimiza.modulos.vento.tunel_warp import recolamento
+    x = np.linspace(-3, 6, 901)
+    u = np.where(x < 0.5, 0.5, x - 2.1)            # atrás do prédio: U < 0 até x = 2,1b
+    assert recolamento(x, u) == pytest.approx(1.6, abs=1e-6)
+    assert np.isnan(recolamento(x, np.ones_like(x)))
+
+
+def test_notas_perfeitas_e_regras_de_cada_protocolo():
+    from otimiza.modulos.vento import aij
+    from otimiza.modulos.vento.tunel_warp import notas
+    pts = {}
+    for k, p in aij.pontos().items():
+        ref = np.stack([p["U"], p["V"], p["W"]]) / aij.U_H_TUNEL
+        pts[k] = {"total": ref.copy(), "ref": ref, "xyz_b": np.stack([p["x_b"], p["y_b"], p["z_b"]])}
+    n = notas(pts)
+    assert all(v == 1.0 for d in n.values() for v in d.values())
+    pts["vertical"]["total"][1] += 1.0             # V do corte vertical errado: Gousseau não usa
+    pts["z0125"]["total"][2] += 1.0                # W de plano horizontal errado: Gousseau não usa
+    n = notas(pts)
+    assert n["gousseau"]["V"] == 1.0 and n["gousseau"]["W"] == 1.0
+    assert n["vdi"]["V"] < 1.0 and n["vdi"]["W"] < 1.0

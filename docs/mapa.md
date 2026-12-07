@@ -17,7 +17,7 @@ Onde fica cada coisa. Leia só a parte que interessa à tarefa; os porquês de c
 | `modulos/termico/` | `envoltoria` (compacidade, WWR), `conforto_externo` (UTCI), `rc` + `zona` (modelo RC), `conforto_interno`, `modulo` |
 | `modulos/estrutura/` | `fem` (barras em lote), `prototipos` (treliça Pratt, `TUBOS`), `modulo` |
 | `modulos/carbono_custo/` | `fatores.json` (editável), `fatores.py`, `modulo` |
-| `modulos/vento/` | 5a1: `lbm` (casca do XLB: `Simulacao`, `rodar_isolado`, assinatura de kernels; 5a2: máscaras de sólido, perfil como dado), `casos` (cavidade, Poiseuille, Ghia, MLUPS, túnel vazio, cubo). 5a2: `voxel` (malha → células), `dominio` (giro, passo, margens, perfil), `tunel` (contornos, simulação por direção, média; chão deslizante ou rugoso), `entrada` (turbulência sintética: filtro digital + Lund, força num plano), `aij` (validação contra o AIJ caso A: gabarito, pontos, taxa de acerto; roda com `scripts/validar_vento_aij.py`; gabarito em `testes/referencias/aij/`) |
+| `modulos/vento/` | 5a1: `lbm` (casca do XLB: `Simulacao`, `rodar_isolado`, assinatura de kernels; 5a2: máscaras de sólido, perfil como dado), `casos` (cavidade, Poiseuille, Ghia, MLUPS, túnel vazio, cubo). 5a2: `voxel` (malha → células), `dominio` (giro, passo, margens, perfil), `tunel` (contornos, simulação por direção, média; chão deslizante ou rugoso), `entrada` (turbulência sintética: filtro digital + Lund, força num plano), `aij` (validação contra o AIJ caso A: gabarito, pontos, taxa de acerto; roda com `scripts/validar_vento_aij.py`; gabarito em `testes/referencias/aij/`). Opção B (núcleo próprio em Warp, sem XLB): `nucleo` (D3Q27 FP32 em padrão AA; colisão híbrida RR3 no miolo e BGK nas bordas + Smagorinsky; chão log iMEM, topo por tensão, entrada/saída de túnel, esponja, zona de forçamento; `Simulacao`, `Contornos`), `tunel_warp` (AIJ no núcleo: preparar, túnel vazio, prédio, notas antigo/Gousseau/VDI, recolamento); testes em `testes/test_vento_nucleo.py` (gabarito de Botella & Peyret em `testes/referencias/vento/`) |
 | `modulos/programa/` | `necessidades.py` (programa.json), `modulo` (índices, adjacências, `detalhes_programa`) |
 | `otimizacao/otimizador.py` | `otimizar`, `Sessao` (ask/tell), GA, CMA-ES, NSGA-II/III, RVEA, `Resultado` |
 | `otimizacao/pareto.py`, `progresso.py` | frente, hipervolume, clusters, `exportar`; progresso por geração |
@@ -45,11 +45,11 @@ Compilar (Rhino fechado): `dotnet build rhino\plugin\Otimiza.GH -c Release` → 
   Tudo: `.venv\Scripts\python.exe -m pytest` (~70 s).
 - `scripts/`: `conferir_*.py` (comparam o que o Rhino gravou com a conta em Python), `gerar_ref_*.py`
   (gabaritos com o Ladybug Tools/EnergyPlus), `otimizar_exemplo.py`, `medir_nativo.py` (4f5: sala 48 × 20 nativa),
-  `check_gpu.py`.
+  `check_gpu.py`; vento no núcleo: `validar_vento_nucleo_aij.py` (calibrar | portao | predio, `--passo 0.625` = b/16), `rodar_vento_b16.ps1` (b/16 inteiro, ~3 h), `medir_vento_nucleo.py` (MLUPS e memória).
 - `constraints.txt`: versões travadas (torch, Warp, numpy); toda instalação usa `pip install -c constraints.txt`.
 - `data/epw/`: arquivo climático de Curitiba. `resultados/`: saídas (fora do git).
 
 ## Decisões por etapa (`docs/decisoes/`)
 `0-ambiente` · `1-sol-luz` · `2-estrutura` · `3-otimizador-e-gh` · `4ab-termico` · `4c-plugin-csharp` ·
-`4d-carbono-custo` · `4e-programa` · `4f1-4f2-otimizacao` · `4f3-cena-analise` · `4f4-painel` · `4f5-nativos` ·
+`4d-carbono-custo` · `4e-programa` · `4f1-4f2-otimizacao` · `4f3-cena-analise` · `4f4-painel` · `4f5-nativos` · `5-vento-ia` ·
 `plano-interface-e-etapas` (o plano original detalhado de cada subetapa).

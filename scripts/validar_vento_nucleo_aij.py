@@ -1,0 +1,106 @@
+"""AIJ caso A, túnel vazio, no núcleo novo (5a2, opção B, marco 3): calibração única e portão.
+
+Uso (PowerShell): $env:PYTHONPATH="src"; .venv\\Scripts\\python.exe scripts\\validar_vento_nucleo_aij.py calibrar
+                  depois ... portao | predio (marco 4); --passo 0.625 roda em b/16 (arquivos com _b16)
+Regras fixadas em docs/decisoes/5-vento-ia.md (marco 3): uma calibração só dos ganhos de σv e σw
+(1/r_k, r_k = média de σ_k medido/alvo entre 0,125b e 2b); o portão roda com esses ganhos.
+"""
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+
+from otimiza.modulos.vento import tunel_warp
+
+SAIDA = Path(__file__).resolve().parents[1] / "resultados" / "vento"
+
+
+def _json(o):
+    if isinstance(o, np.ndarray):
+        return o.tolist()
+    if isinstance(o, (np.floating, np.integer)):
+        return o.item()
+    if isinstance(o, dict):
+        return {k: _json(v) for k, v in o.items()}
+    if isinstance(o, (list, tuple)):
+        return [_json(v) for v in o]
+    return o
+
+
+def razoes(r: dict, de: float = 0.125, ate: float = 2.0) -> dict:
+    m = (r["z_b"] >= de) & (r["z_b"] <= ate)
+    return {c: float(np.mean(r["total"][f"s{c}"][m] / r[f"s{c}_ref"][m])) for c in "uvw"}
+
+
+def portao(r: dict) -> dict:
+    t, zb = r["total"], r["z_b"]
+    mu = (zb >= 0.125) & (zb <= 3.5)
+    ms = zb <= 2.0
+    du = t["U"][mu] / r["U_ref"][mu] - 1
+    ds = t["su"][ms] / r["su_ref"][ms] - 1
+    drho = max(abs(r["rho_min"] - 1), abs(r["rho_max"] - 1))
+    return {"U_desvio_max": float(np.abs(du).max()), "U_passa": bool(np.abs(du).max() <= 0.10),
+            "su_desvio_max": float(np.abs(ds).max()), "su_passa": bool(np.abs(ds).max() <= 0.30),
+            "rho_desvio_max": drho, "rho_passa": bool(drho <= 1e-3)}
+
+
+if __name__ == "__main__":
+    import argparse
+
+    ap = argparse.ArgumentParser()
+    ap.add_argument("etapa", choices=["calibrar", "portao", "predio"])
+    ap.add_argument("--passo", type=float, default=None, help="m por célula (padrão: o do nível; 0.625 = b/16)")
+    ap.add_argument("--de-novo-das-medias", action="store_true", help="predio: só refaz o pós-processamento")
+    a = ap.parse_args()
+    etapa = a.etapa
+    sys.stdout.reconfigure(encoding="utf-8")
+    suf = "" if a.passo is None else f"_b{round(10.0 / a.passo)}"          # b = 10 m
+    SAIDA.mkdir(parents=True, exist_ok=True)
+    if etapa == "calibrar":
+        r = tunel_warp.tunel_vazio_aij((1.0, 1.0, 1.0), passo=a.passo)
+        rz = razoes(r)
+        r["razoes"] = rz
+        r["ganhos_novos"] = [1.0, 1.0 / rz["v"], 1.0 / rz["w"]]
+    elif etapa == "portao":
+        cal = json.loads((SAIDA / f"nucleo_aij_vazio_calibrar{suf}.json").read_text(encoding="utf-8"))
+        r = tunel_warp.tunel_vazio_aij(tuple(cal["ganhos_novos"]), passo=a.passo)
+        r["razoes"] = razoes(r)
+        r["portao"] = portao(r)
+    else:
+        cal = json.loads((SAIDA / f"nucleo_aij_vazio_calibrar{suf}.json").read_text(encoding="utf-8"))
+        arq = SAIDA / f"nucleo_aij_predio_medias{suf}.pt"
+        if a.de_novo_das_medias:
+            import torch
+            m = torch.load(arq)
+            r = {"passos": m.pop("passos", None), "segundos": m.pop("segundos", None), "mlups": float("nan"),
+                 "rho_min": m.get("rho", (float("nan"),) * 2)[0], "rho_max": m.pop("rho", (float("nan"),) * 2)[1],
+                 **tunel_warp.pos_predio(tunel_warp.tunel_aij(predio=True, passo=a.passo), m)}
+        else:
+            r = tunel_warp.tunel_predio_aij(tuple(cal["ganhos_novos"]), salvar=arq, passo=a.passo)
+        if "divergiu" not in r:
+            r["notas"] = {h: tunel_warp.notas(r["pontos"], h) for h in ("total", "metade1", "metade2")}
+            r["X_w_b"] = {h: tunel_warp.recolamento(np.asarray(r["eixo_x_b"]), np.asarray(r["eixo_U"][h]))
+                          for h in ("total", "metade1", "metade2")}
+            print(f"predio{suf}: {r['passos']} passos, {r['segundos']} s, {r['mlups']:.0f} MLUPS, "
+                  f"rho {r['rho_min']:.4f}..{r['rho_max']:.4f}")
+            for h, n in r["notas"].items():
+                print(h, {k: {c: round(v * 100) for c, v in d.items()} for k, d in n.items()},
+                      f"X_w/b {r['X_w_b'][h]:.2f}")
+        else:
+            print("DIVERGIU", r["divergiu"])
+        (SAIDA / f"nucleo_aij_predio{suf}.json").write_text(json.dumps(_json(r), indent=1), encoding="utf-8")
+        raise SystemExit(1 if "divergiu" in r else 0)
+    (SAIDA / f"nucleo_aij_vazio_{etapa}{suf}.json").write_text(json.dumps(_json(r), indent=1), encoding="utf-8")
+    if "divergiu" in r:
+        print("DIVERGIU", r["divergiu"])
+        raise SystemExit(1)
+    print(f"{etapa}: {r['passos']} passos, {r['segundos']:.0f} s, {r['mlups']:.0f} MLUPS, razões σ {r['razoes']}")
+    for nome in ("total", "metade1", "metade2"):
+        print(nome, "U/U_ref", np.round(r[nome]["U"] / r["U_ref"], 3).tolist())
+        print(nome, "su/su_ref", np.round(r[nome]["su"] / r["su_ref"], 3).tolist())
+    print("z_b", np.round(r["z_b"], 3).tolist())
+    if etapa == "calibrar":
+        print("ganhos novos (u, v, w):", r["ganhos_novos"])
+    else:
+        print("portão:", r["portao"])

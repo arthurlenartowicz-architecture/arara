@@ -1,0 +1,613 @@
+"""Núcleo LBM próprio em NVIDIA Warp (5a2, opção B): D3Q27, um buffer só, contornos no kernel.
+
+Por que existe (detalhes em `docs/decisoes/5-vento-ia.md`): o XLB 0.3.2 não tem chão com tensão
+imposta (modelo de parede), esponja nem C_s ajustável. Este núcleo faz só o que o vento precisa:
+
+- **Padrão AA** (um buffer, Bailey et al. 2009): no passo par cada célula lê e escreve as próprias 27
+  posições (com as direções trocadas); no ímpar lê dos vizinhos e escreve nos vizinhos. Cada posição é
+  lida e escrita pela mesma thread, então não há corrida. A memória cai à metade (27 valores/célula).
+- **f − w guardado em 32 bits** (FluidX3D). Os 16 bits (FP16S e FP16C) foram testados e retirados:
+  perdem os incrementos pequenos de cada passo (`5-vento-ia.md`, marco 1).
+- **BGK + Smagorinsky na forma padrão** (Hou et al. 1996): τ = ½(τ0 + √(τ0² + 18√2·C_s²·|Π_neq|/ρ)).
+- **Força pela diferença exata** (Kupershtokh): f* += f_eq(ρ, u + g) − f_eq(ρ, u).
+- **Contornos** (sem ramos de Python, tudo argumento do kernel: sem o defeito de cache do XLB):
+  prédios por máscara (bounce-back no meio do caminho); camada 0 = chão fantasma (mesma grade do
+  `dominio.py`); chão e topo como parede com velocidade (Ladd) ou com **tensão imposta** pela velocidade
+  de deslizamento u_w = 3(F − τ)/ρ_w, onde F é o fluxo de quantidade de movimento que chega à parede
+  pelos 9 elos (Σ w c_x² nesses elos = 1/18); tensão 0 = deslizamento exato. Em x: periódico ou túnel
+  (entrada com velocidade dada e densidade de Zou–He; saída com ρ = 1; as duas saem em equilíbrio).
+
+Índice da célula: n = x + nx·(y + ny·z). Os campos devolvidos ao Python são [comp, x, y, z].
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from typing import Any
+
+import numpy as np
+import warp as wp
+
+wp.config.quiet = True
+wp.set_module_options({"max_unroll": 32})        # os laços de 27 direções são desenrolados
+
+# ---------- reticulado D3Q27 ----------
+_BASE = [(1, 0, 0), (0, 1, 0), (0, 0, 1), (1, 1, 0), (1, -1, 0), (1, 0, 1), (1, 0, -1), (0, 1, 1),
+         (0, 1, -1), (1, 1, 1), (1, 1, -1), (1, -1, 1), (1, -1, -1)]
+C = np.array([(0, 0, 0)] + [v for b in _BASE for v in (b, tuple(-a for a in b))], dtype=np.int32)
+OPOSTO = np.array([0] + [i + 1 if i % 2 == 1 else i - 1 for i in range(1, 27)], dtype=np.int32)
+W = np.array([{0: 8 / 27, 1: 2 / 27, 2: 1 / 54, 3: 1 / 216}[int((c * c).sum())] for c in C])
+
+V27 = wp.types.vector(length=27, dtype=wp.float32)
+V27i = wp.types.vector(length=27, dtype=wp.int32)
+_CX = wp.constant(V27i(*C[:, 0].tolist()))
+_CY = wp.constant(V27i(*C[:, 1].tolist()))
+_CZ = wp.constant(V27i(*C[:, 2].tolist()))
+_OP = wp.constant(V27i(*OPOSTO.tolist()))
+_W = wp.constant(V27(*W.tolist()))
+
+AR, SOLIDO, ENTRADA, SAIDA = 0, 1, 2, 3
+_FORA_X, _CHAO, _TOPO, _MURO = -1, -2, -3, -4
+_TIPOS_CHAO = {"parede": 0, "tensao": 1, "log": 2}
+KAPPA = 0.41
+NU_ESPONJA = 1.0 / 6.0              # ν_max da esponja (τ até ~1) [sem fonte; ver 5-vento-ia.md]
+_TIPOS_TOPO = {"parede": 0, "tensao": 1}
+
+
+# ---------- leitura e escrita (f − w em 32 bits) ----------
+@wp.func
+def _ler(A: wp.array2d(dtype=wp.float32), i: int, n: int) -> float:
+    return A[i, n]
+
+
+@wp.func
+def _gravar(A: wp.array2d(dtype=wp.float32), i: int, n: int, v: float):
+    A[i, n] = v
+
+
+# ---------- física ----------
+@wp.func
+def _h3(i: int, axxy: float, axxz: float, axyy: float, ayyz: float, axzz: float, ayzz: float,
+        axyz: float) -> float:
+    """(27/2)·Σ_{a≠b} H_aab,i·a_aab + 27·H_xyz,i·a_xyz (Hermite de 3ª ordem, c_s² = 1/3)."""
+    cx = float(_CX[i])
+    cy = float(_CY[i])
+    cz = float(_CZ[i])
+    hx = cx * cx - 1.0 / 3.0
+    hy = cy * cy - 1.0 / 3.0
+    hz = cz * cz - 1.0 / 3.0
+    return 13.5 * (hx * cy * axxy + hx * cz * axxz + cx * hy * axyy + hy * cz * ayyz
+                   + cx * hz * axzz + cy * hz * ayzz) + 27.0 * cx * cy * cz * axyz
+
+
+@wp.func
+def _feq(drho: float, rho: float, u: wp.vec3) -> V27:
+    """f_eq − w (forma deslocada), Hermite até a 3ª ordem (os 7 termos que o D3Q27 suporta)."""
+    uu = wp.dot(u, u)
+    ux = u[0]
+    uy = u[1]
+    uz = u[2]
+    r = V27()
+    for i in range(27):
+        cu = float(_CX[i]) * ux + float(_CY[i]) * uy + float(_CZ[i]) * uz
+        r[i] = _W[i] * (drho + rho * (3.0 * cu + 4.5 * cu * cu - 1.5 * uu
+                                      + _h3(i, ux * ux * uy, ux * ux * uz, ux * uy * uy, uy * uy * uz,
+                                            ux * uz * uz, uy * uz * uz, ux * uy * uz)))
+    return r
+
+
+@wp.func
+def _colidir(ft: V27, tipo: int, tau0: float, cs2c: float, g: wp.vec3, com_forca: int, uin: wp.vec3,
+             borda: int) -> V27:
+    """Miolo: regularizada recursiva até a 3ª ordem. Borda (algum link para parede/sólido): BGK."""
+    fs = V27()
+    if tipo == 2:                                     # entrada: u dada, ρ de Zou–He
+        s = float(0.0)
+        for i in range(27):
+            if _CX[i] == 0:
+                s += ft[i]
+            elif _CX[i] == -1:
+                s += 2.0 * ft[i]
+        rho = (1.0 + s) / (1.0 - uin[0])
+        fs = _feq(rho - 1.0, rho, uin)
+    elif tipo == 3:                                   # saída: ρ = 1
+        s = float(0.0)
+        for i in range(27):
+            if _CX[i] == 0:
+                s += ft[i]
+            elif _CX[i] == 1:
+                s += 2.0 * ft[i]
+        fs = _feq(0.0, 1.0, wp.vec3(s, 0.0, 0.0))
+    else:
+        drho = float(0.0)
+        j = wp.vec3(0.0)
+        for i in range(27):
+            drho += ft[i]
+            j += ft[i] * wp.vec3(float(_CX[i]), float(_CY[i]), float(_CZ[i]))
+        rho = 1.0 + drho
+        u = j / rho
+        feq = _feq(drho, rho, u)
+        pxx = float(0.0)
+        pyy = float(0.0)
+        pzz = float(0.0)
+        pxy = float(0.0)
+        pxz = float(0.0)
+        pyz = float(0.0)
+        for i in range(27):
+            d = ft[i] - feq[i]
+            cx = float(_CX[i])
+            cy = float(_CY[i])
+            cz = float(_CZ[i])
+            pxx += cx * cx * d
+            pyy += cy * cy * d
+            pzz += cz * cz * d
+            pxy += cx * cy * d
+            pxz += cx * cz * d
+            pyz += cy * cz * d
+        tau = tau0
+        if cs2c > 0.0:
+            q = wp.sqrt(pxx * pxx + pyy * pyy + pzz * pzz + 2.0 * (pxy * pxy + pxz * pxz + pyz * pyz))
+            tau = 0.5 * (tau0 + wp.sqrt(tau0 * tau0 + cs2c * q / rho))
+        # regularizada recursiva (Malaspinas 2015): f1 reconstruído de Π_neq e dos a1 de 3ª ordem
+        ux = u[0]
+        uy = u[1]
+        uz = u[2]
+        axxy = 2.0 * ux * pxy + uy * pxx
+        axxz = 2.0 * ux * pxz + uz * pxx
+        axyy = 2.0 * uy * pxy + ux * pyy
+        ayyz = 2.0 * uy * pyz + uz * pyy
+        axzz = 2.0 * uz * pxz + ux * pzz
+        ayzz = 2.0 * uz * pyz + uy * pzz
+        axyz = ux * pyz + uy * pxz + uz * pxy
+        k = 1.0 - 1.0 / tau
+        for i in range(27):
+            cx = float(_CX[i])
+            cy = float(_CY[i])
+            cz = float(_CZ[i])
+            h2 = ((cx * cx - 1.0 / 3.0) * pxx + (cy * cy - 1.0 / 3.0) * pyy + (cz * cz - 1.0 / 3.0) * pzz
+                  + 2.0 * (cx * cy * pxy + cx * cz * pxz + cy * cz * pyz))
+            f1 = _W[i] * (4.5 * h2 + _h3(i, axxy, axxz, axyy, ayyz, axzz, ayzz, axyz))
+            if borda != 0:
+                fs[i] = ft[i] + (feq[i] - ft[i]) * (1.0 / tau)
+            else:
+                fs[i] = feq[i] + k * f1
+        if com_forca != 0:
+            fs = fs + _feq(drho, rho, u + g) - feq
+    return fs
+
+
+@wp.func
+def _vizinho(flag: wp.array(dtype=wp.uint8), x: int, y: int, z: int, dx: int, dy: int, dz: int,
+             nx: int, ny: int, nz: int, periodico_x: int) -> int:
+    """Índice do vizinho, ou um código negativo: fora em x (túnel), chão, topo, muro (máscara)."""
+    zn = z + dz
+    xn = x + dx
+    r = int(0)
+    if zn < 1:
+        r = -2
+    elif zn >= nz:
+        r = -3
+    elif (xn < 0 or xn >= nx) and periodico_x == 0:
+        r = -1
+    else:
+        xn = (xn + nx) % nx
+        yn = (y + dy + ny) % ny
+        m = xn + nx * (yn + ny * zn)
+        if int(flag[m]) == 1:
+            r = -4
+        else:
+            r = m
+    return r
+
+
+@wp.func
+def _uc(i: int, u: wp.vec3) -> float:
+    return 6.0 * _W[i] * (float(_CX[i]) * u[0] + float(_CY[i]) * u[1] + float(_CZ[i]) * u[2])
+
+
+@wp.kernel
+def _passo(A: wp.array2d(dtype=wp.float32), flag: wp.array(dtype=wp.uint8), nx: int, ny: int, nz: int,
+           impar: int, periodico_x: int, tau0_x: wp.array(dtype=wp.float32), cs2c: float,
+           g: wp.vec3, com_forca: int, chao_tipo: int, u_chao: wp.vec3,
+           tau_chao: wp.array(dtype=wp.vec2), topo_tipo: int, u_topo: wp.vec3, tau_topo: wp.vec2,
+           u_in: wp.array(dtype=wp.vec3), zona: int, G_x: wp.array(dtype=wp.float32),
+           du: wp.array(dtype=wp.vec3), borda: wp.array(dtype=wp.uint8)):
+    n = wp.tid()
+    tipo = int(flag[n])
+    if tipo == 1:
+        return
+    x = n % nx
+    y = (n / nx) % ny
+    z = n / (nx * ny)
+    ft = V27()
+    uwc = u_chao                                   # velocidade da parede do chão (e do topo)
+    uwt = u_topo
+    if impar == 0:
+        for i in range(27):
+            ft[i] = _ler(A, i, n)
+    else:
+        # quem vem do chão/topo é o pós-colisão do passo par desta célula, refletido
+        if z == 1 and chao_tipo != 0:
+            fx = float(0.0)
+            fy = float(0.0)
+            for i in range(27):
+                if _CZ[i] == 1:
+                    a = _ler(A, i, n)
+                    fx -= 2.0 * a * float(_CX[i])
+                    fy -= 2.0 * a * float(_CY[i])
+            t = tau_chao[x + nx * y]
+            uwc = wp.vec3(3.0 * (fx - t[0]), 3.0 * (fy - t[1]), 0.0)
+        if z == nz - 1 and topo_tipo != 0:
+            fx = float(0.0)
+            fy = float(0.0)
+            for i in range(27):
+                if _CZ[i] == -1:
+                    a = _ler(A, i, n)
+                    fx -= 2.0 * a * float(_CX[i])
+                    fy -= 2.0 * a * float(_CY[i])
+            uwt = wp.vec3(3.0 * (fx + tau_topo[0]), 3.0 * (fy + tau_topo[1]), 0.0)
+        for i in range(27):
+            m = _vizinho(flag, x, y, z, -_CX[i], -_CY[i], -_CZ[i], nx, ny, nz, periodico_x)
+            if m >= 0:
+                ft[i] = _ler(A, _OP[i], m)
+            elif m == -2:
+                ft[i] = _ler(A, i, n) + _uc(i, uwc)
+            elif m == -3:
+                ft[i] = _ler(A, i, n) + _uc(i, uwt)
+            else:
+                ft[i] = _ler(A, i, n)
+
+    uin = wp.vec3(0.0)
+    if tipo == 2:
+        uin = u_in[y + ny * z]
+    dU = g
+    if zona != 0:
+        dU = g + G_x[x] * du[y + ny * z]
+    fs = _colidir(ft, tipo, tau0_x[x], cs2c, dU, com_forca, uin, int(borda[n]))
+
+    if impar == 0:
+        for i in range(27):
+            _gravar(A, _OP[i], n, fs[i])
+    else:
+        # o pós-colisão deste passo que vai para o chão/topo volta refletido para a própria célula
+        if z == 1 and chao_tipo != 0:
+            fx = float(0.0)
+            fy = float(0.0)
+            for i in range(27):
+                if _CZ[i] == -1:
+                    fx += 2.0 * fs[i] * float(_CX[i])
+                    fy += 2.0 * fs[i] * float(_CY[i])
+            t = tau_chao[x + nx * y]
+            uwc = wp.vec3(3.0 * (fx - t[0]), 3.0 * (fy - t[1]), 0.0)
+        if z == nz - 1 and topo_tipo != 0:
+            fx = float(0.0)
+            fy = float(0.0)
+            for i in range(27):
+                if _CZ[i] == 1:
+                    fx += 2.0 * fs[i] * float(_CX[i])
+                    fy += 2.0 * fs[i] * float(_CY[i])
+            uwt = wp.vec3(3.0 * (fx + tau_topo[0]), 3.0 * (fy + tau_topo[1]), 0.0)
+        for i in range(27):
+            m = _vizinho(flag, x, y, z, _CX[i], _CY[i], _CZ[i], nx, ny, nz, periodico_x)
+            if m >= 0:
+                _gravar(A, i, m, fs[i])
+            elif m == -2:
+                _gravar(A, _OP[i], n, fs[i] - _uc(i, uwc))
+            elif m == -3:
+                _gravar(A, _OP[i], n, fs[i] - _uc(i, uwt))
+            elif m == -4:
+                _gravar(A, _OP[i], n, fs[i])
+
+
+@wp.kernel
+def _marcar_borda(flag: wp.array(dtype=wp.uint8), nx: int, ny: int, nz: int, periodico_x: int,
+                  borda: wp.array(dtype=wp.uint8)):
+    """1 nas células de fluido com algum link para fora em x, chão, topo ou sólido (colidem com BGK)."""
+    n = wp.tid()
+    if int(flag[n]) == 1:
+        return
+    x = n % nx
+    y = (n / nx) % ny
+    z = n / (nx * ny)
+    b = int(0)
+    for i in range(27):
+        if _vizinho(flag, x, y, z, _CX[i], _CY[i], _CZ[i], nx, ny, nz, periodico_x) < 0:
+            b = 1
+    borda[n] = wp.uint8(b)
+
+
+@wp.func
+def _macro_no(A: wp.array2d(dtype=wp.float32), n: int, tipo: int, uin: wp.vec3, g: wp.vec3) -> wp.vec4:
+    """(ρ, u_x, u_y, u_z) físicos (u + g/2) de uma célula, depois de um número par de passos."""
+    rho = float(1.0)
+    u = wp.vec3(0.0)
+    if tipo != 1:
+        s0 = float(0.0)
+        sm = float(0.0)
+        sp = float(0.0)
+        j = wp.vec3(0.0)
+        for i in range(27):
+            a = _ler(A, i, n)
+            j += a * wp.vec3(float(_CX[i]), float(_CY[i]), float(_CZ[i]))
+            if _CX[i] == 0:
+                s0 += a
+            elif _CX[i] == -1:
+                sm += a
+            else:
+                sp += a
+        if tipo == 2:
+            u = uin
+            rho = (1.0 + s0 + 2.0 * sm) / (1.0 - u[0])
+        elif tipo == 3:
+            u = wp.vec3(s0 + 2.0 * sp, 0.0, 0.0)
+        else:
+            rho = 1.0 + s0 + sm + sp
+            u = j / rho + 0.5 * g
+    return wp.vec4(rho, u[0], u[1], u[2])
+
+
+@wp.kernel
+def _macro(A: wp.array2d(dtype=wp.float32), flag: wp.array(dtype=wp.uint8), nx: int, ny: int, g: wp.vec3,
+           u_in: wp.array(dtype=wp.vec3), zona: int, G_x: wp.array(dtype=wp.float32),
+           du: wp.array(dtype=wp.vec3), rho_out: wp.array(dtype=wp.float32), u_out: wp.array(dtype=wp.vec3)):
+    """Densidade e velocidade física (u + Δu/2, Δu = g + força da zona). Válido depois de um número
+    par de passos."""
+    n = wp.tid()
+    yz = (n / nx) % ny + ny * (n / (nx * ny))
+    dU = g
+    if zona != 0:
+        dU = g + G_x[n % nx] * du[yz]
+    m = _macro_no(A, n, int(flag[n]), u_in[yz], dU)
+    rho_out[n] = m[0]
+    u_out[n] = wp.vec3(m[1], m[2], m[3])
+
+
+@wp.kernel
+def _chao_log(A: wp.array2d(dtype=wp.float32), flag: wp.array(dtype=wp.uint8), nx: int, ny: int, nz: int,
+              g: wp.vec3, u_in: wp.array(dtype=wp.vec3), eps: float, z0: float,
+              filt1: wp.array(dtype=wp.vec2), filts: wp.array(dtype=wp.vec2), tau_chao: wp.array(dtype=wp.vec2)):
+    """iMEM (Asmuth et al. 2021): uma thread por coluna, depois do passo ímpar. Filtra no tempo a
+    velocidade da camada 1 (direção) e a da camada de amostra (2, ou 1 sob um beiral) e impõe
+    τ = u*²·Ū1/|Ū1|, com u* = κ|Ū_s|/ln(z_s/z0) (ρ_w = 1)."""
+    c = wp.tid()
+    y = c / nx
+    n1 = c + nx * ny
+    if int(flag[n1]) == 1:
+        tau_chao[c] = wp.vec2(0.0)
+        return
+    m1 = _macro_no(A, n1, int(flag[n1]), u_in[y + ny], g)
+    u1 = wp.vec2(m1[1], m1[2])
+    us = u1
+    zs = float(0.5)
+    if nz > 3:
+        n2 = n1 + nx * ny
+        if int(flag[n2]) != 1:
+            m2 = _macro_no(A, n2, int(flag[n2]), u_in[y + 2 * ny], g)
+            us = wp.vec2(m2[1], m2[2])
+            zs = 1.5
+    f1 = (1.0 - eps) * filt1[c] + eps * u1
+    fs = (1.0 - eps) * filts[c] + eps * us
+    filt1[c] = f1
+    filts[c] = fs
+    t = wp.vec2(0.0)
+    l1 = wp.length(f1)
+    if l1 > 0.0:
+        ue = 0.41 * wp.length(fs) / wp.log(zs / z0)
+        t = (ue * ue / l1) * f1
+    tau_chao[c] = t
+
+
+@wp.kernel
+def _iniciar(A: wp.array2d(dtype=wp.float32), flag: wp.array(dtype=wp.uint8), nxy: int,
+             u_z: wp.array(dtype=wp.vec3), drho: float):
+    n = wp.tid()
+    f = V27()
+    if int(flag[n]) != 1:
+        f = _feq(drho, 1.0 + drho, u_z[n / nxy])
+    for i in range(27):
+        _gravar(A, i, n, f[i])
+
+
+# ---------- interface em Python ----------
+@dataclass
+class Contornos:
+    """x: "periodico" | "tunel" (entrada em x = 0, saída em x = nx − 1). Chão e topo: "parede"
+    (velocidade dada) | "tensao" (tensão imposta τ = (τ_x, τ_y), em unidades de rede; 0 = deslizante).
+    Chão "log": modelo de parede iMEM com rugosidade z0 (células); o filtro no tempo usa
+    T_f = 1,5/(κ·u_estrela_ref) passos (u* de referência, o da entrada)."""
+    x: str = "periodico"
+    chao: str = "parede"
+    u_chao: tuple = (0.0, 0.0, 0.0)
+    tau_chao: tuple = (0.0, 0.0)
+    z0: float = 0.0
+    u_estrela_ref: float = 0.0
+    topo: str = "parede"
+    u_topo: tuple = (0.0, 0.0, 0.0)
+    tau_topo: tuple = (0.0, 0.0)
+
+
+class Simulacao:
+    """LBM D3Q27 numa grade (nx, ny, nz). `solido` [x, y, z] marca prédios; a camada z = 0 é sempre o
+    chão fantasma. `nu` em unidades de rede; `forca` = aceleração g por passo; `esponja` = (x_s, L) em
+    células: ν += ν_max·((x − x_s)/L)² a partir de x_s."""
+
+    GRUPO = 50                                     # pares de passos por grafo CUDA
+
+    def __init__(self, forma, nu: float, solido=None, contornos: Contornos | None = None, cs: float = 0.10,
+                 forca=(0.0, 0.0, 0.0), esponja=None, dispositivo: str = "cuda:0"):
+        self.forma = nx, ny, nz = tuple(int(v) for v in forma)
+        self.celulas = nx * ny * nz
+        self.contornos = c = contornos or Contornos()
+        self.disp = wp.get_device(dispositivo)
+        bandeira = np.zeros((nx, ny, nz), dtype=np.uint8)
+        if solido is not None:
+            bandeira[np.asarray(solido, dtype=bool)] = SOLIDO
+        bandeira[:, :, 0] = SOLIDO
+        if c.x == "tunel":
+            for xx, t in ((0, ENTRADA), (nx - 1, SAIDA)):
+                fatia = bandeira[xx, :, 1:]
+                fatia[fatia != SOLIDO] = t
+        elif c.x != "periodico":
+            raise ValueError(f"x: {c.x}")
+        self._bandeira = bandeira
+        self.flag = wp.array(bandeira.ravel(order="F"), dtype=wp.uint8, device=self.disp)
+        self.borda = wp.zeros(self.celulas, dtype=wp.uint8, device=self.disp)
+        wp.launch(_marcar_borda, dim=self.celulas, inputs=[self.flag, nx, ny, nz, int(c.x == "periodico"), self.borda],
+                  device=self.disp)
+        self.A = wp.zeros((27, self.celulas), dtype=wp.float32, device=self.disp)
+        self.tau0 = 3.0 * nu + 0.5
+        nu_x = np.full(nx, nu, dtype=np.float64)
+        if esponja is not None:
+            x_s, comp = esponja
+            x = np.arange(nx)
+            nu_x += np.where(x >= x_s, NU_ESPONJA * ((x - x_s) / comp) ** 2, 0.0)
+        self.tau0_x = wp.array((0.5 + 3.0 * nu_x).astype(np.float32), device=self.disp)
+        self.cs2c = 18.0 * math.sqrt(2.0) * cs * cs
+        self.g = wp.vec3(*(float(v) for v in forca))
+        self.tau_chao = wp.array(np.tile(np.asarray(c.tau_chao, dtype=np.float32), (nx * ny, 1)),
+                                 dtype=wp.vec2, device=self.disp)
+        self.u_in = wp.zeros(ny * nz, dtype=wp.vec3, device=self.disp)
+        self.zona = 0
+        self.G_x = wp.zeros(nx, dtype=wp.float32, device=self.disp)
+        self.du = wp.zeros(ny * nz, dtype=wp.vec3, device=self.disp)
+        self.ganchos: list = []                    # funções chamadas antes de cada par de passos
+        if c.chao == "log":
+            if not (0.0 < c.z0 < 0.5 and c.u_estrela_ref > 0.0):
+                raise ValueError("chão log precisa de 0 < z0 < 0,5 célula e u_estrela_ref > 0")
+            self.eps_filtro = min(1.0, 2.0 * KAPPA * c.u_estrela_ref / 1.5)   # ε = 2/T_f por par
+            self.filt1 = wp.zeros(nx * ny, dtype=wp.vec2, device=self.disp)
+            self.filts = wp.zeros(nx * ny, dtype=wp.vec2, device=self.disp)
+        self._rho = wp.zeros(self.celulas, dtype=wp.float32, device=self.disp)
+        self._u = wp.zeros(self.celulas, dtype=wp.vec3, device=self.disp)
+        self.passos = 0
+        self._grafos: dict[int, Any] = {}
+
+    # ----- estado -----
+    def bytes_por_celula(self) -> float:
+        return (self.A.capacity + self.flag.capacity + self.borda.capacity) / self.celulas
+
+    def iniciar(self, u=(0.0, 0.0, 0.0), rho: float = 1.0):
+        """Equilíbrio com velocidade u: (3,) uniforme ou (3, nz) por camada."""
+        nx, ny, nz = self.forma
+        u = np.asarray(u, dtype=np.float32)
+        u_z = np.broadcast_to(u.reshape(3, -1), (3, nz)).T.copy()
+        wp.launch(_iniciar, dim=self.celulas,
+                  inputs=[self.A, self.flag, nx * ny, wp.array(u_z, dtype=wp.vec3, device=self.disp),
+                          float(rho - 1.0)], device=self.disp)
+        self.passos = 0
+        if self.contornos.chao == "log":
+            self._chao_log(1.0)                    # filtros partem do estado inicial
+
+    def _chao_log(self, eps: float):
+        nx, ny, nz = self.forma
+        wp.launch(_chao_log, dim=nx * ny, inputs=[self.A, self.flag, nx, ny, nz, self.g, self.u_in, eps,
+                                                  float(self.contornos.z0), self.filt1, self.filts, self.tau_chao],
+                  device=self.disp)
+
+    def impor_entrada(self, u_in):
+        """Velocidade na entrada do túnel, (3, ny, nz) em unidades de rede."""
+        u_in = np.asarray(u_in, dtype=np.float32)
+        self.u_in.assign(np.ascontiguousarray(u_in.transpose(2, 1, 0).reshape(-1, 3)))
+
+    def zona_forca(self, x_c: float, sigma: float):
+        """Zona de força: Δu(x, y, z) = G(x)·d(y, z), G gaussiana com Σ_x G = 1 (d por `impor_zona`
+        ou escrito em `du_torch()` por um gancho)."""
+        x = np.arange(self.forma[0], dtype=np.float64)
+        g = np.exp(-0.5 * ((x - x_c) / sigma) ** 2)
+        self.G_x.assign((g / g.sum()).astype(np.float32))
+        self.zona = 1
+        self._grafos.clear()
+
+    def impor_zona(self, d):
+        """d (3, ny, nz): incremento de velocidade por passo, somado com o peso G(x)."""
+        d = np.asarray(d, dtype=np.float32)
+        self.du.assign(np.ascontiguousarray(d.transpose(2, 1, 0).reshape(-1, 3)))
+
+    def du_torch(self):
+        """Vista torch (3, ny, nz) de d, sem cópia (escrever nela muda a força)."""
+        import torch
+        nx, ny, nz = self.forma
+        return torch.utils.dlpack.from_dlpack(wp.to_dlpack(self.du)).view(nz, ny, 3).permute(2, 1, 0)
+
+    # ----- passos -----
+    def _argumentos(self, impar: int) -> list:
+        c, (nx, ny, nz) = self.contornos, self.forma
+        return [self.A, self.flag, nx, ny, nz, impar, int(c.x == "periodico"), self.tau0_x, self.cs2c,
+                self.g, int(self.zona != 0 or any(v != 0 for v in self.g)), _TIPOS_CHAO[c.chao], wp.vec3(*c.u_chao),
+                self.tau_chao, _TIPOS_TOPO[c.topo], wp.vec3(*c.u_topo), wp.vec2(*c.tau_topo), self.u_in,
+                self.zona, self.G_x, self.du, self.borda]
+
+    def _par(self):
+        for impar in (0, 1):
+            wp.launch(_passo, dim=self.celulas, inputs=self._argumentos(impar), device=self.disp)
+        if self.contornos.chao == "log":
+            self._chao_log(self.eps_filtro)        # a tensão nova vale a partir do próximo passo ímpar
+
+    def _grafo(self, pares: int):
+        if pares not in self._grafos:
+            with wp.ScopedCapture(device=self.disp) as cap:
+                for _ in range(pares):
+                    self._par()
+            self._grafos[pares] = cap.graph
+        return self._grafos[pares]
+
+    def avancar(self, passos: int):
+        pares, sobra = divmod(int(passos), 2)
+        if self.ganchos:                           # gerador em torch: sem grafo, no fluxo do torch
+            import torch
+            with wp.ScopedStream(wp.stream_from_torch(torch.cuda.current_stream())):
+                for _ in range(pares):
+                    for f in self.ganchos:
+                        f()
+                    self._par()
+        elif self.disp.is_cuda:
+            grupos, resto = divmod(pares, self.GRUPO)
+            for _ in range(grupos):
+                wp.capture_launch(self._grafo(self.GRUPO))
+            for _ in range(resto):
+                wp.capture_launch(self._grafo(1))
+        else:
+            for _ in range(pares):
+                self._par()
+        if sobra:
+            if self.contornos.chao == "log":
+                raise ValueError("chão log: avance um número par de passos")
+            wp.launch(_passo, dim=self.celulas, inputs=self._argumentos(self.passos % 2), device=self.disp)
+        self.passos += int(passos)
+
+    def ate_estacionar(self, max_passos: int, intervalo: int = 2000, tol: float = 1e-7, escala: float = 1.0) -> int:
+        anterior = self.velocidade()
+        while self.passos < max_passos:
+            self.avancar(intervalo)
+            atual = self.velocidade()
+            if np.abs(atual - anterior).max() / escala < tol:
+                break
+            anterior = atual
+        return self.passos
+
+    # ----- saídas -----
+    def _macros(self):
+        if self.passos % 2:
+            raise RuntimeError("velocidade e densidade só depois de um número par de passos")
+        wp.launch(_macro, dim=self.celulas, inputs=[self.A, self.flag, self.forma[0], self.forma[1], self.g,
+                                                    self.u_in, self.zona, self.G_x, self.du, self._rho, self._u],
+                  device=self.disp)
+
+    def _campo(self, a: np.ndarray) -> np.ndarray:
+        nx, ny, nz = self.forma
+        return a.reshape(nz, ny, nx, -1).transpose(3, 2, 1, 0)
+
+    def velocidade(self) -> np.ndarray:
+        """(3, nx, ny, nz), unidades de rede."""
+        self._macros()
+        return self._campo(self._u.numpy())
+
+    def tensao_chao(self) -> np.ndarray:
+        """(nx, ny, 2): tensão imposta no chão (unidades de rede, ρ_w = 1)."""
+        nx, ny, _ = self.forma
+        return self.tau_chao.numpy().reshape(ny, nx, 2).transpose(1, 0, 2)
+
+    def densidade(self) -> np.ndarray:
+        """(nx, ny, nz)."""
+        self._macros()
+        return self._campo(self._rho.numpy())[0]

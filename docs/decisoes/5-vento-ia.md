@@ -525,3 +525,439 @@ casos em `casos.py`. Testes: `testes/test_vento_tunel.py` (28, ~75 s).
   velocidades perto do chão ainda não foram comparadas com nada publicado (isso é o Cp e o AIJ).
 - Falta para fechar a 5a2: decisão final do chão (deslizante × turbulência sintética); dados do AIJ caso A (download com permissão) e a taxa de
   acerto da VDI 3783-9; Cp a barlavento de um cubo contra valor publicado; rápido × padrão × validação.
+
+## 5a2 — pesquisa: como se faz CFD de vento urbano (2026-12-05)
+Relatório completo com ~330 fontes e etiquetas de verificação: página "CFD de vento urbano"
+(claude.ai/artifact/N48oUGJ45qgZfZ8gW7cYh8). Síntese do que muda para o projeto:
+- **A nota do AIJ estava inflada.** Com o protocolo de Gousseau, Blocken & van Heijst 2013 (Comput. Fluids
+  79, 120; W = 0,03·U_H, V só nos planos horizontais, W só no corte vertical) a rodada atual dá **U 67% /
+  V 52% / W 35%** (antes 74/94/88 com W = 0,08 em todos os pontos). A LES deles em b/20 faz 84–91 / 67–88 /
+  50–73%, e até a LES **sem turbulência na entrada** (84/88/50) vence a nossa. VDI 3783-9 (via relatório do
+  PALM): q > 66% por componente, D = 0,25, W = 0,06–0,07 para prédio isolado (0,08 é o caso de cidade),
+  normalizado por uma velocidade a montante e acima do telhado; o texto da norma não foi lido.
+- **Chão deslizante** = camada limite interna por descasamento de rugosidade (Blocken, Carmeliet &
+  Stathopoulos 2007, JWEIA: +15% em 200 m). Nenhum software documentado usa chão sem atrito.
+- **As 4 variantes de atrito** batem em problemas conhecidos: amostra instantânea → descasamento da camada
+  log (Yang, Park & Moin 2017, PRF 2, 104601); a tensão tirada como força só da 1ª camada sobre chão
+  espelhado não sobe. O modelo LBM validado para chão rugoso é o **iMEM** (Asmuth et al. 2021, Phys.
+  Fluids 33, 105111; Korb et al. 2026, WES 11, 2567): a tensão entra pela velocidade de deslizamento de um
+  bounce-back de parede móvel, amostra no 2º nó filtrada no tempo, direção pela média do 1º nó. Causas
+  comuns: o topo móvel não repõe ρu*²; C_s alto; turbulência junto ao chão ainda não desenvolvida.
+- **C_s do XLB**: o `SmagorinskyLESBGK` usa 36·C_s² onde a forma padrão (Hou et al. 1996) usa 18√2·C_s²;
+  o C_s 0,17 equivale a ~0,20 (+41% de ν_t; conta conferida no código instalado). LES do caso A: C_s 0,1
+  foi a melhor de Gousseau; 0,15 derrubou q_k de 0,65 para 0,34.
+- **Resolução**: b/10 é o piso do AIJ (feito para RANS); LBM-LES do caso A só validado em b/16 e b/32
+  (Han, Ooka & Kikumoto 2020, JWEIA 104277; só resumo). Nenhum caso A publicado em b/10.
+- **KBC e saídas**: contornos inconsistentes, não a colisão; códigos de produção (ProLB, LB-LES aninhado,
+  LatticeUrbanWind) põem **esponja antes da saída**. Turbulência sintética perde até 50% antes do prédio
+  (Lamberti et al. 2018): calibrar v'v' e w'w' na posição do prédio no túnel vazio.
+- **XLB 0.3.2** (última versão): sem chão deslizante, modelo de parede, esponja, C_s ajustável ou
+  viscosidade por célula; refinamento só no backend Neon (só Linux). FP32FP16 existe, mas com 2 buffers e
+  máscara de 27 B/célula o AIJ em b/20 (85 M células) pediria ~11,6 GB. Velocidade não é o gargalo: os
+  ~2500 MLUPS já estão em ~80% do teto da RTX 5070 em D3Q27 FP32.
+- **Opções de reescrita** (detalhes na página): A. consertos em volta do XLB (b/10 no máximo);
+  **B. núcleo LBM próprio em Warp** (um buffer em 16 bits, contornos no kernel, iMEM, esponja, C_s 0,10 na
+  forma padrão; AIJ em b/20 cabe em ~6 GB) — recomendada, em 4 marcos com parada; C. outro código (Linux/
+  copyleft, não recomendado); D. RANS OpenFOAM (CPU, fora do laço; só referência). **Aguardando a escolha
+  do usuário** e a aprovação dos critérios extras (protocolo de Gousseau e piso da VDI com W = 0,06).
+
+## 5a2 — opção B escolhida: núcleo LBM próprio em Warp (2026-12-07)
+O usuário escolheu a opção B e aprovou os critérios extras. Plano, constantes e critérios **fixados antes de
+rodar** (nada é ajustado depois de ver o AIJ; o que não tem fonte está marcado como [sem fonte]).
+
+**Núcleo** (`src/otimiza/modulos/vento/nucleo.py`, sem o XLB): D3Q27, um buffer só (padrão AA:
+passo par lê e escreve na própria célula com as direções trocadas, passo ímpar lê dos vizinhos e escreve
+nos vizinhos; cada posição é lida e escrita pela mesma thread, sem corrida), armazenamento f − w em
+32 bits ou 16 bits, BGK + Smagorinsky na forma padrão (Hou et al. 1996):
+τ = ½(τ0 + √(τ0² + 18√2·C_s²·|Π_neq|/ρ)), **C_s = 0,10** (Gousseau 2013). Força pela diferença exata
+(Kupershtokh). Prédios por máscara com bounce-back no meio do caminho. Camada 0 = chão fantasma (mesma
+grade do `dominio.py`, o `aij.py` não muda). Contornos no próprio kernel:
+- chão e topo: parede (com velocidade, bounce-back de Ladd) ou **tensão imposta** pela velocidade de
+  deslizamento da parede móvel, u_w = 3(F − τ)/ρ (F = fluxo de quantidade de movimento que chega à parede
+  pelos 9 elos; τ = 0 é chão deslizante exato);
+- chão **log (iMEM)** (Asmuth 2021, Korb 2026): u* = κ|Ū_s|/ln(z_s/z0), amostra na camada 2
+  (z_s = 1,5 célula), filtro exponencial no tempo T = z_s/(κu*) (Yang, Park & Moin 2017), direção pela
+  média filtrada da camada 1; κ = 0,41;
+- topo do túnel: tensão = −ρ⟨u'w'⟩ do perfil de entrada no topo (0 no AIJ, ρu*² nos perfis log);
+- entrada: velocidade dada (Zou–He na densidade, equilíbrio na saída do passo); saída: ρ = 1;
+- **esponja** antes da saída: ν_s = ν_max·((x − x_s)/L)², L = 3H, ν_max = 1/6 (τ até ~1) [sem fonte;
+  os códigos de produção usam esponja, mas não publicam o perfil];
+- turbulência de entrada: plano sintético somado por força numa zona gaussiana (x_c, σ) perto da entrada
+  (marco 3), uma calibração só dos ganhos de v'v' e w'w' na posição do prédio no túnel vazio.
+
+**Critérios de aceite** (todos fixados agora):
+- Marco 1 (núcleo): repouso fica em repouso (|u| < 1e-7); Poiseuille periódico com força, curvatura
+  ±1,5% e resíduo do ajuste < 1e-3 (os mesmos de hoje); chão deslizante = metade de um canal com o dobro
+  da altura (±2%); Couette por tensão no topo, inclinação τ/(ρν) ±1%; fluxo de quantidade de movimento
+  exato (ganho por passo = (τ_topo − τ_chão)·A, ±1e-3); paredes por máscara = paredes do domínio
+  (diferença < 1e-6); cavidade de Ghia Re 100/400/1000 com os mesmos `CRITERIOS` e convergência em
+  n = 257; túnel laminar com entrada e saída (u = U ±1%, ρ = 1 ± 1e-3, fluxo saída/entrada = 1 ± 1e-3);
+  Poiseuille em 16 bits com curvatura ±3% (g = 3e-5, u_máx ≈ 0,04; 16 bits guardam (f − w)·2¹⁵ para
+  fugir dos subnormais, como o FP16S do FluidX3D); túnel laminar com chão e topo deslizantes (tensão 0);
+  Ghia e Poiseuille com C_s = 0; MLUPS e memória por célula medidos.
+- Marco 2 (túnel vazio com a entrada do AIJ, chão log): na posição do prédio, U ±10% da entrada de 0,125b
+  a 3,5b; σu ±30% até 2b; ρ = 1 ± 1e-3. O perfil de cidade (z0 = 1 m) é avaliado à parte.
+- Marco 4 (AIJ caso A, b/10 em 32 bits e b/20 em 16 bits): vencer o estado atual no protocolo antigo
+  (U 74 / V 94 / W 88% no total; U 68% a 0,125b; esteira 56–69%); no protocolo de Gousseau vencer
+  67/52/35% (meta q_U ≥ 0,85) e recolamento X_w/b entre 1,4 e 1,9; piso da VDI q ≥ 66% por componente
+  com D = 0,25 e W = 0,06 (normalizado por U_H). 16 × 32 bits em b/10: diferença ≤ 3 pontos.
+
+### Marco 1 — resultado (2026-12-07; `testes/test_vento_nucleo.py`, `scripts/medir_vento_nucleo.py`)
+11 de 13 testes passam; 2 critérios pré-registrados **falham** e estão abertos para decisão do usuário.
+- Passam: repouso; Poiseuille 32 bits (curvatura −0,01%, resíduo 7e-7); máscara = domínio; chão
+  deslizante = meio canal (±2%); Couette por tensão (±1%); fluxo de quantidade de movimento exato (±1e-3)
+  e massa (1e-6); túnel laminar com entrada e saída; memória 109 B/célula (32 bits) e 55 B (16 bits).
+- Ghia (n 129, máx. |Δ|/tampa): Re 100 u 0,005 / v 0,006; Re 400 u 0,008 / v 0,007; Re 1000 u 0,012 /
+  v 0,009 — 4 a 9 vezes abaixo dos limites do XLB (0,02 / 0,05 / 0,08).
+- **Falha 1, convergência em n 257 (Re 1000)**: u cai à metade (0,0122 → 0,0054), mas v_max fica em 0,0093
+  e v_rms cai só 23% (0,0060 → 0,0046; o critério pede < 0,65×). Com 800 k e 1,6 M passos o resultado é o
+  mesmo, então está convergido no tempo. Autoconvergência por estação: em 12 das 15 estações de v o erro
+  cai 5–8× com n 257; nas 4 junto à parede de jusante (x 0,945–0,969, o pico de v) a grade fina se afasta
+  de Ghia (n 129: −0,002 a +0,002; n 257: −0,008 a −0,009; extrapolação de Richardson ≈ −0,012). Sem uma
+  referência espectral (Botella & Peyret 1998) não dá para dizer se o erro ali é da tabela (Ghia tem
+  poucos nós nessa camada) ou do núcleo.
+- **Falha 2, Poiseuille em 16 bits**: curvatura −12% (critério ±3%). Não é defeito de arredondamento (o
+  Warp arredonda para o par mais próximo, como o FluidX3D) nem de subnormais (escala 2¹⁵). O erro cresce com
+  H²/ν em τ = 0,8 (H 8: −1%; 16: −3%; 32: −11%; 64: −37%), mas em τ = 0,53 fica em 0,2–4% (sem ordem: H 16
+  −4%, H 64 −0,3%). O crescimento com o raio confere com Lehmann et al. 2022 (arXiv 2112.08926, Fig. 4–5;
+  lá o FP16C, 1|4|11 bits com conversão própria, é "quase sempre superior" ao FP16S); a dependência com τ
+  não está explicada (lá o erro mínimo fica perto de τ = 1, aqui τ = 0,53 é melhor que 0,8). Conferências
+  extras: Couette por parede móvel em 16 bits (H 32, τ 0,8) erra −2,3% (32 bits: −0,003%); o fluxo de
+  quantidade de movimento em 16 bits fica 2–4e-4 abaixo do exato (32 bits: 3e-6). Ou seja, os 16 bits
+  perdem parte dos incrementos pequenos por passo, que é o que a tensão do chão (marco 2) e a força da
+  turbulência (marco 3) somam. **Fixado agora, antes do marco 2:** o portão do túnel vazio e a calibração
+  dos ganhos rodam no mesmo armazenamento da rodada final em b/20.
+- Velocidade (8,2 M células, RTX 5070): 32 bits 2090 MLUPS (BGK), 2070 (Smagorinsky), 1940 (túnel); 16 bits
+  2045 / 2020 / 1870. O kernel está limitado por conta, não por memória (os 16 bits não aceleram); o XLB
+  fazia ~2500. AIJ em b/20 (85 M células): 8,6 GiB em 32 bits, 4,4 GiB em 16 bits só para o LBM.
+
+### Marco 1 — FP16C (2026-12-07, escolha do usuário: testar o FP16C)
+Implementado como `armazenamento="fp16c"` (1|4|11 bits, viés 15, faixa ±2; ida e volta confere: erro ≤
+meia unidade do último bit nos normais, ≤ 2⁻²⁶ nos subnormais). O mesmo critério pré-registrado (±3%) foi
+aplicado sem mudança:
+- Poiseuille H 32, τ 0,8, g 3e-5: **−5,6%, falha** (FP16S −12%). O bit a mais corta o erro à metade,
+  o que confirma o limite de arredondamento. Varredura: H 16/32/64 em τ 0,8 → −1,3 / −5,0 / −21%
+  (FP16S −2,9 / −11 / −37%); em τ 0,53, o regime do vento → −2,1 / −2,1 / +0,2% (FP16S −4,4 / +0,4 / −0,3%).
+- Couette por parede móvel: −1,1% (FP16S −2,3%). Fluxo de quantidade de movimento partindo do repouso:
+  +1,4e-3 / −1,7e-3 (**pior** que o FP16S, 2–4e-4): perto de zero o FP16C tem passo absoluto 2⁻²⁵ ≈ 3e-8,
+  enquanto o FP16S, escalado por 2¹⁵, desce a ~6e-14.
+- Velocidade: ~1640 MLUPS (FP16S ~2000; a conversão própria custa conta inteira, e o kernel já é limitado
+  por conta). Memória igual: 55 B/célula.
+
+### Decisão: só 32 bits (2026-12-07, escolha do usuário)
+Os dois formatos de 16 bits foram retirados do núcleo e dos testes (os resultados acima ficam como
+registro; o código de 16 bits não foi commitado). Efeitos nos critérios do marco 4,
+anotados antes de rodar: saem "b/20 em 16 bits" e "16 × 32 bits em b/10 ≤ 3 pontos". Em 32 bits o AIJ em
+b/20 com o domínio atual (85 M células) pede 8,6 GiB só do LBM (109 B/célula) mais as médias, e não cabe
+nos 12 GB. No marco 4, o usuário escolhe entre domínio menor em b/20 e o domínio atual em b/16
+(o mínimo validado para LBM, Han et al. 2020); os critérios de acerto do marco 4 não mudam.
+Estado do marco 1 em 32 bits: 11 de 12 testes passam; segue aberta a convergência de v em Ghia (acima).
+
+### Convergência da cavidade contra Botella & Peyret 1998 (critério fixado antes de rodar)
+O usuário escolheu trocar a referência do teste de convergência (não os limites absolutos contra Ghia).
+Botella & Peyret 1998 (Comput. Fluids 27, 421; método espectral, Re 1000) tabelam u na vertical central e
+v na horizontal central. Critério: o mesmo de antes (n 257 < 0,65 × n 129 em u_máx, u_rms, v_máx e v_rms,
+Re 1000), agora contra a tabela deles nas estações deles. Os valores entram em `testes/referencias/vento/`
+só se duas fontes independentes concordarem; se não houver, o teste fica como está e isso é registrado.
+- Fontes (`testes/referencias/vento/botella1998.json`; o artigo pago não foi lido): u por duas transcrições
+  iguais nos 7 dígitos (CSV do repositório IncompressibleCFD, que cita as tabelas 9 e 10; Povitsky 2020,
+  arXiv 1807.04896, tabela A-1); v pelo mesmo CSV e pelo benchmark de Papadopoulos (acenumerics, Re 1000,
+  coluna y = 0,5; ψ mínimo −0,118936603, o mesmo de Botella), também iguais nos 7 dígitos. Tampa em +x.
+- **Resultado: passa.** Núcleo × Botella, n 129 → 257: u_máx 0,0153 → 0,0078; u_rms 0,0078 → 0,0041;
+  v_máx 0,0208 → 0,0102; v_rms 0,0128 → 0,0064 (razão ≈ 0,5 em tudo). Em n 129 o erro contra Botella é
+  maior que contra Ghia (v_máx 0,021 × 0,009): perto da parede de jusante, Ghia e o núcleo em n 129
+  erravam para o mesmo lado, e a grade fina se afastava de Ghia **na direção** da solução espectral.
+  A razão 0,5 (e não 0,25) é compatível com um erro que não cai com a grade, como o de compressibilidade
+  com a tampa fixa em 0,1 [hipótese, não testada].
+- **Marco 1 fechado** (só 32 bits): 12 de 12 testes do núcleo passam.
+
+### Marco 2 — escopo e testes (fixados antes de rodar, 2026-12-07)
+**Ordem:** o portão do túnel vazio (U ±10% de 0,125b a 3,5b; σu ±30% até 2b; ρ) passa para o fim do
+marco 3. Sem turbulência na entrada o escoamento junto ao chão fica quase laminar: o Smagorinsky com
+C_s 0,10 em b/10 dá ν_t ≈ 0,016·u*·Δ a 1,5 célula, ~40× menos que o κu*z que a camada log precisa. Assim,
+o portão mediria a falta da turbulência, não o chão. Os critérios do portão não mudam.
+
+O marco 2 implementa e testa, contra o balanço exato, as peças do chão e do domínio:
+- **Chão log (iMEM):** u* = κ|Ū_s|/ln(z_s/z0), com amostra na camada 2 (z_s = 1,5 célula) e direção dada
+  pela média filtrada da camada 1. Filtro exponencial atualizado a cada par de passos, com
+  ε = 2/T_f e T_f = z_s/(κ·u*_ref) em passos, onde u*_ref é o da entrada. Se a camada 2 for sólida
+  (beiral), a amostra passa para a camada 1, com z_s = 0,5. Colunas com a camada 1 sólida ficam sem tensão.
+  - Teste: canal periódico com tensão τ no topo, em regime permanente. A tensão média do chão deve dar
+    τ (±1%). O |U| filtrado na camada 2 deve dar (√τ/κ)·ln(1,5/z0) (±1%). A direção deve ficar paralela
+    a τ (±1°), com τ na diagonal.
+  - Teste: num beiral, a tensão da coluna sai da camada 1 (±1%).
+- **Esponja:** ν_s(x) = ν_max·((x − x_s)/L)², para ν_max = 1/6.
+  - Teste: o τ0 por coluna confere com a fórmula.
+  - Teste: o túnel laminar uniforme com esponja continua uniforme (u = U ±1%).
+- **Topo com tensão:** já coberto pelo Couette do marco 1. No AIJ, τ_topo = 0, porque o u'w' da entrada
+  zera acima de 7,5b e o topo fica em 12b.
+- **z0 do AIJ:** sai do mesmo ajuste log (z ≤ b) que dá o u* da entrada, ln z0 = −a/b do ajuste. Não é
+  calibrado.
+
+### Marco 2 — resultado (2026-12-07)
+16 de 16 testes do núcleo passam (`testes/test_vento_nucleo.py`, ~60 s): chão log equilibrado com a
+tensão do topo (±1%; amostra na lei log ±1%; direção < 1°), beiral usando a camada 1, perfil da esponja e
+esponja sem perturbar o escoamento uniforme.
+- Ajuste de teste, não de critério: o canal com chão log, partindo do repouso, leva ~600 mil passos para
+  acelerar (tempo de relaxação H·U_s/2τ ≈ 1e5 passos; medido sem oscilar, 0,5% → 99% em 600 k). O teste
+  parte do perfil permanente (lei log + parte linear) e roda 300 mil passos (~3 tempos de relaxação).
+  Para isso, `iniciar` aceita um perfil u(z).
+- z0 do AIJ pelo ajuste log da entrada (6 pontos com z ≤ b): z0/b = 5,3e-5, u*/U_H = 0,035. Em células:
+  0,0005 (b/10), 0,0008 (b/16), 0,0011 (b/20). O chão do túnel do AIJ é quase liso, e o perfil
+  rugoso da entrada vem de montante. Sem calibração; vale o que foi fixado.
+- O túnel vazio com a entrada do AIJ roda no marco 3, como fixado acima.
+
+### Marco 3 — plano e constantes (fixados antes de rodar, 2026-12-07)
+- **Gerador:** o mesmo de `entrada.py`. É o filtro digital de Xie & Castro 2008 com a transformação de
+  Lund, e o alvo (σu, σv, σw, u'w' e T) vem da tabela do AIJ. Ele é atualizado a cada par de passos;
+  por isso a escala T entra em pares, T/2.
+- **Zona de força** (ideia de fonte volumétrica: Schmidt & Breuer 2017): Δu(x, y, z) = G(x)·d(y, z) a
+  cada passo, com d = ganho·U(z)·u'(t) e G gaussiana normalizada, Σ_x G = 1. Uma parcela que atravessa a
+  zona ganha ≈ u', como no plano único antigo. Constantes: σ = 2 células e centro x_c = 8 células
+  (4σ depois da entrada) [sem fonte]. A velocidade devolvida soma Δu/2 também na zona.
+- **Túnel do AIJ no núcleo novo:**
+  - grade: mesmo domínio do `dominio.py` ("padrao" = b/10, b = 10 m), mesmo Re_H = 1e5, C_s 0,10;
+  - entrada com U(z) da tabela; chão log com z0 e u* do ajuste; topo com tensão 0;
+  - esponja: L = 3H antes da saída.
+- **Calibração (uma só):** a 1ª rodada do túnel vazio usa ganhos 1. Os ganhos de v'v' e w'w' viram
+  1/r_k, onde r_k é a média de σ_k(medido)/σ_k(alvo) entre 0,125b e 2b na posição do prédio. O ganho de
+  u fica em 1. A 2ª rodada, com esses ganhos, é a do portão (U ±10% de 0,125b a 3,5b; σu ±30% até 2b;
+  ρ = 1 ± 1e-3). Não há 3ª rodada.
+- **Testes:**
+  - G soma 1, centrada em x_c;
+  - impulso exato: com d constante, num domínio periódico, a quantidade de movimento cresce
+    d·(células de ar no plano y–z) por passo (±1e-3). Correção da expectativa (não do critério): depois
+    de n passos o esperado é (n + ½)·d·A, porque a velocidade física soma Δu/2. A 1ª rodada deu
+    exatamente esse meio passo a mais (+2,5e-3 em n = 200).
+
+### Marco 3 — resultado: o portão falhou (2026-12-07)
+Implementado: a zona de força gaussiana no núcleo (testes de soma 1 e de impulso exato passam; 18/18
+testes do núcleo); `tunel_warp.py` (túnel do AIJ no núcleo novo; 10,6 M células, ~1780 MLUPS com o
+gerador em torch); `scripts/validar_vento_nucleo_aij.py` (calibração e portão).
+- **Calibração (única):** σu/σv/σw medido/alvo entre 0,125b e 2b = 1,057 / 0,990 / 1,052. Ganhos novos:
+  u 1, v 1,010, w 0,951.
+- **Portão** (com esses ganhos, 62 k passos, 370 s): **falha nos três critérios.** U desvia até 55%
+  (0,0625b 0,66; 0,125b 1,14; 0,25b 1,55; 0,5b 0,75; de 1b para cima ±2%). σu até 38% (junto ao chão
+  1,2–1,4×; de 1,5b a 6b 0,73–0,89×). |ρ − 1| até 6,8%. Resultado em `resultados/vento/` (fora do git).
+
+**Diagnóstico depois do portão** (nada foi ajustado):
+- Sem a turbulência o perfil médio fica liso. Com turbulência e chão deslizante, também liso no prédio.
+  O serrilhado junto ao chão só aparece com turbulência e chão log juntos.
+- O balanço de tensões no prédio não é de camada log: a tensão resolvida −⟨u'w'⟩ vale 5 a 16× u*² até
+  a camada 10 (correlação u–w perto de 1), e a tensão total não fica constante.
+- ρ: sem turbulência, |ρ − 1| fica em 2% perto da entrada, no alto (x ≈ 22, camada ≈ 89). Com
+  turbulência, o máximo (5–7%) fica sempre na camada 117 (o topo é a 120), no meio do túnel. Com o topo
+  trocado por parede móvel (só diagnóstico) fica pior (8–11%), então não é a fórmula do topo deslizante.
+- Espectro de ρ no tempo: junto ao topo, 1,3–1,7% rms em períodos de **5 e 32 passos**; no meio do
+  domínio, 0,1%. O 1º modo acústico vertical (416 passos) não aparece. Leitura: instabilidade numérica
+  de alta frequência presa às fronteiras. São os modos "fantasma" (não hidrodinâmicos) do BGK com
+  τ0 = 0,50003, que quase não se amortecem; o Smagorinsky só atua na deformação e não os filtra. O
+  serrilhado junto ao chão pode ter a mesma causa [hipótese, não testada].
+- O que a literatura usa nesse regime: colisão regularizada (Latt & Chopard 2006), regularizada
+  recursiva/híbrida (Malaspinas 2015; Jacob et al. 2018, a do ProLB), cumulantes (Geier et al. 2015) ou
+  entrópica (KBC; a do XLB gerava picos na saída aqui). **Decisão do usuário pendente** (troca a colisão
+  fixada no plano B). Depois de qualquer troca: refazer os testes do marco 1 e a calibração única, com
+  o motivo registrado (mudança numérica depois do portão, não ajuste de nota).
+
+### Colisão regularizada recursiva (escolha do usuário, 2026-12-07; fixado antes de rodar)
+- **Reprodução pequena** (48×48×40, x/y periódicos, chão e topo deslizantes, U = 0,06, ν = 1e-5,
+  C_s 0,10): ruído injetado por 200 passos e depois desligado. Sem fonte, o rms das flutuações **cresce**
+  de 0,0032 (1,2 k passos) a 0,020 (6,2 k), e |ρ − 1| chega a 5%. Com ν = 1e-3 tudo decai. Instabilidade
+  do BGK, confirmada.
+- **Colisão:** regularizada recursiva até a 3ª ordem (Malaspinas 2015; Coreixas et al. 2017 para o
+  D3Q27; a mesma ordem do HRR de Jacob et al. 2018).
+  - f* = f_eq + (1 − 1/τ)·f1 + [f_eq(u + Δu) − f_eq(u)].
+  - f1_i = w_i·[(9/2)·H2_i : a1⁽²⁾ + (27/2)·Σ_{a≠b} H_{aab,i}·a1_{aab} + 27·H_{xyz,i}·a1_{xyz}].
+  - a1⁽²⁾ = Π_neq.
+  - a1_{abc} = u_a·a1_{bc} + u_b·a1_{ac} + u_c·a1_{ab}.
+  - O equilíbrio ganha os mesmos termos de 3ª ordem: a_eq,abc = ρ·u_a·u_b·u_c.
+  - Os 7 polinômios de 3ª ordem são os que o D3Q27 suporta (xxy, xxz, xyy, yyz, xzz, yzz, xyz); H_aaa
+    fica de fora. O τ do Smagorinsky (forma padrão, C_s 0,10) não muda.
+- **Critérios:**
+  - Teste novo: no caso acima, com ν = 1e-5, o rms das flutuações em 6,2 k passos ≤ o de 1,2 k, e
+    |ρ − 1| < 1e-2.
+  - Todos os testes anteriores do núcleo, sem mudar nenhum limite.
+  - Depois, a calibração única e o portão do marco 3 são refeitos. Motivo: mudança numérica depois do
+    portão, não ajuste de nota.
+- **Resultado (2026-12-07): o critério falha.**
+  - Teste novo: passa. O ruído decai e |ρ − 1| fica < 1e-2.
+  - 18 de 19 testes do núcleo passam. Falha a cavidade Re 1000 em n 129 contra Ghia:
+    | | resultado | limite |
+    |---|---|---|
+    | u_máx | 0,074 | 0,080 |
+    | u_rms | 0,038 | 0,034 |
+    | v_máx | 0,084 | 0,038 |
+    | v_rms | 0,048 | 0,021 |
+  - A cavidade não estaciona: roda os 400 k passos, e |u| chega a **1,77× a tampa** junto ao canto de
+    jusante. Isso é defeito, não perda de precisão.
+  - O teste de convergência contra Botella passou **por motivo errado**. Em n 257 os valores ficam iguais
+    aos do BGK (u_rms 0,0043); em n 129 piora 5× (0,0078 → 0,041). A razão ≈ 0,1 vem só da grade grossa
+    ter piorado.
+  - Variantes, só diagnóstico, em n 129 / Re 1000 (τ 0,539), com |u|máx/U depois de 100 k passos:
+    - BGK: 0,95, estacionário.
+    - Regularizada simples de 2ª ordem: 1,76.
+    - Recursiva com equilíbrio de 2ª ordem: 1,77.
+    - Recursiva com a parede fixa vencendo a tampa nos links diagonais do canto: 1,22.
+  - Em n 257 (τ 0,577) não acontece. Leitura: interação da regularização com o bounce-back da tampa
+    móvel, não a álgebra de 3ª ordem. Calibração e portão **não** foram refeitos com esta colisão.
+- **Diagnóstico depois da falha** (só variantes de teste fora do projeto; nada adotado):
+  - **Álgebra no miolo: certa.** Num LBM D3Q27 periódico nos três eixos, em numpy, os vórtices de
+    Taylor–Green decaem a 0,994 do analítico. Vale igual para BGK, regularizada de 2ª ordem e RR3, em
+    τ 0,51 e 0,54, com e sem escoamento médio de 0,06.
+  - **Cavidade Re 1000, n 129:**
+    - RR3 só no miolo e BGK nas células que têm algum link para parede, chão, topo ou máscara:
+      estacionária, |u|máx 0,947 (BGK: 0,947).
+    - RR3 só nas células de parede: 0,946, mas não estaciona.
+    - O jato só aparece com RR3 nos dois lugares juntos.
+  - **Paredes deslizantes com nz = 4** (toda célula toca o chão ou o topo): a RR3 amortece demais um
+    Taylor–Green (sobra 0,013 do esperado; BGK 0,66). A projeção de Hermite leva para a tensão física o
+    erro que o bounce-back cria em Π_neq, e o BGK deixa esse erro nos modos fantasma.
+  - **Variante híbrida** (RR3 no miolo, BGK nas células de parede):
+    - Teste de estabilidade: rms de 0,0024 para 0,0013 e |ρ − 1| 1,8e-4. BGK puro: rms até 0,020,
+      |ρ − 1| 5%.
+    - Os **19 testes do núcleo passam**, sem mudar limite. Cavidade Re 1000 contra Ghia: u_rms 0,0060,
+      v_máx 0,0096. Contra Botella, n 129 → 257: u_rms 0,0078 → 0,0042, os mesmos números do BGK.
+  - Adotar a híbrida muda a colisão pré-registrada: **decisão do usuário**. Alternativas da literatura,
+    mais caras:
+    - contornos regularizados (Latt et al. 2008);
+    - HRR, com a deformação por diferenças finitas (Jacob et al. 2018): mais uma passada e mais memória.
+
+### Colisão híbrida: RR3 no miolo, BGK nas bordas (escolha do usuário, 2026-12-07; fixado antes de rodar)
+- **Regra:** uma célula é "de borda" se algum dos 26 links sai do domínio em x (túnel), bate no chão, no
+  topo ou num sólido da máscara. As de borda colidem com BGK + Smagorinsky; as demais, com RR3 (fórmulas
+  acima). Entrada e saída do túnel não mudam. O τ do Smagorinsky é o mesmo nas duas.
+- **Implementação:** a marca vai num vetor de 1 byte por célula, calculado uma vez ao criar a simulação
+  (110 B/célula; o teste de memória segue com ≤ 112).
+- **Critérios:** os mesmos da RR3. São os 19 testes do núcleo, incluindo o de estabilidade, sem mudar
+  limite. Depois, a calibração única e o portão do marco 3, refeitos com o motivo registrado: mudança
+  numérica depois do portão. A velocidade é só medida, não é critério.
+- **Resultado dos testes: passa.**
+  - 19 de 19 testes do núcleo, incluindo o de estabilidade.
+  - Cavidade contra Ghia, n 129:
+    | Re | u_rms | v_máx |
+    |---|---|---|
+    | 100 | 0,0025 | 0,0059 |
+    | 400 | 0,0036 | 0,0072 |
+    | 1000 | 0,0060 | 0,0096 |
+  - Botella, n 129 → 257: u_rms 0,0078 → 0,0042; v_máx 0,0205 → 0,0103 (razão ≈ 0,5, como no BGK).
+  - Velocidade: ~1370 MLUPS no periódico (BGK: ~2000) e 1280 no túnel (BGK: 1900), cerca de −32%.
+    Memória: 110 B/célula.
+  - Os resultados do portão com o BGK foram guardados em `resultados/vento/bgk/`.
+- **Calibração única refeita** (motivo: mudança numérica depois do portão, não ajuste de nota). 62 k passos,
+  556 s, 1190 MLUPS. Razões σ (u, v, w): 0,75 / 0,80 / 0,47. Ganhos novos: 1 / 1,26 / 2,13.
+- **Portão refeito: falha, mas perto dos três limites.**
+
+  | | limite | BGK | híbrida |
+  |---|---|---|---|
+  | U, 0,125b ≤ z ≤ 3,5b | ±10% | 55% | 12,0% (+12% em 0,25b e 0,5b; −2% de 1b para cima) |
+  | σu, z ≤ 2b | ±30% | 38% | 30,04% (1,30 em 0,25b) |
+  | \|ρ − 1\| | 1e-3 | 6,8% | 0,68% |
+
+  - As duas metades da janela diferem: U em 0,25b é 1,15 na 1ª e 1,09 na 2ª; σu, 1,39 e 1,19. A média
+    ainda não é estacionária com 8 passagens.
+  - O excesso junto ao chão é o mesmo de antes do prédio na etapa A do XLB: +12–15% em 0,25b.
+  - Resultado em `resultados/vento/nucleo_aij_vazio_*.json`; o do BGK em `resultados/vento/bgk/`.
+- **Marco 3 parado para o usuário.** O portão falha por pouco nos três critérios. Nada foi ajustado
+  depois de ver.
+
+### Diagnóstico do excesso junto ao chão (marco 3, híbrida; só diagnóstico, nada adotado)
+Túnel vazio com os ganhos calibrados; média de 3 passagens depois de 2 de transiente; b = 10 células.
+- **U:**
+  - A entrada reproduz o perfil alvo até x = 25. Depois o perfil evolui sem parar.
+  - Em 0,25b, U/U_H vai de 0,712 (x 25) para 0,813 (x 106, o prédio) e 0,886 (x 250).
+  - Na camada 1 cai de 0,64 para 0,49. Entre 3b e 6b cai: 1,237 → 1,172 em 4b.
+- **Tensão:**
+  - O alvo da entrada é −u'w' = u*² (u* do ajuste log da tabela, z0 = 0,5 mm), igual à tensão do chão.
+  - A tensão resolvida no escoamento passa disso: 2,8 u*² em x 12; 8–12 u*² em 1–2b de x 50 em diante.
+  - O chão tira só 1,0–1,3 u*².
+  - Leitura: a tabela tem σu/U_H ≈ 0,2, ou σu ≈ 7u* (camada limite em equilíbrio: ~2,5u*). O perfil
+    medido é bem mais achatado perto do chão (inclinação dU/dln z ≈ 0,08 U_H até 1b) do que acima
+    (≈ 0,25 U_H de 1b a 3b).
+  - A turbulência leva para baixo a tensão compatível com a parte de cima (~10–13 u*²). O chão log, com
+    o u* da parte de baixo, não a absorve, e a quantidade de movimento se acumula junto ao chão
+    [hipótese em teste].
+- **ρ:**
+  - |ρ̄ − 1| médio no tempo: até 4,7e-4.
+  - rms de ρ: 2,1e-3 na entrada (x = 1), 1,0e-3 no prédio, 6,7e-4 perto da saída.
+  - Pressão turbulenta estimada (3σu²): ≈ 5e-4.
+  - O excesso nasce na entrada; suspeita de ondas acústicas da zona de forçamento refletidas na
+    entrada Zou–He [hipótese].
+  - O critério do portão é o extremo instantâneo (0,68%).
+- **Portão por metades:** na 2ª metade da janela, U fica em 9% e σu em 1,19, os dois dentro. Quem falha é
+  a 1ª metade. Falta saber se o excesso ainda está caindo (transiente) ou se para perto de 10%.
+- **Estacionariedade** (mesma semente e ganhos; 2 passagens de transiente e mais 14, média por passagem;
+  só diagnóstico):
+  - Desvio de U no prédio em 0,25b, por passagem: de +1% a +29%, sem tendência.
+    - Média das 14: +11,5% (erro padrão ~2%).
+    - Passagens 3–9: +14%; passagens 10–16: +9%.
+  - σu, desvio máximo por passagem: 14–60%.
+  - Tensão resolvida na camada 20 (2b) no prédio: 5–16 u*², todas as passagens. O chão fica em
+    0,9–1,4 u*².
+  - **Leitura:** é patamar, não transiente. O excesso de ~10–12% em 0,25b fica, e a tensão resolvida
+    segue muito acima da do chão. A variação entre passagens é grande: o portão com 6 passagens de média
+    tem incerteza de ~±3% em U junto ao chão.
+- **Gerador** (sem LBM, 30 k passos, 3 sementes): a covariância u–w sai 1,6–5,8× o alvo nas camadas
+  5–30. É ruído de amostra (correlação pedida −0,03; ~550 amostras independentes) com possível viés
+  para cima. Mesmo assim fica bem abaixo dos ~10 u*² que o escoamento cria. O grosso vem da produção
+  pelo cisalhamento médio.
+- **Previsão para a opção "u* do chão compatível com a turbulência"** (u* = √10·u*_ref, z0 casando U
+  em 1b; z0 sai 0,2 m): U em 0,125b, 0,25b e 1b = −38%, −23% e 0%. Falharia junto ao chão pelo outro
+  lado. O arrasto rugoso distribuído (XLB, commit 506a41f) também falhou.
+- **Decisões do usuário (2026-12-07):**
+  - Perfil: seguir para o marco 4 aceitando a falha registrada do portão. U fica +11% em 0,25b (patamar);
+    de 1b para cima, dentro de 2%.
+  - ρ: deixar como está. Extremo instantâneo 0,68%, média 4,7e-4. A falha fica registrada.
+  - O marco 3 fecha com o portão **não** aprovado e as falhas conhecidas.
+
+### Marco 4 — AIJ caso A com o prédio, b/10 (plano fixado antes de rodar, 2026-12-07)
+- **Rodada:**
+  - Mesmo túnel do marco 3 (413 × 213 × 121, passo 1 m = b/10), agora com o prédio por máscara.
+  - Colisão híbrida, ganhos da calibração única (1 / 1,26 / 2,13), semente 0.
+  - 2 passagens de transiente e **12 de média**, não 6: no túnel vazio a média de 6 passagens oscila ~±3%
+    em U junto ao chão.
+  - Médias no tempo do campo inteiro, nas duas metades e no total. Pontos espelhados em y, como antes.
+- **Notas** (pontos do AIJ, velocidades ÷ U_H da entrada em 2b):
+  1. Protocolo antigo: D 0,25, W 0,08, todos os pontos; total U/V/W, U em 0,125b e esteira. Vencer
+     74 / 94 / 88; U 68% em 0,125b; esteira 56–69%.
+  2. Gousseau 2013: D 0,25, W 0,03; U em todos os pontos, V só nos planos horizontais (0,125b e 1,25b),
+     W só no corte vertical. Vencer 67 / 52 / 35 (meta q_U ≥ 0,85).
+  3. Piso da VDI: D 0,25, W 0,06, todos os pontos, q ≥ 66% por componente.
+- **Recolamento X_w/b** (definição minha; a tabela não define): no eixo (y = 0), na altura 0,125b, é a
+  distância da face de sotavento (x = +0,5b) ao primeiro ponto a jusante onde o U médio passa de negativo
+  para positivo, em b. Alvo: entre 1,4 e 1,9.
+- Depois desta rodada, o usuário escolhe a resolução maior: domínio menor em b/20 ou o atual em b/16.
+- **Resultado em b/10 (2026-12-07):** o núcleo **não vence** o estado anterior (XLB) e falha a maior
+  parte dos critérios. Notas em %, média de 12 passagens (metades: 1ª / 2ª):
+
+  | | núcleo | metades | alvo |
+  |---|---|---|---|
+  | antigo U / V / W | 68 / 91 / 86 | 68–74 / 87–93 / 84 | vencer 74 / 94 / 88 |
+  | antigo U em 0,125b | **75** | 73 / 90 | vencer 68 |
+  | antigo esteira | 54 | 55 / 64 | vencer 56–69 |
+  | Gousseau U / V / W | 63 / 52 / 30 | 65–68 / 32–57 / 29–30 | vencer 67 / 52 / 35 |
+  | VDI U / V / W | **67 / 83 / 75** | 65–69 / 72–85 / 73 | q ≥ 66 |
+  | X_w/b | 2,02 | 2,37 / 1,61 | 1,4–1,9 |
+
+  - Passam: U em 0,125b (75 contra 68) e o piso da VDI nos três componentes (U por 1 ponto).
+  - Empate: Gousseau V (52).
+  - O resto falha.
+  - **As metades diferem muito** (Gousseau V 32 contra 57; X_w/b 2,37 contra 1,61): 6 passagens por
+    metade ainda não dão uma média estável.
+  - As funções de nota foram conferidas: aplicadas ao resultado antigo do XLB, reproduzem 74/94/88,
+    68 em 0,125b, 62 na esteira e 67/52/35. Teste das regras de cada protocolo em `test_vento_nucleo.py`.
+  - Tempo e ρ desta rodada não foram registrados: o pós-processamento caiu duas vezes, e as notas saíram
+    dos campos médios gravados (`resultados/vento/nucleo_aij_predio_medias.pt`, fora do git).
+- **Para o usuário:**
+  - Escolher a resolução maior. Han et al. 2020 só validam LBM-LES do caso A a partir de b/16.
+    - Domínio atual em b/16: ~43 M células, ~4,8 GB, ~2 h por rodada.
+    - Domínio menor em b/20.
+  - Mais passagens de média.
+- **Escolha do usuário (2026-12-07): b/16 no domínio atual**, rodado quando o PC estiver livre. Fixado antes
+  de rodar:
+  - Passo 0,625 m: 659 × 339 × 193 = 43,1 M células, 4,4 GiB do LBM + 1,0 GiB das médias. O limite do
+    túnel para o núcleo sobe para 60 M células (o de 30 M era do XLB, 250 B/célula).
+  - Uma calibração única nova em b/16, pela mesma regra.
+  - Depois, o prédio com 2 + 12 passagens. Mesmas notas, critérios e definição de X_w.
+  - Tempo estimado: ~1 h a calibração e ~2 h o prédio.
+  - Comando: `validar_vento_nucleo_aij.py calibrar --passo 0.625`, depois `predio --passo 0.625`.
+    Arquivos com `_b16`.
