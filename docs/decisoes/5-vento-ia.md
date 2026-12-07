@@ -961,6 +961,35 @@ Túnel vazio com os ganhos calibrados; média de 3 passagens depois de 2 de tran
   - Tempo estimado: ~1 h a calibração e ~2 h o prédio.
   - Comando: `validar_vento_nucleo_aij.py calibrar --passo 0.625`, depois `predio --passo 0.625`.
     Arquivos com `_b16`.
+- **Resultado em b/16 (2026-12-07):**
+  - Calibração: 99 056 passos em 56 min (1273 MLUPS). Razões σ/alvo u 0,81 / v 0,79 / w 0,48, que dão
+    os ganhos novos 1 / 1,27 / 2,09.
+    - Perfil U/U_ref da calibração: 0,97 a 1,06 de 0,125b a 3,5b (em b/10, +11% em 0,25b). O portão em
+      b/16 não foi rodado, então isto é só informação, não aprovação do marco 3.
+  - Prédio: 2 + 12 passagens, 173 356 passos em 99 min (1261 MLUPS). ρ de 0,973 a 1,030 no campo
+    médio.
+  - Notas em % (total; metades 1ª / 2ª), lado a lado com b/10:
+
+  | | b/16 | metades | b/10 | alvo | |
+  |---|---|---|---|---|---|
+  | antigo U | 76 | 77 / 76 | 68 | vencer 74 | **passa** |
+  | antigo V | 78 | 91 / 73 | 91 | vencer 94 | falha |
+  | antigo W | 90 | 90 / 81 | 86 | vencer 88 | **passa** |
+  | antigo U em 0,125b | 72 | 73 / 75 | 75 | vencer 68 | **passa** |
+  | antigo esteira | 65 | 65 / 65 | 54 | vencer 56–69 | dentro da faixa do XLB, não acima |
+  | Gousseau U | 70 | 70 / 73 | 63 | vencer 67 (meta 85) | **passa** (meta não) |
+  | Gousseau V | 35 | 48 / 30 | 52 | vencer 52 | falha |
+  | Gousseau W | 39 | 39 / 35 | 30 | vencer 35 | **passa** |
+  | VDI U / V / W | 75 / 72 / 76 | 73–76 / 68–80 / 70–84 | 67 / 83 / 75 | q ≥ 66 | **passa** |
+  | X_w/b | 1,98 | 1,94 / 2,01 | 2,02 | 1,4–1,9 | falha (por 0,08) |
+
+  - Em b/16 o núcleo vence o XLB em U e W nos dois protocolos e em U a 0,125b. Passa o piso da VDI nos
+    três componentes. U e W melhoram em relação a b/10.
+  - **Falham:** V (antigo 78 contra 94; Gousseau 35 contra 52), a meta q_U ≥ 0,85 e X_w/b (1,98).
+  - **V é o componente instável:** as metades diferem 18 pontos no antigo e no Gousseau. U, W e X_w/b
+    agora ficam estáveis entre as metades. O V é pequeno perto do prédio, então a nota com tolerância
+    W 0,03 é sensível à média de poucas passagens.
+  - A esteira (65) fica dentro da faixa do XLB (56–69). Não a vence.
 
 ## 5a3 (parte 1) — módulo `vento` no núcleo novo (fixado antes de rodar, 2026-12-07)
 Escopo desta parte: rosa dos ventos, K por direção e as métricas de velocidade e Lawson. Ficam para a
