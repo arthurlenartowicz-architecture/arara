@@ -1108,3 +1108,27 @@ parte 2: `delta_cp`, `ventilacao_cruzada`, os campos coloridos e o UTCI local (5
     ~−0,2 a −0,3 citado de memória; a conferir quando houver o texto da referência.
   - O módulo agora tem as 7 métricas do plano. Cp e ventilação saem da mesma simulação do K.
   - Ainda falta: campos coloridos e servidor, painel e GH (5a5).
+
+### 5a3, parte 2c: campos coloridos (registrado antes de rodar)
+
+- **Campos de pedestre** (`vento.campos`), um valor por ponto da grade de 1,5 m que entra nas métricas:
+  - `velocidade_pedestre` (m/s): média anual de v no ponto.
+  - `razao_velocidade` (–): Σ_s freq_s·K_s(ponto) ÷ Σ_s freq_s.
+  - `lawson_sentar`, `lawson_desconforto`, `lawson_inseguro` (%): 100 se o ponto cumpre a regra, senão 0.
+  - Desenho: quadrado de lado `passo` centrado no ponto, em dois triângulos, no chão do projeto + 0,1 m
+    (como o UTCI do térmico). Rótulo `entorno`.
+- **Campo `cp`** (–): Cp de cada triângulo de vidro, média dos setores pesada pela frequência
+  (Σ_s freq_s·Cp_s ÷ Σ_s freq_s). Desenhado no próprio triângulo, rótulo `vidro`.
+- **Cache:** o resultado de `por_setor` fica no `Cache` por variante (geometria, nível, terreno, fração,
+  setores). `avaliar` e `campos` na mesma cache não repetem a simulação.
+- **Critérios (sem GPU, `_simular` trocado por campos fixos):**
+  1. Média por área de cada campo de pedestre, por variante = a métrica do mesmo nome (rel 1e-9).
+  2. `cp` com Cp_s = direção do setor ÷ 360: valor de cada triângulo = Σ freq_s·d_s/360 ÷ Σ freq_s;
+     área total = área de vidro do cubo (160 m²); todos com rótulo `vidro`.
+  3. `avaliar` seguido de `campos` na mesma cache chama `_simular` uma vez por setor com frequência.
+- **Resultado (2026-12-07):** os 3 critérios **passam**.
+  - Para o teste, o K fixo é em faixas de 4 células (0,5 e 6,5), para os pontos caírem nas duas classes de
+    Lawson. A primeira tentativa (rampa de 0,2 a 2,5, depois a 8) deixava todos os pontos numa classe só,
+    porque os pontos ficam no meio do túnel. Só a montagem do teste mudou, não o critério.
+  - `lawson.metricas` agora é a média de `lawson.pontos`, então campo e métrica saem da mesma conta.
+  - `por_setor` sempre calcula o Cp (é barato; o ρ já vem da simulação), para a cache servir aos dois usos.

@@ -13,15 +13,20 @@ def velocidades(K: torch.Tensor, setor: torch.Tensor, v10: torch.Tensor) -> torc
     return K[setor.clamp(min=0)] * (ativo * v10.to(K.device, K.dtype))[:, None]
 
 
-def metricas(K: torch.Tensor, setor: torch.Tensor, v10: torch.Tensor) -> dict[str, float]:
+def pontos(K: torch.Tensor, setor: torch.Tensor, v10: torch.Tensor) -> dict[str, torch.Tensor]:
+    """Valor (P,) de cada métrica por ponto; a média sobre os pontos é a métrica (`metricas`)."""
     v = velocidades(K, setor, v10)
     p4, p10, p15 = ((v > lim).to(v.dtype).mean(0) for lim in (4.0, 10.0, 15.0))
     setor = setor.to(K.device)
     freq = torch.stack([(setor == s).sum() for s in range(K.shape[0])]).to(K.dtype)
     return {
-        "velocidade_pedestre": float(v.mean()),
-        "razao_velocidade": float((freq * K.mean(1)).sum() / freq.sum().clamp(min=1)),
-        "lawson_sentar": 100.0 * float((p4 < 0.05).to(v.dtype).mean()),
-        "lawson_desconforto": 100.0 * float((p10 >= 0.05).to(v.dtype).mean()),
-        "lawson_inseguro": 100.0 * float((p15 > 0.00025).to(v.dtype).mean()),
+        "velocidade_pedestre": v.mean(0),
+        "razao_velocidade": (freq[:, None] * K).sum(0) / freq.sum().clamp(min=1),
+        "lawson_sentar": 100.0 * (p4 < 0.05).to(v.dtype),
+        "lawson_desconforto": 100.0 * (p10 >= 0.05).to(v.dtype),
+        "lawson_inseguro": 100.0 * (p15 > 0.00025).to(v.dtype),
     }
+
+
+def metricas(K: torch.Tensor, setor: torch.Tensor, v10: torch.Tensor) -> dict[str, float]:
+    return {k: float(x.mean()) for k, x in pontos(K, setor, v10).items()}

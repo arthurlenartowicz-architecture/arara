@@ -186,3 +186,74 @@ def test_cp_do_cubo_na_faixa_da_literatura():
     print(f"\ncubo 10 m, vento de oeste, rápido: Cp barlavento {cb:+.3f}, sotavento {cs:+.3f}")
     assert 0.4 <= cb <= 1.0
     assert -0.5 <= cs <= -0.05
+
+
+# ---------- campos coloridos (5a3, parte 2c) ----------
+
+_PEDESTRE = ("velocidade_pedestre", "razao_velocidade", "lawson_sentar", "lawson_desconforto", "lawson_inseguro")
+
+
+def _k_variavel(t, nivel):
+    """K em faixas de 4 células (0,5 e 6,5) ao longo do túnel: pontos em classes de Lawson diferentes."""
+    nx, ny = t.forma[:2]
+    k = np.where(np.arange(nx) % 8 < 4, 0.5, 6.5)[:, None] * np.ones((1, ny))
+    return {"K": k, "rho": np.ones(t.forma)}
+
+
+def test_campos_de_pedestre_tem_media_igual_a_metrica(monkeypatch):
+    from otimiza.modulos.vento import modulo as mv
+    from otimiza.nucleo import motor
+    from otimiza.nucleo.cache import Cache
+    from otimiza.nucleo.cena import CODIGO, CenaLote
+    from otimiza.nucleo.prototipos import predio
+
+    monkeypatch.setattr(mv, "_simular", _k_variavel)
+    cena = CenaLote([predio(10.0, 10.0, 10.0), predio(10.0, 20.0, 25.0)], ler_epw(EPW),
+                    opcoes={"vento": {"terreno": "campo"}})
+    cache = Cache()
+    chaves = ["vento." + k for k in _PEDESTRE]
+    r = motor.avaliar(cena, chaves, "rapido", cache)
+    cs = motor.campos(cena, chaves, "rapido", cache)
+    for c in chaves:
+        f = cs[c]
+        assert f.triangulos.shape == (f.valores.shape[0], 3, 3)
+        assert bool((f.rotulos == CODIGO["entorno"]).all())
+        for iv in range(2):
+            m = f.variante == iv
+            media = float((f.valores[m] * f.areas[m]).sum() / f.areas[m].sum())
+            assert media == pytest.approx(float(r[c][iv]), rel=1e-9, abs=1e-12), c
+    ls = cs["vento.lawson_sentar"].valores
+    assert 0 < int((ls > 0).sum()) < ls.numel()   # o K variável separa as classes
+    z = cs["vento.velocidade_pedestre"].triangulos[..., 2]
+    assert torch.allclose(z, torch.full_like(z, 0.1))
+
+
+def test_campo_cp_pesa_os_setores_pela_frequencia(monkeypatch):
+    from otimiza.modulos.vento import modulo as mv
+    from otimiza.nucleo import motor
+    from otimiza.nucleo.cena import CODIGO
+
+    monkeypatch.setattr(mv, "_simular", _k_variavel)
+    monkeypatch.setattr(mv, "cp_vidros", lambda t, rho, c, n: np.full(len(c), t.direcao / 360.0))
+    cena = _cena_cubo({"terreno": "campo"})
+    f = motor.campos(cena, ["vento.cp"], "rapido")["vento.cp"]
+    rs = rosa.rosa(cena.clima, rosa.SETORES["rapido"])
+    esperado = float((rs.frequencia * rs.centros / 360.0).sum() / rs.frequencia.sum())
+    assert torch.allclose(f.valores, torch.full_like(f.valores, esperado), rtol=1e-9)
+    assert float(f.areas.sum()) == pytest.approx(160.0, rel=1e-9)
+    assert bool((f.rotulos == CODIGO["vidro"]).all())
+
+
+def test_avaliar_e_campos_compartilham_a_simulacao(monkeypatch):
+    from otimiza.modulos.vento import modulo as mv
+    from otimiza.nucleo import motor
+    from otimiza.nucleo.cache import Cache
+
+    chamadas = []
+    monkeypatch.setattr(mv, "_simular", lambda t, nivel: chamadas.append(t.direcao) or _k_variavel(t, nivel))
+    cena = _cena_cubo({"terreno": "campo"})
+    cache = Cache()
+    motor.avaliar(cena, ["vento.velocidade_pedestre", "vento.delta_cp"], "rapido", cache)
+    motor.campos(cena, ["vento.lawson_sentar", "vento.cp"], "rapido", cache)
+    rs = rosa.rosa(cena.clima, rosa.SETORES["rapido"])
+    assert len(chamadas) == int((rs.frequencia > 0).sum())

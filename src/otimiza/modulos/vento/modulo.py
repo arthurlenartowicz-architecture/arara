@@ -15,7 +15,8 @@ from otimiza.modulos.vento import dominio, lawson, rosa, voxel
 from otimiza.modulos.vento.tunel_warp import Z_PEDESTRE, simular_media
 from otimiza.nucleo.cena import CODIGO
 from otimiza.nucleo.geometria import normais_e_areas
-from otimiza.nucleo.contrato import Metrica, Modulo, registrar
+from otimiza.nucleo.cache import impressao
+from otimiza.nucleo.contrato import Campo, CampoInfo, Metrica, Modulo, registrar
 
 PASSAGENS = {"rapido": (2.0, 1.0), "padrao": (3.0, 2.0), "validacao": (3.0, 2.0)}   # (média, transiente)
 _PROJETO = ("fachada", "vidro", "cobertura")
@@ -133,16 +134,16 @@ def _perto_de_solido(t: dominio.Tunel, f: np.ndarray) -> np.ndarray:
     return perto | fora
 
 
-def por_setor(v, rs: rosa.Rosa, nivel: str, terreno: str, fracao: float = FRACAO_OPERAVEL,
-              com_cp: bool = True) -> dict:
-    """K (S, P) nos pontos de pedestre válidos, ΔCp (S,) e área efetiva das aberturas em série A_ef (S,)
-    de cada setor da variante `v`."""
+def por_setor(v, rs: rosa.Rosa, nivel: str, terreno: str, fracao: float = FRACAO_OPERAVEL) -> dict:
+    """Por setor da variante `v`: K (S, P) nos pontos de pedestre válidos (`pontos` (P, 3), grade de lado
+    `passo`), Cp de cada vidro (S, G), ΔCp (S,) e área efetiva das aberturas em série A_ef (S,)."""
     vert, faces = _envoltoria(v)
     centros, normais, areas = _vidros(v)
     tuneis, campos = [], []
     S = len(rs.centros)
     dcp = np.zeros(S)
     aef = np.zeros(S)
+    cp = np.zeros((S, len(areas)))
     for s, d in enumerate(rs.centros.tolist()):
         t = dominio.montar_tunel(vert, faces, d, nivel, terreno=terreno)
         tuneis.append(t)
@@ -152,8 +153,9 @@ def por_setor(v, rs: rosa.Rosa, nivel: str, terreno: str, fracao: float = FRACAO
         if float(rs.frequencia[s]) > 0:
             r = _simular(t, nivel)
             campos.append(r["K"])
-            if com_cp and r.get("rho") is not None and len(areas):
-                dcp[s] = _dcp(cp_vidros(t, r["rho"], centros, normais), areas, bar, sot)
+            if r.get("rho") is not None and len(areas):
+                cp[s] = cp_vidros(t, r["rho"], centros, normais)
+                dcp[s] = _dcp(cp[s], areas, bar, sot)
         else:
             campos.append(None)
     pontos = _pontos(v, tuneis[0].passo)
@@ -164,7 +166,19 @@ def por_setor(v, rs: rosa.Rosa, nivel: str, terreno: str, fracao: float = FRACAO
         if c is not None:
             K[s] = _bilinear(c, f[ok])
     return {"K": torch.as_tensor(K, dtype=torch.float64), "dcp": torch.as_tensor(dcp), "aef": torch.as_tensor(aef),
+            "cp": torch.as_tensor(cp), "pontos": torch.as_tensor(pontos[ok]), "passo": tuneis[0].passo,
             "altura": tuneis[0].altura}
+
+
+def _quadrados(pontos: torch.Tensor, passo: float) -> torch.Tensor:
+    """(2P, 3, 3) dois triângulos por ponto: quadrado de lado `passo` no chão (+ 0,1 m)."""
+    h = passo / 2
+    x, y = pontos[:, 0], pontos[:, 1]
+    z = pontos[:, 2] - Z_PEDESTRE + 0.1
+    c = [torch.stack([x + dx, y + dy, z], 1) for dx, dy in ((-h, -h), (h, -h), (h, h), (-h, h))]
+    t1 = torch.stack([c[0], c[1], c[2]], 1)
+    t2 = torch.stack([c[0], c[2], c[3]], 1)
+    return torch.stack([t1, t2], 1).reshape(-1, 3, 3)
 
 
 def ventilacao(dcp: torch.Tensor, aef: torch.Tensor, setor: torch.Tensor, u_h: torch.Tensor,
@@ -190,22 +204,43 @@ class Vento(Modulo):
         "ventilacao_cruzada": Metrica("trocas/h", "max", "orifício Q = C_d·A_ef·U_H·√ΔCp, horas ocupadas"),
     }
 
-    def avaliar(self, cena, cache, metricas: set[str], nivel: str = "padrao") -> dict[str, torch.Tensor]:
+    campos_info = {
+        "velocidade_pedestre": CampoInfo("m/s", "velocidade média anual a 1,5 m (desenhada no chão + 0,1 m)"),
+        "razao_velocidade": CampoInfo("–", "K a 1,5 m, ponderado pela frequência das direções"),
+        "lawson_sentar": CampoInfo("%", "100 onde P(v > 4 m/s) < 5% (LDDC de Lawson)"),
+        "lawson_desconforto": CampoInfo("%", "100 onde P(v > 10 m/s) ≥ 5%"),
+        "lawson_inseguro": CampoInfo("%", "100 onde P(v > 15 m/s) > 0,025%"),
+        "cp": CampoInfo("–", "Cp de cada vidro, média dos setores pesada pela frequência"),
+    }
+
+    def _setup(self, cena, nivel):
         from otimiza.modulos.termico import rc
-        from otimiza.modulos.termico.zona import geometria_rc
 
         op = cena.opcoes.get("vento", {}) or {}
         terreno = op.get("terreno", "cidade")
         fracao = float(op.get("fracao_operavel", FRACAO_OPERAVEL))
         rs = rosa.rosa(cena.clima, int(op.get("setores", rosa.SETORES[nivel])))
         v10 = rc.vento_local(rs.v10, torch.tensor([10.0], dtype=torch.float64), terreno)[0]
+        return terreno, fracao, rs, v10
+
+    @staticmethod
+    def _por_setor(cache, v, rs, nivel, terreno, fracao):
+        chave = ("vento_setor", impressao(v.vertices, v.faces, v.rotulos, rs.centros, rs.frequencia > 0),
+                 nivel, terreno, fracao)
+        return cache.obter(chave, lambda: por_setor(v, rs, nivel, terreno, fracao))
+
+    def avaliar(self, cena, cache, metricas: set[str], nivel: str = "padrao") -> dict[str, torch.Tensor]:
+        from otimiza.modulos.termico import rc
+        from otimiza.modulos.termico.zona import geometria_rc
+
+        terreno, fracao, rs, v10 = self._setup(cena, nivel)
         com_cp = bool(metricas & _CP)
         if com_cp:
             volumes = geometria_rc(cena)["volume"].double().cpu()
             ocupado = rc.ocupacao(rc.Programa())
         res = {m: [] for m in metricas}
         for iv, v in enumerate(cena.variantes):
-            ps = por_setor(v, rs, nivel, terreno, fracao, com_cp)
+            ps = self._por_setor(cache, v, rs, nivel, terreno, fracao)
             r = lawson.metricas(ps["K"], rs.setor, v10)
             if com_cp:
                 freq = rs.frequencia
@@ -216,6 +251,44 @@ class Vento(Modulo):
             for m in metricas:
                 res[m].append(r[m])
         return {m: torch.tensor(x, dtype=torch.float64, device=cena.device) for m, x in res.items()}
+
+    def campos(self, cena, cache, nomes: set[str], nivel: str = "padrao") -> dict[str, Campo]:
+        """Pedestre: um quadrado (2 triângulos) por ponto, no chão + 0,1 m; `cp`: os triângulos de vidro."""
+        terreno, fracao, rs, v10 = self._setup(cena, nivel)
+        partes = {n: ([], [], [], [], []) for n in nomes}   # triângulos, valores, áreas, variante, rótulos
+        for iv, v in enumerate(cena.variantes):
+            ps = self._por_setor(cache, v, rs, nivel, terreno, fracao)
+            ped = nomes - {"cp"}
+            if ped:
+                val = lawson.pontos(ps["K"], rs.setor, v10)
+                tri = _quadrados(ps["pontos"], ps["passo"])
+                n = tri.shape[0]
+                for nome in ped:
+                    for lst, x in zip(partes[nome], (tri, val[nome].repeat_interleave(2),
+                                                     torch.full((n,), ps["passo"] ** 2 / 2, dtype=torch.float64),
+                                                     torch.full((n,), iv), torch.full((n,), CODIGO["entorno"]))):
+                        lst.append(x)
+            if "cp" in nomes:
+                m = v.rotulos == CODIGO["vidro"]
+                vert = v.vertices.detach().cpu().double()
+                f = v.faces[m].cpu()
+                _, a = normais_e_areas(vert, f)
+                freq = rs.frequencia.double()
+                cp = (freq[:, None] * ps["cp"]).sum(0) / freq.sum().clamp(min=1e-30)
+                n = f.shape[0]
+                for lst, x in zip(partes["cp"], (vert[f], cp, a.double(), torch.full((n,), iv),
+                                                 torch.full((n,), CODIGO["vidro"]))):
+                    lst.append(x)
+        r = {}
+        for nome, (tri, val, area, var, rot) in partes.items():
+            if not tri:
+                z = torch.zeros(0, dtype=torch.float64)
+                r[nome] = Campo(self.campos_info[nome].unidade, torch.zeros(0, 3, 3, dtype=torch.float64),
+                                z, z, z.long(), z.long())
+                continue
+            r[nome] = Campo(self.campos_info[nome].unidade, torch.cat(tri).double(), torch.cat(val).double(),
+                            torch.cat(area).double(), torch.cat(var).long(), torch.cat(rot).long())
+        return r
 
 
 VENTO = registrar(Vento())
