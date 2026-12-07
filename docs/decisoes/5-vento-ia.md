@@ -1014,3 +1014,22 @@ parte 2: `delta_cp`, `ventilacao_cruzada`, os campos coloridos e o UTCI local (5
     caminho.
   - O módulo `vento` (registro no motor) **não foi feito** ainda. Ficou para depois dessa decisão, para
     não ligar ao otimizador um K que ainda falha.
+- **Modelo de parede por comprimento de mistura** (escolha do usuário, 2026-12-07; fixado antes de rodar):
+  - Comprimento do modelo de turbulência por camada: l(z) = max(C_s·Δ, κz/(1 + κz/λ)).
+    - z = altura do centro da camada em células.
+    - Blackadar, com λ = 0,1·z_topo ≈ 0,6H.
+    - Na forma padrão do Smagorinsky, C_s² vira l(z)² na fórmula de τ.
+  - Junto ao chão dá ν_t ≈ (κz)²|S| = κu*z, a viscosidade de uma camada log. Acima vira LES com C_s 0,10
+    só quando κz/(1 + κz/λ) < C_s (nunca, para λ ≈ 6 células). Na prática é um modelo de comprimento de
+    mistura em toda a altura, com o C_s como piso.
+  - Só no túnel do módulo `vento` (`k_pedestre`). O AIJ e os testes do núcleo não mudam: a opção é
+    desligada por padrão.
+  - Limitação: só a distância ao chão entra (não a distância às fachadas).
+  - Critérios: o mesmo teste do K sem prédio (±15% da lei log a 1,5 m) e todos os testes do núcleo sem
+    mudar limite.
+  - **Resultado: passa.** K sem prédio a 1,5 m = 0,706 contra 0,676 da lei log (+4,4%; sem o modelo era
+    0,530, −22%).
+  - Os 21 testes do núcleo passam sem mudar limite; a opção é desligada por padrão.
+  - O teste do K deixou de ser `xfail`.
+  - Pendente da parte 2: ligar o módulo ao motor (`registrar`, pontos de pedestre, setores por nível),
+    `delta_cp`, `ventilacao_cruzada`, campos e um caso com prédio.

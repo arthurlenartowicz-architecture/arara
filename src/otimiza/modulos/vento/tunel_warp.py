@@ -34,7 +34,7 @@ def ajuste_log(d: dict) -> tuple[float, float]:
 
 
 def preparar(t: dominio.Tunel, ganhos=(1.0, 1.0, 1.0), semente: int = 0, re_h: float = RE_H,
-             cs: float = CS) -> tuple[Simulacao, dict]:
+             cs: float = CS, mistura: float | None = None) -> tuple[Simulacao, dict]:
     """Simulação pronta (perfil em todo o túnel, gerador ligado). `ganhos` multiplicam σu, σv, σw do
     alvo (u'w' não muda)."""
     from otimiza.modulos.vento import entrada
@@ -58,7 +58,7 @@ def preparar(t: dominio.Tunel, ganhos=(1.0, 1.0, 1.0), semente: int = 0, re_h: f
                      topo="tensao", tau_topo=tau_topo)
     L = ESPONJA_H * t.altura / t.passo
     sim = Simulacao(t.forma, nu, solido=t.solido.cpu().numpy(), contornos=cont, cs=cs,
-                    esponja=(nx - L, L))
+                    esponja=(nx - L, L), mistura=mistura)
     perfil = np.zeros((3, nz), dtype=np.float32)
     perfil[0] = u.numpy()
     sim.impor_entrada(np.broadcast_to(perfil[:, None, :], (3, ny, nz)))
@@ -255,7 +255,7 @@ def k_pedestre(t: dominio.Tunel, passagens: float = 3.0, transiente: float = 1.0
     """(nx, ny) K a 1,5 m: |ū horizontal| médio no tempo ÷ velocidade do perfil de entrada a 10 m.
     Chão log com o z0 do terreno (limitado a 0,4 passo), entrada log com turbulência sintética."""
     t.chao = "rugoso"
-    sim, _ = preparar(t, (1.0, 1.0, 1.0), semente)
+    sim, _ = preparar(t, (1.0, 1.0, 1.0), semente, mistura=0.1 * t.z_topo / t.passo)
     nx, ny, nz = t.forma
     passagem = int(math.ceil(nx / float(t.perfil(t.altura))))
     sim.avancar(int(passagem * transiente) // 2 * 2)

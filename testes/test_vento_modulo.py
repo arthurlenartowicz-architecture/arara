@@ -52,10 +52,8 @@ def test_lawson_contra_conta_a_mao():
     assert lawson.metricas(K2, setor, v10)["lawson_inseguro"] == pytest.approx(100 / 3)
 
 
-@pytest.mark.xfail(strict=True, reason="falha conhecida (5a3 parte 1): em H/10 o ar junto ao chão freia, "
-                   "K 0,53 contra 0,68; ver docs/decisoes/5-vento-ia.md")
 def test_k_sem_predio_segue_a_lei_log():
-    """Terreno 'campo' sem prédio: K a 1,5 m = ln((1,5 + z0)/z0) / ln((10 + z0)/z0) do perfil de entrada,
+    """Terreno 'campo' sem prédio, com o comprimento de mistura junto ao chão: K a 1,5 m = ln((1,5 + z0)/z0) / ln((10 + z0)/z0) do perfil de entrada,
     ±15% (o perfil se desenvolve junto ao chão; ver o AIJ vazio)."""
     from otimiza.modulos.vento import dominio, tunel_warp
 

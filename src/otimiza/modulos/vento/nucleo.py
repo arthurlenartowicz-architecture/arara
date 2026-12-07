@@ -207,7 +207,7 @@ def _uc(i: int, u: wp.vec3) -> float:
 
 @wp.kernel
 def _passo(A: wp.array2d(dtype=wp.float32), flag: wp.array(dtype=wp.uint8), nx: int, ny: int, nz: int,
-           impar: int, periodico_x: int, tau0_x: wp.array(dtype=wp.float32), cs2c: float,
+           impar: int, periodico_x: int, tau0_x: wp.array(dtype=wp.float32), cs2c_z: wp.array(dtype=wp.float32),
            g: wp.vec3, com_forca: int, chao_tipo: int, u_chao: wp.vec3,
            tau_chao: wp.array(dtype=wp.vec2), topo_tipo: int, u_topo: wp.vec3, tau_topo: wp.vec2,
            u_in: wp.array(dtype=wp.vec3), zona: int, G_x: wp.array(dtype=wp.float32),
@@ -263,7 +263,7 @@ def _passo(A: wp.array2d(dtype=wp.float32), flag: wp.array(dtype=wp.uint8), nx: 
     dU = g
     if zona != 0:
         dU = g + G_x[x] * du[y + ny * z]
-    fs = _colidir(ft, tipo, tau0_x[x], cs2c, dU, com_forca, uin, int(borda[n]))
+    fs = _colidir(ft, tipo, tau0_x[x], cs2c_z[z], dU, com_forca, uin, int(borda[n]))
 
     if impar == 0:
         for i in range(27):
@@ -434,7 +434,10 @@ class Simulacao:
     GRUPO = 50                                     # pares de passos por grafo CUDA
 
     def __init__(self, forma, nu: float, solido=None, contornos: Contornos | None = None, cs: float = 0.10,
-                 forca=(0.0, 0.0, 0.0), esponja=None, dispositivo: str = "cuda:0"):
+                 forca=(0.0, 0.0, 0.0), esponja=None, dispositivo: str = "cuda:0",
+                 mistura: float | None = None):
+        """`mistura`: λ (células) do comprimento de mistura de Blackadar junto ao chão,
+        l(z) = max(C_s, κz/(1 + κz/λ)); None = Smagorinsky puro (5-vento-ia.md, 5a3)."""
         self.forma = nx, ny, nz = tuple(int(v) for v in forma)
         self.celulas = nx * ny * nz
         self.contornos = c = contornos or Contornos()
@@ -463,6 +466,12 @@ class Simulacao:
             nu_x += np.where(x >= x_s, NU_ESPONJA * ((x - x_s) / comp) ** 2, 0.0)
         self.tau0_x = wp.array((0.5 + 3.0 * nu_x).astype(np.float32), device=self.disp)
         self.cs2c = 18.0 * math.sqrt(2.0) * cs * cs
+        l2 = np.full(nz, cs * cs)                  # comprimento do modelo² por camada (células²)
+        if mistura is not None:                    # comprimento de mistura de Blackadar junto ao chão
+            kz = KAPPA * (np.arange(nz) - 0.5)
+            l2 = np.maximum(l2, (kz / (1.0 + kz / mistura)) ** 2)
+            l2[0] = cs * cs
+        self.cs2c_z = wp.array((18.0 * math.sqrt(2.0) * l2).astype(np.float32), device=self.disp)
         self.g = wp.vec3(*(float(v) for v in forca))
         self.tau_chao = wp.array(np.tile(np.asarray(c.tau_chao, dtype=np.float32), (nx * ny, 1)),
                                  dtype=wp.vec2, device=self.disp)
@@ -532,7 +541,7 @@ class Simulacao:
     # ----- passos -----
     def _argumentos(self, impar: int) -> list:
         c, (nx, ny, nz) = self.contornos, self.forma
-        return [self.A, self.flag, nx, ny, nz, impar, int(c.x == "periodico"), self.tau0_x, self.cs2c,
+        return [self.A, self.flag, nx, ny, nz, impar, int(c.x == "periodico"), self.tau0_x, self.cs2c_z,
                 self.g, int(self.zona != 0 or any(v != 0 for v in self.g)), _TIPOS_CHAO[c.chao], wp.vec3(*c.u_chao),
                 self.tau_chao, _TIPOS_TOPO[c.topo], wp.vec3(*c.u_topo), wp.vec2(*c.tau_topo), self.u_in,
                 self.zona, self.G_x, self.du, self.borda]
