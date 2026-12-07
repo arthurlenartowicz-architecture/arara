@@ -66,3 +66,68 @@ def test_k_sem_predio_segue_a_lei_log():
     meio = k[nx // 4: nx // 2].mean()                    # depois da zona de forçamento, antes da esponja
     print(f"\nK a 1,5 m sem prédio: {meio:.3f} (lei log {esperado:.3f}); forma {t.forma}")
     assert abs(meio / esperado - 1) < 0.15
+
+
+# ---------- módulo no motor (5a3, parte 2a) ----------
+
+def _cena_predio(altura=10.0, opcoes=None):
+    from otimiza.nucleo.cena import CenaLote
+    from otimiza.nucleo.prototipos import predio
+    return CenaLote([predio(10.0, 10.0, altura)], ler_epw(EPW), opcoes={"vento": opcoes or {}})
+
+
+def test_modulo_registrado():
+    import otimiza.modulos.vento  # noqa: F401
+    from otimiza.nucleo.contrato import modulo
+    m = modulo("vento")
+    assert set(m.metricas) == {"velocidade_pedestre", "razao_velocidade", "lawson_sentar",
+                               "lawson_desconforto", "lawson_inseguro"}
+    assert m.depende_de == ()
+
+
+def test_metricas_com_k_constante_batem_com_a_conta_direta(monkeypatch):
+    """K = 0,7 em todo ponto e setor: v(h) = 0,7·V10_local(h) fora da calmaria."""
+    import torch as T
+
+    from otimiza.modulos.termico.rc import vento_local
+    from otimiza.modulos.vento import modulo as mv
+    from otimiza.nucleo import motor
+
+    monkeypatch.setattr(mv, "_k_plano", lambda t, nivel: T.full(t.forma[:2], 0.7, dtype=T.float64))
+    cena = _cena_predio(opcoes={"terreno": "campo"})
+    nomes = ["vento." + k for k in mv.Vento.metricas]
+    r = motor.avaliar(cena, nomes, "rapido")
+    c = cena.clima
+    v10 = vento_local(c["vento_velocidade"].double(), T.tensor([10.0]), "campo")[0]
+    v = 0.7 * v10 * (c["vento_velocidade"] >= rosa.CALMARIA).double()
+    assert r["vento.velocidade_pedestre"].shape == (1,)
+    assert float(r["vento.velocidade_pedestre"][0]) == pytest.approx(float(v.mean()), rel=1e-6)
+    assert float(r["vento.razao_velocidade"][0]) == pytest.approx(0.7, rel=1e-6)
+    p4, p10, p15 = (float((v > lim).double().mean()) for lim in (4.0, 10.0, 15.0))
+    assert float(r["vento.lawson_sentar"][0]) == (100.0 if p4 < 0.05 else 0.0)
+    assert float(r["vento.lawson_desconforto"][0]) == (100.0 if p10 >= 0.05 else 0.0)
+    assert float(r["vento.lawson_inseguro"][0]) == (100.0 if p15 > 0.00025 else 0.0)
+
+
+def test_predio_isolado_no_nucleo():
+    from otimiza.modulos.vento import modulo as mv
+    from otimiza.nucleo import motor
+
+    cena = _cena_predio(opcoes={"terreno": "campo"})
+    r = motor.avaliar(cena, ["vento.razao_velocidade", "vento.velocidade_pedestre"], "rapido")
+    k = float(r["vento.razao_velocidade"][0])
+    print(f"\nprédio 10 m, rápido: K médio {k:.3f}, v média {float(r['vento.velocidade_pedestre'][0]):.2f} m/s")
+    assert 0.0 < k < 2.0
+    # esteira × barlavento num setor (oeste): no túnel o vento corre em +x
+    from otimiza.modulos.vento import dominio
+    vert, faces = mv._envoltoria(cena.variantes[0])
+    t = dominio.montar_tunel(vert, faces, 270.0, "rapido", terreno="campo")
+    kp = mv._k_plano(t, "rapido").cpu().numpy()
+    sol = t.solido[:, :, 2].cpu().numpy()
+    ix = np.nonzero(sol.any(1))[0]
+    jy = np.nonzero(sol.any(0))[0]
+    duas_h = int(round(20.0 / t.passo))
+    bar = kp[max(ix.min() - duas_h, 0): ix.min() - 1, jy].mean()
+    est = kp[ix.max() + 2: ix.max() + duas_h + 1, jy].mean()
+    print(f"forma {t.forma}; K barlavento {bar:.3f}, esteira {est:.3f}")
+    assert est < bar

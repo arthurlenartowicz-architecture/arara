@@ -1033,3 +1033,39 @@ parte 2: `delta_cp`, `ventilacao_cruzada`, os campos coloridos e o UTCI local (5
   - O teste do K deixou de ser `xfail`.
   - Pendente da parte 2: ligar o módulo ao motor (`registrar`, pontos de pedestre, setores por nível),
     `delta_cp`, `ventilacao_cruzada`, campos e um caso com prédio.
+
+### 5a3 (parte 2a) — módulo `vento` ligado ao motor (fixado antes de rodar, 2026-12-07)
+- `vento/modulo.py` registra o `Vento` (`depende_de = ()`) com as 5 métricas da parte 1. Importar
+  `otimiza.modulos.vento` registra o módulo.
+- O servidor e o painel ficam para a 5a5. Ligar no servidor expõe métricas novas ao cliente C#, e
+  isso é da 5a5.
+- **Opções** (`cena.opcoes["vento"]`):
+  - `terreno`: padrão "cidade".
+  - `setores`: padrão por nível, 4 / 8 / 16.
+  - Setores sem nenhuma hora não são simulados.
+- **Por variante:**
+  - Túnel com as faces da envoltória (fachada, vidro, cobertura, contexto, entorno).
+  - Um `k_pedestre` por setor, com a geometria girada para o centro do setor.
+  - Passagens: rápido 1 + 2; padrão e validação 2 + 3.
+- **Pontos de pedestre:**
+  - Grade em coordenadas do mundo a 1,5 m, com espaçamento igual ao passo do nível.
+  - Cobre a caixa das faces do projeto (fachada, vidro, cobertura) ampliada em H para cada lado.
+  - Fica de fora o ponto cuja célula, ou uma das 8 vizinhas no plano, é sólida em qualquer setor.
+  - K de cada ponto por interpolação bilinear no plano de 1,5 m.
+- **Vento local a 10 m:** `termico.rc.vento_local(v10, 10 m, terreno)`.
+- **Testes:**
+  1. Com o K trocado por uma constante (sem GPU), as 5 métricas batem com a conta direta sobre o EPW.
+  2. Prédio de 10 m isolado, rápido, campo, 4 setores. As métricas saem uma por variante; 0 < K < 2;
+     na esteira (até 2H a sotavento, no eixo) o K médio é menor que a barlavento (até 2H antes).
+- **Resultado (2026-12-07):**
+  - Registro e métricas declaradas: passa.
+  - K constante (0,7) contra a conta direta sobre o EPW: **passa** nas 5 métricas (rel 1e-6).
+  - Prédio de 10 m isolado, rápido, campo, 4 setores: **passa**.
+    - K médio a 1,5 m em volta do prédio: 0,470. Velocidade média: 1,01 m/s.
+    - No setor oeste, a até 2H do prédio no eixo: K 0,427 a barlavento e 0,125 na esteira.
+    - Leva ~75 s por variante (4 setores, túnel de 213 × 113 × 61).
+  - Ainda falta (parte 2b):
+    - `delta_cp` e `ventilacao_cruzada`;
+    - campos coloridos;
+    - servidor, painel e GH (5a5);
+    - um caso com prédio contra uma referência publicada de K de pedestre.
