@@ -81,7 +81,7 @@ def test_modulo_registrado():
     from otimiza.nucleo.contrato import modulo
     m = modulo("vento")
     assert set(m.metricas) == {"velocidade_pedestre", "razao_velocidade", "lawson_sentar",
-                               "lawson_desconforto", "lawson_inseguro"}
+                               "lawson_desconforto", "lawson_inseguro", "delta_cp", "ventilacao_cruzada"}
     assert m.depende_de == ()
 
 
@@ -93,9 +93,10 @@ def test_metricas_com_k_constante_batem_com_a_conta_direta(monkeypatch):
     from otimiza.modulos.vento import modulo as mv
     from otimiza.nucleo import motor
 
-    monkeypatch.setattr(mv, "_k_plano", lambda t, nivel: T.full(t.forma[:2], 0.7, dtype=T.float64))
+    monkeypatch.setattr(mv, "_simular", lambda t, nivel: {"K": np.full(t.forma[:2], 0.7), "rho": None})
     cena = _cena_predio(opcoes={"terreno": "campo"})
-    nomes = ["vento." + k for k in mv.Vento.metricas]
+    nomes = ["vento." + k for k in ("velocidade_pedestre", "razao_velocidade", "lawson_sentar",
+                                     "lawson_desconforto", "lawson_inseguro")]
     r = motor.avaliar(cena, nomes, "rapido")
     c = cena.clima
     v10 = vento_local(c["vento_velocidade"].double(), T.tensor([10.0]), "campo")[0]
@@ -122,7 +123,7 @@ def test_predio_isolado_no_nucleo():
     from otimiza.modulos.vento import dominio
     vert, faces = mv._envoltoria(cena.variantes[0])
     t = dominio.montar_tunel(vert, faces, 270.0, "rapido", terreno="campo")
-    kp = mv._k_plano(t, "rapido").cpu().numpy()
+    kp = mv._simular(t, "rapido")["K"]
     sol = t.solido[:, :, 2].cpu().numpy()
     ix = np.nonzero(sol.any(1))[0]
     jy = np.nonzero(sol.any(0))[0]
@@ -131,3 +132,57 @@ def test_predio_isolado_no_nucleo():
     est = kp[ix.max() + 2: ix.max() + duas_h + 1, jy].mean()
     print(f"forma {t.forma}; K barlavento {bar:.3f}, esteira {est:.3f}")
     assert est < bar
+
+
+# ---------- Cp e ventilação cruzada (5a3, parte 2b) ----------
+
+JANELAS = {"N": 0.4, "L": 0.4, "S": 0.4, "O": 0.4}
+
+
+def _cena_cubo(opcoes=None):
+    from otimiza.nucleo.cena import CenaLote
+    from otimiza.nucleo.prototipos import predio
+    return CenaLote([predio(10.0, 10.0, 10.0, janelas=JANELAS)], ler_epw(EPW), opcoes={"vento": opcoes or {}})
+
+
+def test_delta_cp_e_ventilacao_contra_o_orificio(monkeypatch):
+    """ΔCp = 0,5 em todo setor: Q = 0,6·A_ef·U_H·√0,5; cubo 10 m, janelas de 40% nas 4 faces, metade abre:
+    20 m² de cada lado, A_ef = 20/√2; 1000 m³; média nas horas ocupadas, calmaria = 0."""
+    import torch as T
+
+    from otimiza.modulos.termico import rc
+    from otimiza.modulos.vento import modulo as mv
+    from otimiza.nucleo import motor
+
+    monkeypatch.setattr(mv, "_simular", lambda t, nivel: {"K": np.full(t.forma[:2], 0.7),
+                                                         "rho": np.ones(t.forma)})
+    monkeypatch.setattr(mv, "cp_vidros", lambda t, rho, c, n: np.zeros(len(c)))
+    monkeypatch.setattr(mv, "_dcp", lambda cp, a, b, s: 0.5)
+    cena = _cena_cubo({"terreno": "campo"})
+    r = motor.avaliar(cena, ["vento.delta_cp", "vento.ventilacao_cruzada"], "rapido")
+    c = cena.clima
+    vel = c["vento_velocidade"].double()
+    u_h = rc.vento_local(vel, T.tensor([10.0], dtype=T.float64), "campo")[0] * (vel >= rosa.CALMARIA).double()
+    q = 0.6 * (20.0 / math.sqrt(2.0)) * u_h * math.sqrt(0.5)
+    occ = rc.ocupacao(rc.Programa()).bool()
+    esperado = float((q[occ] * 3600.0 / 1000.0).mean())
+    assert float(r["vento.delta_cp"][0]) == pytest.approx(0.5, rel=1e-9)
+    assert float(r["vento.ventilacao_cruzada"][0]) == pytest.approx(esperado, rel=1e-6)
+
+
+def test_cp_do_cubo_na_faixa_da_literatura():
+    from otimiza.modulos.vento import dominio
+    from otimiza.modulos.vento import modulo as mv
+
+    v = _cena_cubo().variantes[0]
+    vert, faces = mv._envoltoria(v)
+    t = dominio.montar_tunel(vert, faces, 270.0, "rapido", terreno="campo")
+    r = mv._simular(t, "rapido")
+    centros, normais, areas = mv._vidros(v)
+    cp = mv.cp_vidros(t, r["rho"], centros, normais)
+    bar, sot = mv._lados(normais, 270.0)
+    cb = (cp[bar] * areas[bar]).sum() / areas[bar].sum()
+    cs = (cp[sot] * areas[sot]).sum() / areas[sot].sum()
+    print(f"\ncubo 10 m, vento de oeste, rápido: Cp barlavento {cb:+.3f}, sotavento {cs:+.3f}")
+    assert 0.4 <= cb <= 1.0
+    assert -0.5 <= cs <= -0.05

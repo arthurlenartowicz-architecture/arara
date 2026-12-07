@@ -1069,3 +1069,42 @@ parte 2: `delta_cp`, `ventilacao_cruzada`, os campos coloridos e o UTCI local (5
     - campos coloridos;
     - servidor, painel e GH (5a5);
     - um caso com prédio contra uma referência publicada de K de pedestre.
+
+### 5a3 (parte 2b) — Cp e ventilação cruzada (fixado antes de rodar, 2026-12-07)
+- **Mesma simulação do K:** cada setor também guarda o ρ médio no tempo do túnel inteiro.
+- **Cp:**
+  - Cp = (ρ̄ − ρ_ref)/3 ÷ (½·U_H²) (p = ρ/3 no LBM; U_H = perfil de entrada na altura H do prédio).
+  - ρ_ref = ρ̄ no ponto 3H antes da face de barlavento, no eixo, na altura H.
+- **Cp de cada face de vidro:**
+  - ρ̄ na célula de ar que contém o centroide deslocado 0,75 passo ao longo da normal para fora (regra
+    da mão direita, a mesma dos outros módulos).
+  - Se essa célula for sólida, anda mais meio passo, até 3 passos.
+- **ΔCp de um setor:**
+  - Vidros a barlavento: normal com componente contra o vento > 0,1. A sotavento: < −0,1.
+  - ΔCp = Cp médio (por área) a barlavento − Cp médio a sotavento.
+  - Sem vidro de um dos lados, ΔCp = 0.
+- **`delta_cp`** = Σ_s freq_s·ΔCp_s ÷ Σ_s freq_s.
+- **`ventilacao_cruzada`** (trocas/h), aberturas em série (BS 5925):
+  - Q(h) = C_d·A_ef·U_H(h)·√max(ΔCp_s(h), 0), com C_d = 0,6.
+  - A_ef = (1/A_b² + 1/A_s²)^(−1/2), com A = fração operável × área de vidro de cada lado (padrão 0,5,
+    opção `fracao_operavel`).
+  - U_H(h) = vento do EPW levado à altura H pelo terreno (`termico.rc.vento_local`).
+  - Trocas/h = Q·3600/volume (volume do `termico.zona.geometria_rc`).
+  - Média nas horas ocupadas do programa padrão do térmico (`rc.ocupacao`). Calmaria = 0.
+- **Testes:**
+  1. Com ΔCp e K trocados por constantes (sem GPU), `delta_cp` e `ventilacao_cruzada` batem com a conta
+     do orifício feita à mão sobre o EPW.
+  2. Cubo de 10 m com janelas nas quatro faces, rápido, campo, só o setor oeste. Cp médio da face a
+     barlavento entre +0,4 e +1,0; da face a sotavento entre −0,5 e −0,05.
+     - A faixa é a da literatura de cubo em camada limite (Castro & Robins 1977; cubo de Silsoe,
+       Richards et al. 2001): ~+0,6 a +0,8 a barlavento e ~−0,2 a −0,3 a sotavento.
+     - Valores de memória, ainda não conferidos no texto. Por isso a faixa larga, e o teste é de
+       sanidade, não de validação fina.
+- **Resultado (2026-12-07):**
+  - ΔCp e ventilação com ΔCp = 0,5 constante contra a conta do orifício sobre o EPW: **passa**
+    (rel 1e-6).
+  - Cubo de 10 m, janelas nas 4 faces, vento de oeste, rápido, campo: Cp médio **+0,526** a barlavento e
+    **−0,373** a sotavento. **Passa** na faixa fixada. O sotavento ficou mais negativo que o
+    ~−0,2 a −0,3 citado de memória; a conferir quando houver o texto da referência.
+  - O módulo agora tem as 7 métricas do plano. Cp e ventilação saem da mesma simulação do K.
+  - Ainda falta: campos coloridos e servidor, painel e GH (5a5).
