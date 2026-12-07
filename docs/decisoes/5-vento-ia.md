@@ -961,3 +961,56 @@ Túnel vazio com os ganhos calibrados; média de 3 passagens depois de 2 de tran
   - Tempo estimado: ~1 h a calibração e ~2 h o prédio.
   - Comando: `validar_vento_nucleo_aij.py calibrar --passo 0.625`, depois `predio --passo 0.625`.
     Arquivos com `_b16`.
+
+## 5a3 (parte 1) — módulo `vento` no núcleo novo (fixado antes de rodar, 2026-12-07)
+Escopo desta parte: rosa dos ventos, K por direção e as métricas de velocidade e Lawson. Ficam para a
+parte 2: `delta_cp`, `ventilacao_cruzada`, os campos coloridos e o UTCI local (5a4).
+- **Rosa** (`vento/rosa.py`):
+  - Setores de 360/n graus centrados no norte; n = 4 (rápido), 8 (padrão), 16 (validação).
+  - Horas com vento < 0,5 m/s são **calmaria**: velocidade 0, nenhum setor.
+  - Frequência de cada setor = horas do setor ÷ 8760.
+  - Teste: a contagem bate com um laço simples sobre as 8760 linhas do EPW de Curitiba.
+- **Velocidade local:** v(p, h) = K_s(p)·V₁₀,local(h).
+  - V₁₀,local = vento do EPW levado a 10 m no terreno do local pela fórmula do EnergyPlus (a mesma do
+    RC, `termico.rc.vento_local`).
+  - K_s(p) = |ū_horizontal| médio no tempo a 1,5 m ÷ velocidade do perfil de entrada a 10 m, na direção
+    s. Um K por setor: o vento não muda de direção dentro do setor.
+- **Métricas** (médias sobre os pontos de pedestre, todos com a mesma área):
+  - `velocidade_pedestre` = média de v sobre horas e pontos.
+  - `razao_velocidade` = Σ_s freq_s·K̄_s ÷ Σ_s freq_s.
+  - `lawson_sentar` = % dos pontos com P(v > 4) < 5%.
+  - `lawson_desconforto` = % com P(v > 10) ≥ 5%.
+  - `lawson_inseguro` = % com P(v > 15) > 0,025%.
+  - P = fração das 8760 horas.
+  - Teste: casos montados com K e horas conhecidos, conferidos à mão.
+- **Pontos de pedestre:**
+  - Células de ar na camada que contém 1,5 m, dentro da caixa do projeto ampliada em 1·H para cada lado.
+  - Ficam de fora sólidos e as células vizinhas a sólido.
+- **K no núcleo:**
+  - Túnel do `dominio` com chão log (z0 do terreno), topo com tensão ρu*², entrada com o perfil log e
+    turbulência sintética do `entrada` (σ padrão, sem calibração).
+  - Colisão híbrida; média de 2 passagens depois de 1 de transiente (rápido) ou 3 depois de 2
+    (padrão e validação).
+- **Teste do K:** num terreno sem prédio, K a 1,5 m tem de dar ln(1,5/z0)/ln(10/z0) do perfil de
+  entrada, ±15%. O ±15% vem do desenvolvimento do perfil já medido no AIJ: +11% junto ao chão.
+- **Limite do chão log:** o iMEM pede z0 < 0,5 célula. O chão usa z0 = min(z0 do terreno, 0,4·passo);
+  na cidade (z0 = 1 m) com passo de 1 m, fica 0,4 m. O perfil de entrada continua com o z0 do terreno.
+  Esse descasamento está registrado e o teste do K usa terreno "campo" (z0 = 0,03 m).
+- **Resultado da parte 1 (2026-12-07):**
+  - Rosa × contagem linha a linha do EPW, n = 4, 8 e 16: **passa**, igual em todas as horas.
+  - Lawson e velocidades × conta à mão: **passa**.
+  - **K sem prédio: falha.**
+    - Terreno campo, rápido (H/10, passo 1 m). Esperado 0,676; saiu 0,530, ou −22% contra o limite de
+      ±15%.
+    - Ao longo de x: 0,66–0,72 até x 15 (a entrada está certa), depois cai: 0,62 (x 40), 0,55 (x 60),
+      0,50–0,51 (x 90–150).
+    - Diagnóstico: com 1,5 m na 2ª camada, a turbulência resolvida junto ao chão não se sustenta.
+    - O Smagorinsky dá ν_t ≈ (C_sΔ)²|S| ≈ 7e-5, contra ≈ κu*z ≈ 2,6e-3 de uma camada log (37× menor).
+    - Nada repõe a quantidade de movimento que o chão tira, e o ar junto ao chão freia.
+    - No AIJ o efeito apareceu ao contrário (+11%) porque lá a turbulência de entrada é ~7u*.
+  - O teste fica como `xfail` estrito, com o motivo.
+  - **Decisão do usuário pendente:** modelo de parede com viscosidade de comprimento de mistura junto ao
+    chão (WMLES ou híbrido RANS/LES, ν_t = max(Smagorinsky, (κz)²|S|) nas primeiras camadas), ou outro
+    caminho.
+  - O módulo `vento` (registro no motor) **não foi feito** ainda. Ficou para depois dessa decisão, para
+    não ligar ao otimizador um K que ainda falha.

@@ -44,11 +44,17 @@ def preparar(t: dominio.Tunel, ganhos=(1.0, 1.0, 1.0), semente: int = 0, re_h: f
     u = t.perfil(z).float()                                      # (nz,), unidades da grade
     nu = float(t.perfil(t.altura)) * (t.altura / t.passo) / re_h
     d = t.entrada_dados
-    esc = dominio.U_TOPO / float(d["U"][-1])                     # m/s do túnel → grade
-    u_est, z0_m = ajuste_log(d)
     alvo = entrada.alvo(t)
-    tau_topo = (-float(alvo["uw"][-1]), 0.0)                     # −u'w' na última camada de ar
-    cont = Contornos(x="tunel", chao="log", z0=z0_m / t.passo, u_estrela_ref=u_est * esc,
+    if d is not None:                                            # perfil medido (AIJ)
+        esc = dominio.U_TOPO / float(d["U"][-1])                 # m/s do túnel → grade
+        u_est, z0_m = ajuste_log(d)
+        u_est *= esc
+        tau_topo = (-float(alvo["uw"][-1]), 0.0)                 # −u'w' na última camada de ar
+    else:                                                        # lei log do terreno (5a3)
+        u_est = entrada.u_estrela(t)
+        z0_m = min(dominio.RUGOSIDADE[t.terreno], 0.4 * t.passo)  # iMEM: z0 < 0,5 célula
+        tau_topo = (u_est * u_est, 0.0)
+    cont = Contornos(x="tunel", chao="log", z0=z0_m / t.passo, u_estrela_ref=u_est,
                      topo="tensao", tau_topo=tau_topo)
     L = ESPONJA_H * t.altura / t.passo
     sim = Simulacao(t.forma, nu, solido=t.solido.cpu().numpy(), contornos=cont, cs=cs,
@@ -59,8 +65,9 @@ def preparar(t: dominio.Tunel, ganhos=(1.0, 1.0, 1.0), semente: int = 0, re_h: f
     sim.iniciar(u=perfil)
 
     dev = "cuda"
-    sig = [s.to(dev) * g for s, g in zip(alvo["sig"], ganhos)]
-    ger = entrada.Gerador(ny, nz, sig, alvo["uw"].to(dev), alvo["T"].to(dev) / 2.0,   # atualiza por par
+    sig = [torch.as_tensor(s, dtype=torch.float32).to(dev) * g for s, g in zip(alvo["sig"], ganhos)]
+    uw = torch.as_tensor(alvo["uw"], dtype=torch.float32).to(dev)
+    ger = entrada.Gerador(ny, nz, sig, uw, alvo["T"].to(dev) / 2.0,   # atualiza por par
                           alvo["l_yz"], alvo["l_yz"], alvo["janela"].to(dev), semente, dev)
     escala = u.to(dev).view(1, 1, -1)
     sim.zona_forca(ZONA_XC, ZONA_SIGMA)
@@ -70,7 +77,7 @@ def preparar(t: dominio.Tunel, ganhos=(1.0, 1.0, 1.0), semente: int = 0, re_h: f
         vista.copy_(ger.passo() * escala)
 
     sim.ganchos.append(forcar)
-    info = {"nu": nu, "tau0": 0.5 + 3 * nu, "u_estrela": u_est * esc, "z0_celulas": z0_m / t.passo,
+    info = {"nu": nu, "tau0": 0.5 + 3 * nu, "u_estrela": u_est, "z0_celulas": z0_m / t.passo,
             "tau_topo": tau_topo, "esponja": (nx - L, L), "ganhos": list(ganhos), "forma": t.forma,
             "passo_m": t.passo}
     return sim, info
@@ -238,3 +245,31 @@ def notas(pontos: dict, nome: str = "total") -> dict:
     gousseau = {"U": q(todos(0, ks), 0.03), "V": q(todos(1, horiz), 0.03), "W": q(todos(2, ["vertical"]), 0.03)}
     vdi = {c: q(todos(i, ks), 0.06) for i, c in enumerate("UVW")}
     return {"antigo": antigo, "gousseau": gousseau, "vdi": vdi}
+
+
+Z_PEDESTRE = 1.5
+
+
+def k_pedestre(t: dominio.Tunel, passagens: float = 3.0, transiente: float = 1.0, intervalo: int = 10,
+               semente: int = 0) -> torch.Tensor:
+    """(nx, ny) K a 1,5 m: |ū horizontal| médio no tempo ÷ velocidade do perfil de entrada a 10 m.
+    Chão log com o z0 do terreno (limitado a 0,4 passo), entrada log com turbulência sintética."""
+    t.chao = "rugoso"
+    sim, _ = preparar(t, (1.0, 1.0, 1.0), semente)
+    nx, ny, nz = t.forma
+    passagem = int(math.ceil(nx / float(t.perfil(t.altura))))
+    sim.avancar(int(passagem * transiente) // 2 * 2)
+    intervalo = intervalo // 2 * 2
+    fz = Z_PEDESTRE / t.passo + 0.5                              # camada fracionária (centro k: (k − ½)·passo)
+    k0 = max(1, int(math.floor(fz)))
+    w1 = min(max(fz - k0, 0.0), 1.0)
+    soma = torch.zeros((2, ny, nx, 2), device="cuda", dtype=torch.float64)
+    n = 0
+    for _ in range(max(1, int(passagem * (passagens - transiente)) // intervalo)):
+        sim.avancar(intervalo)
+        sim._macros()
+        soma += wp.to_torch(sim._u).view(nz, ny, nx, 3)[k0: k0 + 2, :, :, :2].double()
+        n += 1
+    m = soma / n
+    uh = (1 - w1) * m[0] + w1 * m[1]                             # (ny, nx, 2)
+    return (uh.norm(dim=-1) / t.u_ref).T.contiguous()            # (nx, ny)
