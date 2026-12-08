@@ -1295,3 +1295,7 @@ Fica para depois a 5a4 (UTCI com vento local); a ordem foi escolha do usuário.
       existia: com tensões de ~1e-13, o `pytest.approx` aceitava tudo pelo erro absoluto padrão (1e-12).
       Também comparava a velocidade do instante com uma tensão calculada da velocidade filtrada.
     - Agora ele usa o filtro do próprio modelo, a forma de parede rugosa e abs = 0 (rel 1e-4).
+- **Decisão do usuário (2026-12-08): aceitar o déficit da cidade e seguir.**
+  - A falha fica registrada: K a 1,5 m sem prédio na cidade 17–18% abaixo da lei log, igual nos dois
+    níveis.
+  - O teste segue como `xfail` (não estrito), para avisar se um dia passar.
