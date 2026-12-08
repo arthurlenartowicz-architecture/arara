@@ -64,6 +64,7 @@ PhysicsNeMo (IA) · pymoo (otimização) · C# / RhinoCommon / Eto.Forms + WebVi
 - [ ] 5. Vento (XLB) + IA substituta (plano em `5-vento-ia.md`)
   - [x] 5.0 ambiente nas versões mais recentes: Python 3.14, PyTorch 2.15 cu132, Warp 1.20
   - [x] 5a1 LBM (XLB 0.3.2) validado: cavidade × Ghia 1982, Poiseuille; ~2500 MLUPS em D3Q27
+  - [x] 5a5 vento no servidor, aba Vento no painel e componente Vento no GH; conferido no Rhino
 
 ## Regras de trabalho
 - Sempre em português (código e nomes de variáveis podem ser em português)

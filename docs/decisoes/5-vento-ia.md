@@ -1233,8 +1233,15 @@ Fica para depois a 5a4 (UTCI com vento local); a ordem foi escolha do usuário.
       1,5 m) não resolve a camada de pedestre.
     - Antes de otimizar com o vento, precisa de um teste de convergência rápido × padrão × validação
       (critério a fixar).
-  - **Falta:** a conferência no Rhino (`rhino/grasshopper/conferir_vento.py` + `scripts/conferir_vento.py`),
-    que precisa do Rhino aberto pelo usuário. Até lá a 5a5 não está fechada.
+  - **Conferência no Rhino (2026-12-08): TUDO CERTO.** O usuário rodou `rhino/grasshopper/conferir_vento.py`,
+    e depois `scripts/conferir_vento.py` (rápido, campo, 4 direções). A geometria ficou intacta. O pedido
+    do painel é igual ao do componente em todos os campos. As 7 métricas, o campo (68 sensores, média
+    0,737 m/s = métrica) e a rosa são iguais entre painel e GH, e também iguais ao mesmo pedido refeito no
+    Python, num processo novo (rtol 1e-6). **5a5 fechada.**
+    - Tropeço: na 1ª rodada o componente Vento ficou cinza e não pediu nada. O roteiro liga `ao_vivo`
+      (que no Vento começa desligado) depois de o componente existir, e nada pedia uma solução nova. Com
+      F5 ele calculou. O roteiro agora chama `NewSolution(True)` no fim. O componente em si não tinha
+      defeito.
 
 ### Diagnóstico: K muda ~3× entre rápido e padrão (2026-12-08; correção fixada antes de rodar)
 - **Evidência:**

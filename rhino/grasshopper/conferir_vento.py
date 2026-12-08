@@ -17,7 +17,7 @@ contexto e praça de entorno) e:
 
 Depois que o componente Vento terminar (as cores aparecem; alguns minutos), no terminal:
     .venv\\Scripts\\python.exe scripts\\conferir_vento.py
-precisa dizer TUDO CERTO. Ele também refaz o pedido do painel no Python, direto (mais alguns minutos).
+precisa dizer TUDO CERTO (se o Vento ficar cinza sem "calculando…", aperte F5 no Grasshopper). Ele também refaz o pedido do painel no Python, direto (mais alguns minutos).
 """
 import io
 import json
@@ -137,6 +137,9 @@ def montar_gh(ids):
     painel(gh, gdoc, "", "valores", 920, 120, 300, 160, True).AddSource(sai(v)["valores"])
     painel(gh, gdoc, "Espere as cores do Vento (minutos) e rode scripts\\conferir_vento.py (TUDO CERTO).",
            "LEIA", 20, 240, 160, 90, True)
+    # sem isto o Vento fica cinza e não pede nada: ao_vivo foi ligado por fora, depois de o componente
+    # existir, e nada pede uma solução nova (na 1ª conferência foi preciso apertar F5)
+    gdoc.NewSolution(True)
     gh.Instances.ActiveCanvas.Refresh()
     saida = os.path.join(PASTA, "conferir_vento.gh")
     gh.Kernel.GH_DocumentIO(gdoc).SaveQuiet(saida)
