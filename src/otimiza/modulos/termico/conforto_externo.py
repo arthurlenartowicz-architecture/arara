@@ -74,6 +74,38 @@ def utci_de_delta(coef: torch.Tensor, delta: torch.Tensor) -> torch.Tensor:
     return u
 
 
+# 5a4: vento local. O UTCI pede vento a 10 m; a pedestre (1,5 m) é convertida pela lei log do procedimento
+# operacional do UTCI (Bröde et al. 2012, z0 = 0,01 m).
+FATOR_10M = math.log(10.0 / 0.01) / math.log(1.5 / 0.01)
+
+
+def utci_coef_vento(ta, rh) -> torch.Tensor:
+    """(H, 7, 7) coeficientes do UTCI como polinômio em (vento, ΔT): c[h, potência do vento, potência de ΔT]."""
+    d = dados()
+    ta = torch.as_tensor(ta, dtype=torch.float64)
+    rh = torch.as_tensor(rh, dtype=torch.float64, device=ta.device)
+    pa = pressao_vapor_saturado_hpa(ta) * rh / 100.0 / 10.0  # kPa
+    c = torch.zeros(*ta.shape, 7, 7, dtype=torch.float64, device=ta.device)
+    for (a, k, v, p), coef in zip(d["utci_expoentes"], d["utci_coef"]):
+        c[..., v, k] += coef * ta ** a * pa ** p
+    return c
+
+
+def utci_vento_delta(c2: torch.Tensor, vel: torch.Tensor, delta: torch.Tensor) -> torch.Tensor:
+    """(B, H) UTCI com vento a 10 m (B, H) próprio de cada ponto × hora e ΔT = MRT − T_ar (B, H); c2 de
+    `utci_coef_vento`. Em float64, vento limitado a 0,5–17 m/s como o LB."""
+    c2 = c2.to(delta.device)
+    vel = torch.as_tensor(vel, dtype=torch.float64, device=delta.device).clamp(0.5, 17.0)
+    delta = delta.double()
+    u = None
+    for k in range(6, -1, -1):
+        q = c2[:, 6, k].expand_as(vel).clone()
+        for v in range(5, -1, -1):
+            q = q * vel + c2[:, v, k]
+        u = q if u is None else u * delta + q
+    return u
+
+
 def utci(ta, tr, vel, rh) -> torch.Tensor:
     """UTCI (°C) ponto a ponto (todos os argumentos com a mesma forma ou escalares)."""
     ta = torch.as_tensor(ta, dtype=torch.float64)

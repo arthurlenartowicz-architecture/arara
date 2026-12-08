@@ -49,7 +49,9 @@ namespace Otimiza.Cliente
     public static class Analise
     {
         /// <summary>Métricas que não entram por padrão no componente de análise (lentas para "ao vivo").</summary>
-        public static readonly string[] Lentas = { "sol_luz.ga", "sol_luz.medi_horas" };
+        public static readonly string[] Lentas = { "sol_luz.ga", "sol_luz.medi_horas",
+            // 5a4: o UTCI com vento local roda o LBM (minutos)
+            "termico.utci_conforto_local", "termico.utci_calor_local", "termico.utci_frio_local" };
 
         /// <summary>Métricas do componente: as escritas (com ou sem "modulo.") ou, sem nada, todas do
         /// módulo no catálogo do /metricas menos as lentas. Erro se alguma não existir.</summary>

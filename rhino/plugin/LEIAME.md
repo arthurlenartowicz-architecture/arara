@@ -135,7 +135,9 @@ Campos (4f3b): **Sol e luz** e **Térmico** têm `campo`, `min` e `max` e devolv
 à esquerda da vista). Campos: `radiacao` (padrão; fachada, vidro e cobertura), `horas_sol`
 (fachada, vidro, cobertura e entorno), `da` (plano de trabalho a 0,8 m), `utci_conforto`
 (padrão do Térmico se houver entorno), `utci_calor`, `utci_frio` (pessoas na praça, desenhadas
-no chão). `campo = nenhum` desliga.
+no chão). `campo = nenhum` desliga. Com o vento local (5a4): `utci_conforto_local`, `utci_calor_local`,
+`utci_frio_local`, como métricas e campos. Rodam o LBM do vento (minutos), por isso só quando pedidos. No GH,
+`terreno = …` e `setores = …` nas opções do Térmico; no painel, valem os da aba Vento.
 
 **Vento** (5a5) também tem campos: `velocidade_pedestre` (padrão), `razao_velocidade` e `lawson_*` (grade a
 1,5 m em volta do projeto, desenhada no chão) e `cp` (nos vidros). Opções: `terreno = campo | suburbio |

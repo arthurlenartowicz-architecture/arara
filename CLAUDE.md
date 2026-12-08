@@ -65,6 +65,7 @@ PhysicsNeMo (IA) · pymoo (otimização) · C# / RhinoCommon / Eto.Forms + WebVi
   - [x] 5.0 ambiente nas versões mais recentes: Python 3.14, PyTorch 2.15 cu132, Warp 1.20
   - [x] 5a1 LBM (XLB 0.3.2) validado: cavidade × Ghia 1982, Poiseuille; ~2500 MLUPS em D3Q27
   - [x] 5a5 vento no servidor, aba Vento no painel e componente Vento no GH; conferido no Rhino
+  - [x] 5a4 UTCI com vento local (`termico.utci_*_local`), validado contra o ladybug_comfort
   - [x] 5a6 visualização do vento: setas, linhas de corrente (espessura ajustável), cortes; conferido no Rhino
 
 ## Regras de trabalho
@@ -84,7 +85,7 @@ PhysicsNeMo (IA) · pymoo (otimização) · C# / RhinoCommon / Eto.Forms + WebVi
 
 ## Fatos que valem para tudo (detalhes em `docs/decisoes/`)
 - Repositório privado github.com/arthurlenartowicz-architecture/plugin-otimizacao, branch `main`.
-- Testes: `.venv\Scripts\python.exe -m pytest` (config no `pyproject.toml`; ~390 s, 345 testes).
+- Testes: `.venv\Scripts\python.exe -m pytest` (config no `pyproject.toml`; ~460 s, 353 testes).
 - Convenções: azimute a partir do norte, horário; vetor solar do ponto para o sol; eixos do Rhino
   (x leste, y norte, z cima); geometria em metros no motor (o protocolo leva a `escala`).
 - Clima de referência: Curitiba (`data/epw/`); ano fixo 2017; sol no meio da hora.

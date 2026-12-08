@@ -338,7 +338,8 @@ namespace Otimiza.GH
         public TermicoAnalise()
             : base("Térmico", "Termico",
                    "Módulo termico na variante do canvas: compacidade, WWR, ganho solar, UTCI, cargas, EUI, conforto. " +
-                   "Campo colorido: utci_conforto (padrão, se houver 'entorno'), utci_calor, utci_frio.")
+                   "Campo colorido: utci_conforto (padrão, se houver 'entorno'), utci_calor, utci_frio. Com vento local " +
+                   "(LBM, minutos; só se pedidos): utci_*_local, com 'terreno/setores' em opcoes.")
         { }
 
         public override Guid ComponentGuid => new Guid("8475df9e-873b-4997-b799-f9fcae7abead");
@@ -346,6 +347,12 @@ namespace Otimiza.GH
         protected override bool TemCampos => true;
         protected override string? CampoPadrao(IDictionary<string, List<object?>> e) =>
             e.TryGetValue("entorno", out var l) && l.Count > 0 ? "utci_conforto" : null;
+        /// <summary>5a4: utci_*_local usa 'terreno/setores' de opcoes, como o componente Vento.</summary>
+        protected override void Completar(JsonObject pedido, IGH_DataAccess DA, Opcoes op)
+        {
+            var v = op.Vento();
+            if (v != null) pedido["vento"] = v;
+        }
     }
 
     public class VentoAnalise : AnaliseComponent

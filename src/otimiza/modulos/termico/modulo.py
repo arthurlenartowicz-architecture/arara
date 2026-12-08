@@ -31,6 +31,7 @@ LOTE_PESSOAS = 2048
 _GEO = {"compacidade", "area_envoltoria", "volume", "wwr"} | {f"wwr_{o}" for o in ORIENTACOES}
 _GANHO = {"ganho_solar", "ganho_solar_piso"} | {f"ganho_solar_{o}" for o in ORIENTACOES}
 _UTCI = {"utci_conforto", "utci_calor", "utci_frio"}
+_UTCI_LOCAL = {f"{m}_local" for m in _UTCI}       # 5a4: com o vento local do módulo vento
 _RC_CLIM = {"carga_aquecimento", "carga_resfriamento", "carga_termica", "eui", "consumo",
             "balanco_zero", "ppd"}
 _RC_LIVRE = {"conforto_adaptativo", "graus_hora_calor", "graus_hora_frio"}
@@ -54,6 +55,9 @@ class Termico(Modulo):
         "utci_conforto": Metrica("%", "max", "% das horas do ano com UTCI 9–26 °C no entorno"),
         "utci_calor": Metrica("%", "min", "% das horas do ano com UTCI > 26 °C no entorno"),
         "utci_frio": Metrica("%", "min", "% das horas do ano com UTCI < 9 °C no entorno"),
+        "utci_conforto_local": Metrica("%", "max", "como utci_conforto, com o vento local (módulo vento, LBM)"),
+        "utci_calor_local": Metrica("%", "min", "como utci_calor, com o vento local (módulo vento, LBM)"),
+        "utci_frio_local": Metrica("%", "min", "como utci_frio, com o vento local (módulo vento, LBM)"),
         "carga_aquecimento": Metrica("kWh/m²·ano", "min", "carga térmica de aquecimento (ideal, sensível)"),
         "carga_resfriamento": Metrica("kWh/m²·ano", "min", "carga térmica de resfriamento (ideal, sensível)"),
         "carga_termica": Metrica("kWh/m²·ano", "min", "aquecimento + resfriamento"),
@@ -71,20 +75,25 @@ class Termico(Modulo):
         "utci_conforto": CampoInfo("%", "% das horas do ano com UTCI 9–26 °C (pessoas sobre o entorno)"),
         "utci_calor": CampoInfo("%", "% das horas do ano com UTCI > 26 °C"),
         "utci_frio": CampoInfo("%", "% das horas do ano com UTCI < 9 °C"),
+        "utci_conforto_local": CampoInfo("%", "utci_conforto com o vento local (módulo vento)"),
+        "utci_calor_local": CampoInfo("%", "utci_calor com o vento local (módulo vento)"),
+        "utci_frio_local": CampoInfo("%", "utci_frio com o vento local (módulo vento)"),
     }
 
     def campos(self, cena: CenaLote, cache, nomes: set[str], nivel: str = "padrao"):
         """UTCI por pessoa; o sub-triângulo é desenhado no chão (+ 0,1 m), não na altura da pessoa."""
         cfg = NIVEIS[nivel]
-        s = self._utci_sensores(cena, cache, cfg, extras=True)
+        ss = {loc: self._utci_sensores(cena, cache, cfg, extras=True, local=loc, nivel=nivel)
+              for loc in {n.endswith("_local") for n in nomes}}
         r = {}
         for nome in nomes:
+            s = ss[nome.endswith("_local")]
             if s is None:
                 z = torch.zeros(0)
                 r[nome] = Campo("%", torch.zeros(0, 3, 3), z, z, z.long(), z.long())
                 continue
             faixas, area, var, tri, rot = s
-            r[nome] = Campo("%", tri.double().cpu(), faixas[nome.split("_", 1)[1]].double(),
+            r[nome] = Campo("%", tri.double().cpu(), faixas[nome.split("_")[1]].double(),
                             area.double().cpu(), var.long().cpu(), rot.long().cpu())
         return r
 
@@ -105,6 +114,8 @@ class Termico(Modulo):
             r.update(self._ganho(cena, cache, cfg, r))
         if metricas & _UTCI:
             r.update(self._utci(cena, cache, cfg))
+        if metricas & _UTCI_LOCAL:
+            r.update(self._utci(cena, cache, cfg, local=True, nivel=nivel))
         if metricas & (_RC_CLIM | _RC_LIVRE):
             r.update(self._rc(cena, cache, cfg, metricas))
         return {m: r[m].to(cena.device) for m in metricas}
@@ -219,16 +230,19 @@ class Termico(Modulo):
         r = (torch.cat(pts), torch.cat(area), torch.cat(var))
         return r + (torch.cat(tri), torch.cat(rot)) if extras else r
 
-    def _utci(self, cena, cache, cfg):
+    def _utci(self, cena, cache, cfg, local=False, nivel="padrao"):
         n = cena.n
-        s = self._utci_sensores(cena, cache, cfg)
+        suf = "_local" if local else ""
+        s = self._utci_sensores(cena, cache, cfg, local=local, nivel=nivel)
         if s is None:
-            return {k: torch.full((n,), float("nan"), dtype=torch.float64) for k in _UTCI}
+            return {k + suf: torch.full((n,), float("nan"), dtype=torch.float64) for k in _UTCI}
         faixas, area, var = s
-        return {f"utci_{k}": media_por_variante(v, var, n, area.double()) for k, v in faixas.items()}
+        return {f"utci_{k}{suf}": media_por_variante(v, var, n, area.double()) for k, v in faixas.items()}
 
-    def _utci_sensores(self, cena, cache, cfg, extras=False):
-        """({conforto, calor, frio}: % das horas por pessoa, área, variante[, triângulos, rótulos])."""
+    def _utci_sensores(self, cena, cache, cfg, extras=False, local=False, nivel="padrao"):
+        """({conforto, calor, frio}: % das horas por pessoa, área, variante[, triângulos, rótulos]).
+        `local` (5a4): o vento de cada pessoa × hora vem do módulo vento (K do setor da hora × vento local a
+        10 m, levado a 10 m pelo fator do UTCI); calmaria = vento do EPW."""
         s = self._pessoas(cena, cfg["grade_ext"], extras)
         if s is None:
             return None
@@ -240,6 +254,12 @@ class Termico(Modulo):
             c["temp_bulbo_seco"], c["vento_velocidade"], c["umidade_relativa"]).float().to(cena.device))
         dia = (sol.altitude > 0).nonzero().flatten()
         ta = c["temp_bulbo_seco"]
+        if local:
+            from otimiza.modulos.vento.modulo import VENTO
+            rs, K, v10l = VENTO.vento_pessoas(cena, cache, nivel, pts, var)
+            c2 = cache.obter(("utci_coef_vento", id(c)), lambda: ce.utci_coef_vento(ta, c["umidade_relativa"]))
+            setor = rs.setor.long()
+            v_epw = c["vento_velocidade"].double()
         raios = cena.raios()
         faixas = {k: [] for k in ("conforto", "calor", "frio")}
         for i in range(0, pts.shape[0], LOTE_PESSOAS):
@@ -250,7 +270,13 @@ class Termico(Modulo):
             corpo[:, dia.to(raios.device)] = vis_sol.float()
             mrt = ce.mrt_externa(ta, c["rad_infravermelha_horiz"], c["dhi"], c["dni"],
                                  sol.altitude, ceu_exp, corpo)
-            u = ce.utci_de_delta(coef, mrt - ta.to(mrt))
+            if local:
+                dev = mrt.device
+                kh = K[:, sl].to(dev)[setor.clamp(min=0).to(dev)].T                  # (B, H)
+                vel = torch.where((setor >= 0).to(dev), kh * (v10l.to(dev) * ce.FATOR_10M), v_epw.to(dev))
+                u = ce.utci_vento_delta(c2.to(dev), vel, mrt.double() - ta.to(dev).double())
+            else:
+                u = ce.utci_de_delta(coef, mrt - ta.to(mrt))
             for k, val in ce.faixas_utci(u).items():
                 faixas[k].append(val.cpu())
         faixas = {k: torch.cat(v) for k, v in faixas.items()}

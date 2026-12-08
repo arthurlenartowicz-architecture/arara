@@ -37,7 +37,7 @@ const otimiza = (() => {
     apoio: { nome: "Apoio", cor: "#1E1E1E" }, carga: { nome: "Carga", cor: "#E0782F" },
   };
   const NIVEIS = [["rapido", "Rápido"], ["padrao", "Padrão"], ["validacao", "Validação"]];
-  const LENTAS = ["sol_luz.ga", "sol_luz.medi_horas"];
+  const LENTAS = ["sol_luz.ga", "sol_luz.medi_horas", "termico.utci_conforto_local", "termico.utci_calor_local", "termico.utci_frio_local"];
   const SECOES = ["RO48.3/3.2", "RO60.3/3.2", "RO76.1/3.2", "RO88.9/4", "RO114.3/4", "RO139.7/5", "RO168.3/6"];
   const CORES_USO = ["#2E5EAA", "#E0782F", "#3E8E5E", "#F0B400", "#6D5F8A", "#C8553D", "#5BA3B5", "#8C8A85", "#B5179E", "#7A9A3A"];
 

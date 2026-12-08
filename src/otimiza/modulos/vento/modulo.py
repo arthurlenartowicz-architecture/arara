@@ -167,7 +167,7 @@ def por_setor(v, rs: rosa.Rosa, nivel: str, terreno: str, fracao: float = FRACAO
             K[s] = _bilinear(c, f[ok])
     return {"K": torch.as_tensor(K, dtype=torch.float64), "dcp": torch.as_tensor(dcp), "aef": torch.as_tensor(aef),
             "cp": torch.as_tensor(cp), "pontos": torch.as_tensor(pontos[ok]), "passo": tuneis[0].passo,
-            "altura": tuneis[0].altura}
+            "altura": tuneis[0].altura, "K_campos": campos, "tuneis": tuneis}
 
 
 def _quadrados(pontos: torch.Tensor, passo: float) -> torch.Tensor:
@@ -234,6 +234,23 @@ class Vento(Modulo):
         chave = ("vento_setor", impressao(v.vertices, v.faces, v.rotulos, rs.centros, rs.frequencia > 0),
                  nivel, terreno, fracao)
         return cache.obter(chave, lambda: por_setor(v, rs, nivel, terreno, fracao))
+
+    def vento_pessoas(self, cena, cache, nivel, pts, var):
+        """5a4 (UTCI local): (rosa, K (S, P) no (x, y) de cada ponto, V₁₀,local (H,)). K bilinear no campo de
+        1,5 m de cada setor, com a mesma simulação e o mesmo cache das métricas; fora do túnel, o da borda."""
+        terreno, fracao, rs, v10 = self._setup(cena, nivel)
+        p = torch.as_tensor(pts).detach().cpu().double().numpy()
+        var = torch.as_tensor(var).cpu().numpy()
+        K = np.zeros((len(rs.centros), len(p)))
+        for iv, v in enumerate(cena.variantes):
+            sel = var == iv
+            if not sel.any():
+                continue
+            ps = self._por_setor(cache, v, rs, nivel, terreno, fracao)
+            for s, (c, t) in enumerate(zip(ps["K_campos"], ps["tuneis"])):
+                if c is not None:
+                    K[s, sel] = _bilinear(c, _no_tunel(t, p[sel]))
+        return rs, torch.as_tensor(K), v10
 
     @staticmethod
     def _visual(cache, v, direcao, nivel, terreno):

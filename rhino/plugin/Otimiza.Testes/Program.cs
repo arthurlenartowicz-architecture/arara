@@ -165,6 +165,7 @@ static class Programa
             },
             ["erros"] = errosAn,
             ["padrao_sol_luz"] = Lista(Analise.Metricas("sol_luz", catMet, null).ToArray()),
+            ["padrao_termico"] = Lista(Analise.Metricas("termico", catMet, null).ToArray()),
             ["padrao_vazio"] = Lista(Analise.Metricas("sol_luz", catMet, new[] { "", "# nada" }).ToArray()),
             ["curtas"] = Lista(Analise.Metricas("sol_luz", catMet, new[] { "da\nsol_luz.udi", "da" }).ToArray()),
             ["campos_sol_luz"] = Lista(Analise.Campos("sol_luz", catMet).ToArray()),

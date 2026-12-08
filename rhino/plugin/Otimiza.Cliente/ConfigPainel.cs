@@ -234,6 +234,13 @@ namespace Otimiza.Cliente
                 if (cc != null) pedido["carbono_custo"] = cc;
             }
             if (modulo == "vento") Analise.CompletarVento(pedido, op);
+            // 5a4: o UTCI local usa o terreno e as direções da aba Vento
+            if (modulo == "termico" && ((campo?.EndsWith("_local") ?? false) ||
+                                        (Metricas("termico")?.Any(m => m.EndsWith("_local")) ?? false)))
+            {
+                var v = Opcoes("vento").Vento();
+                if (v != null) pedido["vento"] = v;
+            }
             if (modulo == "programa")
             {
                 var prog = Programa(lote, op.Necessidades());

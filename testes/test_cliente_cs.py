@@ -114,6 +114,7 @@ def test_cliente_cs_contra_servidor(programa, servidor, tmp_path):
     from otimiza.servidor.servico import campos, metricas
     todas = sorted(f"sol_luz.{m}" for m in metricas()["sol_luz"])
     assert an["padrao_sol_luz"] == [m for m in todas if m not in ("sol_luz.ga", "sol_luz.medi_horas")]
+    assert an["padrao_termico"] and not any(m.endswith("_local") for m in an["padrao_termico"])   # 5a4: lentas
     assert an["padrao_vazio"] == an["padrao_sol_luz"]
     assert an["curtas"] == ["sol_luz.da", "sol_luz.udi"]
     assert an["campos_sol_luz"] == list(campos()["sol_luz"]) and an["campos_programa"] == []
@@ -243,7 +244,7 @@ def test_cliente_cs_contra_servidor(programa, servidor, tmp_path):
     assert json.loads(pn["pedido_painel"])["materiais"] == {"fachada": {"rho": 0.35}, "vidro": {"tau": 0.5},
                                                            "piso": {"rho": 0.25}}
     assert pn["metricas_sol"] == ["sol_luz.da", "sol_luz.udi"]
-    todas_t = sorted(f"termico.{m}" for m in metricas()["termico"])
+    todas_t = sorted(f"termico.{m}" for m in metricas()["termico"] if not m.endswith("_local"))   # 5a4: lentas
     assert pn["metricas_padrao"] == todas_t                                     # nada marcado = padrão
     assert pn["paleta"] and pn["paleta_sem_faixas"] and pn["paleta_padrao"]    # = componente Cores
     assert pn["campo_nenhum"] and pn["campo_padrao"] == "radiacao"

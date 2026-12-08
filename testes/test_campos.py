@@ -132,7 +132,8 @@ def test_campos_pelo_protocolo_em_mm():
     from otimiza.servidor.servico import Servico, campos as campos_srv
     disp = campos_srv()
     assert set(disp["sol_luz"]) == {"radiacao", "horas_sol", "da"}
-    assert set(disp["termico"]) == {"utci_conforto", "utci_calor", "utci_frio"}
+    assert set(disp["termico"]) == {"utci_conforto", "utci_calor", "utci_frio",
+                                    "utci_conforto_local", "utci_calor_local", "utci_frio_local"}   # 5a4
     projetos = [predio_de(p, profundidade=12.0) for p in PARAMS]
     fix = pr.malhas_de_variante(predio_de({}, contexto=[TORRE], entorno=[PRACA]))
     fixas = {r: fix[r] for r in ("contexto", "entorno")}

@@ -1386,3 +1386,55 @@ Fica para depois a 5a4 (UTCI com vento local); a ordem foi escolha do usuário.
   desenho: não muda a simulação nem o cache dela. Está no painel (seção Visualização, "Espessura das
   linhas") e no componente Vento (`linhas_espessura = 0.4`).
   - Critério 7 (Rhino): o usuário conferiu os campos no painel ("deu certo").
+
+## 5a4 — UTCI com vento local (fixado antes de rodar, 2026-12-08)
+- **Escopo:**
+  - **Métricas novas no `termico`**, com campos coloridos: `utci_conforto_local`, `utci_calor_local` e
+    `utci_frio_local`. As atuais (vento do EPW) não mudam. As opções de vento vêm de `cena.opcoes["vento"]`
+    (terreno, setores), as mesmas do módulo vento.
+  - **Vento de cada pessoa em cada hora:** v₁,₅(p, h) = K_s(h)(p) · V₁₀,local(h).
+    - K_s(p): o campo K a 1,5 m do setor s, interpolado (bilinear) na posição (x, y) da pessoa.
+    - Usa a mesma simulação e o mesmo cache do módulo vento (`por_setor` passa a devolver também os
+      campos K e os túneis). Sem recálculo se o vento também for pedido.
+    - Pessoa fora do túnel: o K da borda. Pessoa junto a um sólido: o K interpolado, sem exclusão.
+  - **Calmaria** (setor −1, EPW < 0,5 m/s): o vento do EPW, como hoje (o UTCI já limita a 0,5 m/s).
+  - **Altura:** o UTCI pede vento a 10 m. v₁₀ = v₁,₅ · ln(10/0,01)/ln(1,5/0,01), a conversão
+    logarítmica do procedimento operacional do UTCI (Bröde et al. 2012, z₀ = 0,01 m). Depois, limite de
+    0,5–17 m/s, como hoje.
+  - **Cálculo:** por hora, o polinômio de Bröde vira um polinômio em (vento, ΔT) com 7 × 7 coeficientes,
+    calculados uma vez por clima. Por pessoa × hora, são 49 termos em float64, na GPU, em lotes.
+- **Critérios** (fixados antes de rodar):
+  1. Conversão de altura igual à fórmula (teste analítico).
+  2. UTCI com vento por pessoa × hora contra o ladybug_comfort, nos 300 pontos do gabarito da 4a (vento
+     variado): |dif| < 1e-3 °C.
+  3. **Vento fixo × ladybug_comfort:** gabarito novo, gerado com o Python do Ladybug Tools, com o UTCI
+     hora a hora do caso céu 1 / corpo 1 do gabarito da 4a (mesmos T_ar, MRT e UR) e o vento fixo em 0,5,
+     2 e 5 m/s a 10 m. A nossa função com as mesmas entradas fica com |dif| < 1e-3 °C em todas as horas.
+  4. **K que reproduz o EPW** (K = V_EPW/(V₁₀,local · fator de altura), constante): as `_local` ficam
+     iguais às atuais com |dif| ≤ 0,02 ponto percentual, nas métricas e nos campos.
+  5. Informativo: prédio 10 × 10 × 10 m com praça de entorno, campo, rápido: `_local` × atuais.
+     - Esperado: o vento local é mais fraco que o do aeroporto, então menos frio e mais calor.
+  6. A suíte passa, e as métricas atuais do térmico ficam bit a bit iguais.
+- **Resultado (2026-12-08):**
+  - Critério 1 **passa**: o fator de altura é ln(1000)/ln(150) = 1,3786.
+  - Critério 2 **passa**: nos 300 pontos do gabarito da 4a, |dif| < 1e-3 °C contra o ladybug_comfort.
+  - Critério 3 **passa**: com o vento fixo em 0,5, 2 e 5 m/s, |dif| < 1e-3 °C em todas as 8760 horas.
+    Gabarito novo em `testes/referencias/curitiba/utci_vento_fixo_ladybug.json` (gerado por
+    `scripts/gerar_ref_utci_vento.py` com o Python do Ladybug Tools).
+  - Critério 4 **passa**: com o K que reproduz o EPW, as `_local` ficam a ≤ 0,02 ponto percentual das
+    atuais, nas métricas e no campo.
+  - Critério 5 (informativo): prédio 10 × 10 × 10 m numa praça de 50 × 50 m, rápido, 4 direções.
+
+    | terreno | K médio | conforto local × atual | calor local × atual | frio local × atual | tempo |
+    |---|---|---|---|---|---|
+    | campo | 0,50 | 80,25 × 80,13 | 14,22 × 12,20 | 5,54 × 7,67 | 121 s |
+    | cidade | 0,29 | 79,44 × 80,13 | 19,06 × 12,20 | 1,51 × 7,67 | 157 s |
+
+    - Como esperado, o vento local é mais fraco que o do aeroporto: menos frio e mais calor. Na cidade o
+      efeito é maior.
+  - Critério 6: a suíte passa (ver o commit). O caminho atual do UTCI não mudou de código.
+- **Decisões de interface:**
+  - As `_local` entram na lista de métricas **lentas**: o componente Térmico e o painel não as calculam
+    por padrão, porque rodam o LBM e levam minutos.
+  - No painel, o térmico leva o terreno e as direções da aba Vento quando uma `_local` é pedida (métrica
+    ou campo). No GH, o componente Térmico usa `terreno = …` e `setores = …` do próprio painel de opções.
