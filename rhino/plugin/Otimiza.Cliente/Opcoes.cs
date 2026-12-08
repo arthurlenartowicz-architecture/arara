@@ -90,6 +90,17 @@ namespace Otimiza.Cliente
                 v["fracao_operavel"] = double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out var f)
                     ? (JsonNode)f : t;
             }
+            foreach (var k in new[] { "visual_direcao", "corte_z" })       // 5a6: visualização
+                if (Tem(k) && Texto(k, "") != "")
+                {
+                    var t = Texto(k, "").Replace(',', '.');
+                    v[k] = double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out var x) ? (JsonNode)x : t;
+                }
+            if (Tem("instantaneo") && Texto("instantaneo", "") != "")
+            {
+                var t = Texto("instantaneo", "").Trim().ToLowerInvariant();
+                v["instantaneo"] = t is "sim" or "true" or "1" ? true : t is "nao" or "não" or "false" or "0" ? false : (JsonNode)t;
+            }
             return v.Count > 0 ? v : null;
         }
 

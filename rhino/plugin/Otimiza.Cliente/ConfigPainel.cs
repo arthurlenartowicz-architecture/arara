@@ -86,6 +86,9 @@ namespace Otimiza.Cliente
                     Add("terreno", Texto(modulo, "terreno"));
                     if (Num(modulo, "setores") is double ns) Add("setores", ((int)ns).ToString(Inv));
                     if (Num(modulo, "fracao_operavel") is double fo) Add("fracao_operavel", F(fo));
+                    if (Num(modulo, "visual_direcao") is double vd) Add("visual_direcao", F(vd));
+                    if (Num(modulo, "corte_z") is double cz) Add("corte_z", F(cz));
+                    if (Sim(modulo, "instantaneo") == true) Add("instantaneo", "sim");
                     break;
                 case "programa":
                     Add("necessidades", Texto(modulo, "necessidades"));

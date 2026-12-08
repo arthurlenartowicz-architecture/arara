@@ -30,15 +30,17 @@ def rosa(clima, n: int) -> Rosa:
 
 FAIXAS = (0.0, 2.0, 4.0, 6.0, 8.0)   # m/s: limites inferiores das faixas da rosa (a última vai ao infinito)
 TERRENOS = ("campo", "suburbio", "cidade")
+CHAVES = ("terreno", "setores", "fracao_operavel", "visual_direcao", "corte_z", "instantaneo")
 
 
 def opcoes(d) -> dict:
-    """Valida `cena.opcoes["vento"]` (protocolo, 5a5): terreno, setores (1–36), fracao_operavel (]0, 1])."""
+    """Valida `cena.opcoes["vento"]` (protocolo, 5a5): terreno, setores (1–36), fracao_operavel (]0, 1]); 5a6
+    (visualização): visual_direcao (graus, de onde o vento vem), corte_z (m acima do chão, > 0), instantaneo."""
     if not isinstance(d, dict):
-        raise ValueError("'vento' deve ser um objeto {terreno, setores, fracao_operavel}")
-    extra = set(d) - {"terreno", "setores", "fracao_operavel"}
+        raise ValueError("'vento' deve ser um objeto {terreno, setores, fracao_operavel, ...}")
+    extra = set(d) - set(CHAVES)
     if extra:
-        raise ValueError(f"'vento' com chaves desconhecidas {sorted(extra)} (há: terreno, setores, fracao_operavel)")
+        raise ValueError(f"'vento' com chaves desconhecidas {sorted(extra)} (há: {', '.join(CHAVES)})")
     r = {}
     if d.get("terreno") is not None:
         if d["terreno"] not in TERRENOS:
@@ -60,6 +62,21 @@ def opcoes(d) -> dict:
         if not 0 < f <= 1:
             raise ValueError(f"vento.fracao_operavel deve estar em ]0, 1], não {f}")
         r["fracao_operavel"] = f
+    for k in ("visual_direcao", "corte_z"):
+        if d.get(k) is None:
+            continue
+        try:
+            x = float(d[k])
+        except (TypeError, ValueError):
+            raise ValueError(f"vento.{k} deve ser número, não {d[k]!r}") from None
+        if k == "corte_z" and not x > 0:
+            raise ValueError(f"vento.corte_z deve ser > 0 (m acima do chão), não {x}")
+        r[k] = x % 360.0 if k == "visual_direcao" else x
+    if d.get("instantaneo") is not None:
+        x = d["instantaneo"]
+        if not isinstance(x, bool):
+            raise ValueError(f"vento.instantaneo deve ser true ou false, não {x!r}")
+        r["instantaneo"] = x
     return r
 
 

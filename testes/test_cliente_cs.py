@@ -265,10 +265,13 @@ def test_cliente_cs_contra_servidor(programa, servidor, tmp_path):
     # vento (5a5): aba Vento = componente Vento
     pv = json.loads(pn["pedido_vento_painel"])
     assert pv == json.loads(pn["pedido_vento_gh"])
-    assert pv["vento"] == {"terreno": "campo", "setores": 8, "fracao_operavel": 0.3}
+    assert pv["vento"] == {"terreno": "campo", "setores": 8, "fracao_operavel": 0.3, "visual_direcao": 200,
+                          "corte_z": 2.5, "instantaneo": True}
     assert pv["detalhes"] == ["vento"] and pv["campos"] == ["vento.velocidade_pedestre"] and pv["nivel"] == "rapido"
-    assert pn["linhas_vento"] == ["porta = 8765", "caso = x", "terreno = campo", "setores = 8", "fracao_operavel = 0.3"]
-    assert pn["vento_texto"] == {"terreno": "cidade", "setores": "x", "fracao_operavel": 0.25}
+    assert pn["linhas_vento"] == ["porta = 8765", "caso = x", "terreno = campo", "setores = 8", "fracao_operavel = 0.3",
+                                 "visual_direcao = 200", "corte_z = 2.5", "instantaneo = sim"]
+    assert pn["vento_texto"] == {"terreno": "cidade", "setores": "x", "fracao_operavel": 0.25,
+                                 "instantaneo": "talvez"}
     assert pn["vento_vazio"]
     assert pn["importado"] == {"usos": ["a=1", "b=2"], "adjacencias": ["a, b, 3", "b, c, 2"], "parede_max": 0.5}
     assert pn["classificacao"] == ["cobertura", "cobertura", "fachada", "fachada", "fachada", "piso", "piso"]

@@ -354,8 +354,10 @@ namespace Otimiza.GH
             : base("Vento", "Vento",
                    "Módulo vento (LBM na GPU) na variante do canvas: velocidade de pedestre a 1,5 m, K, classes de Lawson, " +
                    "ΔCp das janelas e ventilação cruzada. Leva minutos: ao_vivo começa desligado. Campo colorido: " +
-                   "velocidade_pedestre (padrão), razao_velocidade, lawson_*, cp. Opções: terreno = campo|suburbio|cidade, " +
-                   "setores = 4, fracao_operavel = 0.5.")
+                   "velocidade_pedestre (padrão), razao_velocidade, lawson_*, cp; de UMA direção: setas, linhas_corrente, " +
+                   "corte_horizontal, corte_vertical (uma simulação a mais). Opções: terreno = campo|suburbio|cidade, " +
+                   "setores = 4, fracao_operavel = 0.5, visual_direcao = graus (padrão: a mais frequente), corte_z = 1.5, " +
+                   "instantaneo = sim|nao.")
         { }
 
         public override Guid ComponentGuid => new Guid("5f0c2a8e-7b1d-4c39-9e64-2d8a1b7c3e50");

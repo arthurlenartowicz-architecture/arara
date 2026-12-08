@@ -11,7 +11,7 @@ import math
 import numpy as np
 import torch
 
-from otimiza.modulos.vento import dominio, lawson, rosa, voxel
+from otimiza.modulos.vento import dominio, lawson, rosa, visual, voxel
 from otimiza.modulos.vento.tunel_warp import Z_PEDESTRE, simular_media
 from otimiza.nucleo.cena import CODIGO
 from otimiza.nucleo.geometria import normais_e_areas
@@ -211,6 +211,12 @@ class Vento(Modulo):
         "lawson_desconforto": CampoInfo("%", "100 onde P(v > 10 m/s) ≥ 5%"),
         "lawson_inseguro": CampoInfo("%", "100 onde P(v > 15 m/s) > 0,025%"),
         "cp": CampoInfo("–", "Cp de cada vidro, média dos setores pesada pela frequência"),
+        # 5a6: visualização de UMA direção (vento.visual_direcao; padrão: a mais frequente), m/s com o vento
+        # local médio do setor; simulação própria, só quando pedidos
+        "setas": CampoInfo("m/s", "setas a 1,5 m no sentido do vento médio (desenhadas no chão + 0,15 m)"),
+        "linhas_corrente": CampoInfo("m/s", "linhas de corrente do vento médio, tubos coloridos por |u|"),
+        "corte_horizontal": CampoInfo("m/s", "corte horizontal na altura vento.corte_z (padrão 1,5 m)"),
+        "corte_vertical": CampoInfo("m/s", "corte vertical no sentido do vento, pelo centro do projeto"),
     }
 
     def _setup(self, cena, nivel):
@@ -228,6 +234,18 @@ class Vento(Modulo):
         chave = ("vento_setor", impressao(v.vertices, v.faces, v.rotulos, rs.centros, rs.frequencia > 0),
                  nivel, terreno, fracao)
         return cache.obter(chave, lambda: por_setor(v, rs, nivel, terreno, fracao))
+
+    @staticmethod
+    def _visual(cache, v, direcao, nivel, terreno):
+        """Simulação só da visualização (5a6): campo médio 3D e último instante, numa direção."""
+        def rodar():
+            vert, faces = _envoltoria(v)
+            t = dominio.montar_tunel(vert, faces, direcao, nivel, terreno=terreno)
+            total, trans = PASSAGENS[nivel]
+            r = simular_media(t, passagens=total + trans, transiente=trans, campo3d=True)
+            return {"t": t, "u": r["u"].cpu().numpy(), "u_inst": r["u_inst"].cpu().numpy()}
+        chave = ("vento_visual", impressao(v.vertices, v.faces, v.rotulos), float(direcao), nivel, terreno)
+        return cache.obter(chave, rodar)
 
     def avaliar(self, cena, cache, metricas: set[str], nivel: str = "padrao") -> dict[str, torch.Tensor]:
         from otimiza.modulos.termico import rc
@@ -256,9 +274,27 @@ class Vento(Modulo):
         """Pedestre: um quadrado (2 triângulos) por ponto, no chão + 0,1 m; `cp`: os triângulos de vidro."""
         terreno, fracao, rs, v10 = self._setup(cena, nivel)
         partes = {n: ([], [], [], [], []) for n in nomes}   # triângulos, valores, áreas, variante, rótulos
+        visuais = nomes & set(visual.NOMES)
+        ped = nomes - {"cp"} - visuais
+        if visuais:
+            op = cena.opcoes.get("vento", {}) or {}
+            s = visual.setor(rs, op)
+            no_setor = rs.setor == s
+            escala = float(v10[no_setor].mean() if bool(no_setor.any()) else v10.mean())
         for iv, v in enumerate(cena.variantes):
+            for nome in sorted(visuais):
+                sim = self._visual(cache, v, float(rs.centros[s]), nivel, terreno)
+                tri, val = visual.campo(nome, sim["t"], sim, v, z_corte=float(op.get("corte_z", Z_PEDESTRE)),
+                                        instantaneo=bool(op.get("instantaneo", False)))
+                tri = torch.as_tensor(tri, dtype=torch.float64)
+                n = tri.shape[0]
+                area = 0.5 * torch.linalg.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]).norm(dim=1)
+                for lst, x in zip(partes[nome], (tri, torch.as_tensor(val, dtype=torch.float64) * escala, area,
+                                                 torch.full((n,), iv), torch.full((n,), CODIGO["entorno"]))):
+                    lst.append(x)
+            if not (ped or "cp" in nomes):
+                continue
             ps = self._por_setor(cache, v, rs, nivel, terreno, fracao)
-            ped = nomes - {"cp"}
             if ped:
                 val = lawson.pontos(ps["K"], rs.setor, v10)
                 tri = _quadrados(ps["pontos"], ps["passo"])

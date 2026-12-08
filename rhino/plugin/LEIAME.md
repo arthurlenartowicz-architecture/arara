@@ -142,6 +142,10 @@ no chão). `campo = nenhum` desliga.
 cidade` (padrão cidade), `setores = n` (direções; padrão 4 / 8 / 16 pelo nível), `fracao_operavel = 0.5`.
 Cada avaliação roda uma simulação LBM por direção e leva minutos: `ao_vivo` começa **desligado**
 (ligue para calcular). O Otimizar e o modo nativo passam as mesmas opções.
+Visualização (5a6), de UMA direção: campos `setas` (a 1,5 m), `linhas_corrente` (tubos), `corte_horizontal`
+e `corte_vertical` (no sentido do vento), em m/s. Opções: `visual_direcao = graus` (de onde o vento vem;
+padrão: a mais frequente), `corte_z = 1.5` (m acima do chão), `instantaneo = sim` (cortes do último instante
+em vez da média). No painel: seção **Visualização** da aba Vento. Pedem uma simulação a mais (cache próprio).
 
 Cores (modificador de cor): o componente **Cores** (aba Otimiza → Análise) escolhe a paleta da
 malha e da legenda. Botão direito → `Paleta` → grupo → paleta (cada uma com uma amostra): a do

@@ -303,6 +303,14 @@ const otimiza = (() => {
         h("label", {}, "Fração que abre"), campoNum(c.fracao_operavel, v => mudar(mod, "fracao_operavel", v), { min: 0.05, max: 1, step: 0.05, placeholder: "0,5" })),
       h("p", { class: "nota" }, "Terreno: rugosidade em volta do lote (leva o vento do aeroporto do EPW ao local). Uma simulação LBM por direção: no rápido, alguns minutos."),
     ]));
+    if (mod === "vento") pag.append(secao("Visualização", [
+      h("div", { class: "campos" },
+        h("label", {}, "Direção (°)"), campoNum(c.visual_direcao, v => mudar(mod, "visual_direcao", v), { min: 0, max: 360, step: 1, placeholder: "a mais frequente" }),
+        h("label", {}, "Altura do corte (m)"), campoNum(c.corte_z, v => mudar(mod, "corte_z", v), { min: 0.1, step: 0.5, placeholder: "1,5" }),
+        h("label", {}, "Cortes"), segmentado([["media", "Média"], ["instante", "Instante"]], c.instantaneo ? "instante" : "media",
+          v => mudar(mod, "instantaneo", v === "instante", true))),
+      h("p", { class: "nota" }, "Setas, linhas de corrente e cortes (escolha no Campo) mostram UMA direção, de onde o vento vem: vai para o centro de setor mais próximo. Pedem uma simulação a mais."),
+    ]));
     if (mod === "carbono_custo") pag.append(secao("Fatores", [
       h("div", { class: "campos" }, h("label", {}, "Tabela"), campoTxt(c.fatores, v => mudar(mod, "fatores", v), { placeholder: "padrão (fatores.json)" })),
       h("div", { class: "acoes-linha" }, h("button", { class: "btn", onclick: () => enviar("escolher_arquivo", { modulo: mod, chave: "fatores" }) }, "Escolher…"),

@@ -1306,3 +1306,78 @@ Fica para depois a 5a4 (UTCI com vento local); a ordem foi escolha do usuário.
   - A falha fica registrada: K a 1,5 m sem prédio na cidade 17–18% abaixo da lei log, igual nos dois
     níveis.
   - O teste segue como `xfail` (não estrito), para avisar se um dia passar.
+
+## 5a6 — visualização do vento: setas, linhas de corrente e cortes (fixado antes de rodar, 2026-12-08)
+- **Pedido do usuário:** setas, linhas e cortes. Mandou três imagens de referência: cortes do instante em
+  volta de um prédio, linhas de corrente coloridas pela velocidade e os vórtices de um carro. Os vórtices
+  (superfície de Q na GPU, `wp.geometry.IsoSurfaceMarchingCubes`) ficam para uma etapa seguinte.
+- **Escopo:**
+  - **Uma direção por vez.** Opção `vento.visual_direcao` em graus, de onde o vento vem. O padrão é o
+    centro do setor mais frequente. Outros valores vão para o centro de setor mais próximo.
+    - Seta média da rosa inteira não faz sentido: o norte e o sul se anulam.
+  - **Simulação própria.** A visualização roda uma simulação só dela, para esse setor, com a mesma semente
+    e os mesmos parâmetros do caminho das métricas. Ela tem cache próprio e só roda quando um campo
+    visual é pedido.
+    - O caminho das métricas não muda: `simular_media` ganha a média 3D de u como opção, desligada por
+      padrão.
+  - **Tudo vai como `Campo` (triângulos), em m/s.** A escala é (|u|/u_ref) × a média do vento local a
+    10 m nas horas desse setor. O protocolo só ganha nomes de campo e chaves de opção. O painel e o GH
+    desenham com a mesma paleta e legenda.
+    - `corte_horizontal`: na altura `vento.corte_z`, em metros acima do chão (padrão 1,5), sobre a caixa
+      do projeto ampliada em H.
+      - Valor: |u horizontal| interpolado como o K (camadas em z, depois bilinear).
+      - Pontos sólidos ficam de fora.
+    - `corte_vertical`: plano no sentido do vento, pelo centro do projeto. Vai de 2H antes até 4H depois
+      e do chão até 2H. O valor é |u| 3D.
+    - `setas`: na grade do pedestre, uma a cada 2 pontos. Setas chatas a 0,15 m do chão, no sentido de
+      u horizontal, com comprimento proporcional a |u|. O valor é |u horizontal|.
+    - `linhas_corrente`: no campo médio 3D.
+      - Sementes: 15 × 8 pontos num plano perpendicular ao vento, 1,5H antes do projeto, na largura do
+        projeto + H e de 0,1H a 1,2H de altura.
+      - Integração: RK2 com interpolação trilinear, passo de 0,5 célula, até 4000 passos.
+      - Para ao sair da região (de 2H antes a 6H depois), ao entrar em sólido ou com |u| < 0,001 u_ref.
+      - Desenho: tubos de seção triangular (6 triângulos por trecho), valor |u|.
+  - **Opção `vento.instantaneo`** (padrão não): os cortes mostram o último instante simulado em vez da
+    média.
+  - **Teto de 200 000 triângulos por campo.** Acima disso, as linhas são reamostradas em trechos maiores.
+  - **Velocidade, não giro:** os vetores do túnel voltam para o mundo pela rotação inversa de `girar`.
+- **Critérios** (fixados antes de rodar):
+  1. Corte horizontal a 1,5 m = K do mesmo setor, nos mesmos pontos (rtol 1e-6, mesma semente).
+  2. Túnel vazio, terreno campo: no corte vertical, |u|/u_ref no meio segue a lei log da entrada,
+     ln((z + z₀)/z₀)/ln((10 + z₀)/z₀), com ±15% (a tolerância de antes), de 1,5 m até H.
+  3. Setas no túnel vazio, direções 45° e 200°: o sentido fica a ≤ 2° do sentido para onde o vento vai.
+     |u horizontal| ÷ u_ref = K.
+  4. O integrador das linhas, contra campos analíticos:
+     - campo uniforme: linha reta, erro < 1e-6;
+     - rotação de corpo rígido: depois de uma volta, fecha com erro < 1% do raio.
+  5. Prédio: nenhum ponto de linha dentro de célula sólida. Cada campo fica com ≤ 200 000 triângulos.
+  6. As métricas não mudam: `simular_media` sem a opção dá o mesmo resultado bit a bit, e a suíte passa.
+  7. Rhino (usuário): os campos aparecem no painel e no componente Vento. As linhas contornam o prédio.
+- **Resultado (2026-12-08):**
+  - Critério 1 **passa**: o corte horizontal a 1,5 m é igual ao K nos mesmos pontos (rtol 1e-6).
+  - Critério 2 **passa**: no túnel vazio, no terreno campo, o corte vertical segue a lei log com ±15%, de
+    1,5 m a H, a 45° e a 200°.
+  - Critério 3 **falha no sentido das setas**: elas desviam até 7,3° do sentido do vento, nas duas
+    direções (o desvio é idêntico nas duas). A parte do módulo (|u|/u_ref = K) passa.
+    - Diagnóstico: o giro para o mundo está certo; o desvio está no próprio campo médio do túnel.
+      - No túnel vazio, entre ¼ e ½ do comprimento, o vento médio desvia em média −3,6° de lado, igual
+        em todas as alturas até 12 m. Na entrada, a componente lateral média é ~0.
+      - Com a média do rápido (2 passagens): −3,7° de média e 7,6° no máximo (semente 0); −4,3° e 6,9°
+        (semente 1).
+      - Com 8 passagens: −0,8° e 2,5°. É tempo de média curto: os redemoinhos grandes não se cancelam
+        em 2 passagens. O sinal se repete com outra semente, então parece uma oscilação lenta de lado a
+        lado que sempre começa igual.
+      - Nas métricas o efeito é pequeno: o K é um módulo, e cos 4° = 0,998.
+  - Critério 4 **passa**: reta exata no campo uniforme; a volta fecha com < 1% do raio.
+  - Critério 5 **passa**: nenhum ponto de linha dentro do prédio; cada campo fica abaixo de 200 000
+    triângulos.
+  - Critério 6 **passa**: `simular_media` com e sem o campo 3D dá K e ρ bit a bit iguais. Suíte:
+    340 passam, 1 xfail (a cidade, já aceita), 2 falham (as setas, acima).
+  - Painel (maquete): a seção "Visualização" aparece na aba Vento, e os 4 campos novos estão na lista de
+    campos, sem erros no console.
+  - **Falta:** a decisão do usuário sobre o critério 3 e a conferência no Rhino (critério 7).
+- **Decisão do usuário (2026-12-08): aceitar o desvio das setas e registrar.**
+  - As setas mostram o vento médio do rápido como ele é: até ~7° de desvio lateral no túnel vazio. A
+    simulação da visualização continua com as passagens do nível, e os cortes seguem iguais ao K.
+  - `test_setas_no_vazio_vao_para_onde_o_vento_vai` fica como `xfail` (não estrito), para avisar se um
+    dia passar.

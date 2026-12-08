@@ -251,11 +251,12 @@ Z_PEDESTRE = 1.5
 
 
 def simular_media(t: dominio.Tunel, passagens: float = 3.0, transiente: float = 1.0, intervalo: int = 10,
-                  semente: int = 0) -> dict[str, torch.Tensor]:
+                  semente: int = 0, campo3d: bool = False) -> dict[str, torch.Tensor]:
     """Médias no tempo de um túnel do módulo vento: "K" (nx, ny) a 1,5 m = |ū horizontal| ÷ velocidade do
     perfil de entrada a 10 m, e "rho" (nx, ny, nz) ρ médio. Chão log com o z0 do terreno (forma de
     parede rugosa, ln((z + z0)/z0)), entrada log com turbulência sintética, comprimento de mistura junto ao chão com
-    λ = 0,1·z_topo."""
+    λ = 0,1·z_topo. Com `campo3d` (5a6, visualização) também "u" (nx, ny, nz, 3) ū ÷ u_ref e "u_inst" (o
+    último instante ÷ u_ref), em float32; a simulação e as outras saídas não mudam."""
     t.chao = "rugoso"
     sim, _ = preparar(t, (1.0, 1.0, 1.0), semente, mistura=0.1 * t.z_topo / t.passo)
     nx, ny, nz = t.forma
@@ -267,16 +268,24 @@ def simular_media(t: dominio.Tunel, passagens: float = 3.0, transiente: float = 
     w1 = min(max(fz - k0, 0.0), 1.0)
     soma = torch.zeros((2, ny, nx, 2), device="cuda", dtype=torch.float64)
     soma_rho = torch.zeros((nz, ny, nx), device="cuda", dtype=torch.float64)
+    soma_u = torch.zeros((nz, ny, nx, 3), device="cuda", dtype=torch.float64) if campo3d else None
     n = 0
     for _ in range(max(1, int(passagem * (passagens - transiente)) // intervalo)):
         sim.avancar(intervalo)
         sim._macros()
         soma += wp.to_torch(sim._u).view(nz, ny, nx, 3)[k0: k0 + 2, :, :, :2].double()
         soma_rho += wp.to_torch(sim._rho).view(nz, ny, nx).double()
+        if campo3d:
+            soma_u += wp.to_torch(sim._u).view(nz, ny, nx, 3).double()
         n += 1
     m = soma / n
     uh = (1 - w1) * m[0] + w1 * m[1]                             # (ny, nx, 2)
-    return {"K": (uh.norm(dim=-1) / t.u_ref).T.contiguous(), "rho": (soma_rho / n).permute(2, 1, 0).contiguous()}
+    r = {"K": (uh.norm(dim=-1) / t.u_ref).T.contiguous(), "rho": (soma_rho / n).permute(2, 1, 0).contiguous()}
+    if campo3d:
+        r["u"] = (soma_u / (n * t.u_ref)).permute(2, 1, 0, 3).float().contiguous()
+        r["u_inst"] = (wp.to_torch(sim._u).view(nz, ny, nx, 3).double() / t.u_ref).permute(2, 1, 0, 3).float() \
+            .contiguous()
+    return r
 
 
 def k_pedestre(t: dominio.Tunel, passagens: float = 3.0, transiente: float = 1.0, intervalo: int = 10,
