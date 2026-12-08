@@ -1439,3 +1439,13 @@ Fica para depois a 5a4 (UTCI com vento local); a ordem foi escolha do usuário.
   - No painel, o térmico leva o terreno e as direções da aba Vento quando uma `_local` é pedida (métrica
     ou campo). No GH, o componente Térmico usa `terreno = …` e `setores = …` do próprio painel de opções.
   - **Rhino (2026-12-08):** o usuário conferiu o UTCI local no painel e no Grasshopper ("deu tudo certo").
+- **Correção (2026-12-08), achada pelo usuário no Rhino:** a aba Vento do painel aparecia com "MÉTRICAS · 0 DE 0"
+  e sem a seção "Campo sobre o modelo".
+  - Causa: o catálogo só chegava à página quando a consulta periódica do plugin o buscava. Se o 1º Calcular
+    ligava o servidor, era ele que guardava o catálogo; a consulta via o catálogo já guardado e não o
+    mandava à página.
+  - O defeito já existia desde a 4f4 e valia para qualquer aba. Nas conferências anteriores o servidor já
+    estava ligado antes de abrir o painel.
+  - Correção em `Otimiza.Rhino/Estado.cs`: a página recebe o catálogo assim que ele existir, venha de onde
+    vier. Sem teste automático (é o laço da interface do Rhino); compilado sem erros.
+  - Contorno sem recompilar: fechar e reabrir o painel.

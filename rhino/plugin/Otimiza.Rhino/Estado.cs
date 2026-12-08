@@ -53,6 +53,7 @@ namespace Otimiza.Plugin
         bool cenaSuja, servidorOk;
         DateTime ultimaMudanca, proximaConsulta;
         bool consultando;
+        bool catalogoNaPagina;      // a página já recebeu o catálogo (o Calcular também o busca: ver Consultar)
         string ultimoProgresso = "";
         public static event Action<string>? Saida;   // texto JSON para a(s) página(s)
 
@@ -413,6 +414,7 @@ namespace Otimiza.Plugin
             var res = new JsonObject();
             foreach (var kv in Resultados) res[kv.Key] = kv.Value.ParaPagina();
             var cat = Calculo.CatalogoEmCache;
+            catalogoNaPagina = cat != null;
             Enviar(new JsonObject
             {
                 ["tipo"] = "estado",
@@ -536,7 +538,9 @@ namespace Otimiza.Plugin
                 if (h is HospedeiroNativo hn) hn.Viu(prog);
                 if (ger != null) { HospedeiroNativo.Catalogo = ger; if (cat == null) EnviarOtimizacao(); }
                 if (ok != servidorOk) { servidorOk = ok; Enviar(new JsonObject { ["tipo"] = "servidor", ["servidor"] = ServidorParaPagina() }); }
-                if (cat != null) EnviarTudo();
+                // o 1º Calcular pode ter ligado o servidor e guardado o catálogo antes desta consulta: sem isto
+                // a página ficava com o catálogo vazio (métricas "0 de 0", sem a seção de campo)
+                if (cat != null || (Calculo.CatalogoEmCache != null && !catalogoNaPagina)) EnviarTudo();
                 if (querProgresso && prog != null) EnviarProgresso(prog, geracoes);
             })));
         }
