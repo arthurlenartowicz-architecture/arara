@@ -75,6 +75,24 @@ namespace Otimiza.Cliente
             Tem("fatores") && Texto("fatores", "") != ""
                 ? new JsonObject { ["arquivo"] = Texto("fatores", "") } : null;
 
+        /// <summary>terreno = campo|suburbio|cidade, setores = n, fracao_operavel = 0.5 → o campo "vento" do
+        /// pedido (5a5); null sem nenhuma das chaves. O servidor valida os valores.</summary>
+        public JsonObject? Vento()
+        {
+            var v = new JsonObject();
+            if (Tem("terreno") && Texto("terreno", "") != "") v["terreno"] = Texto("terreno", "").ToLowerInvariant();
+            if (Tem("setores") && Texto("setores", "") != "")
+                v["setores"] = int.TryParse(Texto("setores", ""), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n)
+                    ? (JsonNode)n : Texto("setores", "");
+            if (Tem("fracao_operavel") && Texto("fracao_operavel", "") != "")
+            {
+                var t = Texto("fracao_operavel", "").Replace(',', '.');
+                v["fracao_operavel"] = double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out var f)
+                    ? (JsonNode)f : t;
+            }
+            return v.Count > 0 ? v : null;
+        }
+
         /// <summary>necessidades = caminho.json (programa de necessidades e lote, módulo programa) ou null.</summary>
         public string? Necessidades() =>
             Tem("necessidades") && Texto("necessidades", "") != "" ? Texto("necessidades", "") : null;

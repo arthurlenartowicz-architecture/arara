@@ -219,7 +219,7 @@ class Vento(Modulo):
         op = cena.opcoes.get("vento", {}) or {}
         terreno = op.get("terreno", "cidade")
         fracao = float(op.get("fracao_operavel", FRACAO_OPERAVEL))
-        rs = rosa.rosa(cena.clima, int(op.get("setores", rosa.SETORES[nivel])))
+        rs = rosa.rosa(cena.clima, rosa.setores(op, nivel))
         v10 = rc.vento_local(rs.v10, torch.tensor([10.0], dtype=torch.float64), terreno)[0]
         return terreno, fracao, rs, v10
 

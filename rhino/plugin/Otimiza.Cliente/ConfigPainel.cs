@@ -12,7 +12,7 @@ namespace Otimiza.Cliente
     public sealed class ConfigPainel
     {
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
-        public static readonly string[] Modulos = { "sol_luz", "termico", "carbono_custo", "programa", "estrutura" };
+        public static readonly string[] Modulos = { "sol_luz", "termico", "vento", "carbono_custo", "programa", "estrutura" };
 
         /// <summary>{"cena": {epw, mostrar}, "geral": {porta, malha, caso, raiz}, "sol_luz": {...}, ...}</summary>
         public JsonObject Raiz { get; private set; } = new JsonObject();
@@ -81,6 +81,11 @@ namespace Otimiza.Cliente
             {
                 case "carbono_custo":
                     Add("fatores", Texto(modulo, "fatores"));
+                    break;
+                case "vento":
+                    Add("terreno", Texto(modulo, "terreno"));
+                    if (Num(modulo, "setores") is double ns) Add("setores", ((int)ns).ToString(Inv));
+                    if (Num(modulo, "fracao_operavel") is double fo) Add("fracao_operavel", F(fo));
                     break;
                 case "programa":
                     Add("necessidades", Texto(modulo, "necessidades"));
@@ -214,7 +219,7 @@ namespace Otimiza.Cliente
             var op = Opcoes(modulo);
             bool usaCena = modulo != "estrutura", usaClima = modulo != "estrutura" && modulo != "programa";
             if (op.Tem("epw") && string.IsNullOrEmpty(epw)) epw = op.Texto("epw", "");
-            bool temCampos = modulo == "sol_luz" || modulo == "termico";
+            bool temCampos = modulo == "sol_luz" || modulo == "termico" || modulo == "vento";
             var campo = temCampos ? Campo(modulo, campoPadrao) : null;
             var pedido = Analise.Pedido(geometria, Array.Empty<string>(), Nivel(modulo, op), escala, usaClima ? epw : null,
                                         usaCena ? fixas : null, campo, modulo);
@@ -224,6 +229,7 @@ namespace Otimiza.Cliente
                 var cc = op.CarbonoCusto();
                 if (cc != null) pedido["carbono_custo"] = cc;
             }
+            if (modulo == "vento") Analise.CompletarVento(pedido, op);
             if (modulo == "programa")
             {
                 var prog = Programa(lote, op.Necessidades());

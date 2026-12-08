@@ -2,7 +2,7 @@
 
 `Otimiza.gha` traz o componente **Otimizar** (aba *Otimiza → Otimização*) e, desde a 4e, os
 componentes **Lote**, **Programa** e **Ambiente** (aba *Otimiza → Programa*, ver abaixo) e, desde a 4f3, os de cena
-(**Clima**, **Edifício**, **Entorno**, **Genes**) e de análise (**Sol e luz**, **Térmico**, **Carbono e custo**,
+(**Clima**, **Edifício**, **Entorno**, **Genes**) e de análise (**Sol e luz**, **Térmico**, **Vento** (5a5), **Carbono e custo**,
 **Programa (análise)**, **Estrutura (análise)**). O Otimizar é o mesmo do
 `rhino/grasshopper/otimizar_gh.py`, com as mesmas entradas, saídas e opções (ver
 `rhino/grasshopper/LEIAME.md`, Etapa 3b), falando o mesmo protocolo v1 com o servidor
@@ -137,6 +137,12 @@ Campos (4f3b): **Sol e luz** e **Térmico** têm `campo`, `min` e `max` e devolv
 (padrão do Térmico se houver entorno), `utci_calor`, `utci_frio` (pessoas na praça, desenhadas
 no chão). `campo = nenhum` desliga.
 
+**Vento** (5a5) também tem campos: `velocidade_pedestre` (padrão), `razao_velocidade` e `lawson_*` (grade a
+1,5 m em volta do projeto, desenhada no chão) e `cp` (nos vidros). Opções: `terreno = campo | suburbio |
+cidade` (padrão cidade), `setores = n` (direções; padrão 4 / 8 / 16 pelo nível), `fracao_operavel = 0.5`.
+Cada avaliação roda uma simulação LBM por direção e leva minutos: `ao_vivo` começa **desligado**
+(ligue para calcular). O Otimizar e o modo nativo passam as mesmas opções.
+
 Cores (modificador de cor): o componente **Cores** (aba Otimiza → Análise) escolhe a paleta da
 malha e da legenda. Botão direito → `Paleta` → grupo → paleta (cada uma com uma amostra): a do
 Ladybug (padrão) e as 294 do jifto (Analíticas, Cromáticas, Naturais e as de cada análise do
@@ -157,7 +163,7 @@ e `variante_cena_rotulos_gh.json` (não precisam ir para o git).
 ## Painel no Rhino (4f4)
 
 O `Otimiza.Rhino.rhp` traz o painel **Otimiza** (comando `Otimiza`): um trilho de ícones à esquerda,
-como o jifto, e uma página por tema: **Cena**, **Sol e luz**, **Térmico**, **Carbono e custo**,
+como o jifto, e uma página por tema: **Cena**, **Sol e luz**, **Térmico**, **Vento**, **Carbono e custo**,
 **Programa**, **Estrutura** e **Otimização**. A página é HTML (`web/painel.html`, `painel.css`,
 `painel.js`) num WebView2, no estilo tipográfico suíço: fundo cinza, letras off-white, vermelho só para
 destaque e uma cor por tema. A fonte é a Mundial (Adobe Fonts: ative-a no Creative Cloud); sem ela,
@@ -176,6 +182,8 @@ Instalar (uma vez): com o Rhino aberto, arraste `rhino\plugin\bin\Otimiza.Rhino.
   (as do componente Cores), faixas, inverter, cores próprias, opções avançadas (`chave = valor`, como o
   painel opcoes), **Calcular** (em segundo plano), "recalcular ao mudar a cena", resultado e a malha
   colorida com a legenda na vista. O pedido ao servidor é o mesmo dos componentes de análise da 4f3.
+- **Vento** (5a5): além disso, o local (terreno, direções, fração das janelas que abre) e, no resultado,
+  a rosa dos ventos do EPW (barras por faixa de velocidade, % das horas do ano; calmaria à parte).
 - **Programa**: lote (curva marcada), usos e áreas-meta, **diagrama de adjacências** (bolhas com área
   proporcional à meta: Mover arrasta, Ligar liga dois usos, clique na ligação para o peso), ambientes
   (pisos com o UserText `otimiza.ambiente`, cor por uso na vista), critérios de adjacência, índices

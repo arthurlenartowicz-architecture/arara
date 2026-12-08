@@ -174,6 +174,8 @@ namespace Otimiza.GH
             if (op.Tem("epw")) d["epw"] = op.Texto("epw", "");
             var cc = op.CarbonoCusto();
             if (cc != null) d["carbono_custo"] = cc;
+            var vento = op.Vento();
+            if (vento != null) d["vento"] = vento;
             if (programa != null) d["programa"] = programa;
             return d;
         }

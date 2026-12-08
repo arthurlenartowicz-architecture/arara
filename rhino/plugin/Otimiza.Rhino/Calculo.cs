@@ -46,6 +46,7 @@ namespace Otimiza.Plugin
                     ["cores"] = new JsonArray(Paleta.Posicoes.Select((p, i) => (JsonNode)new JsonArray(
                         (double)p, "#" + string.Concat(Paleta.Cores[i].Select(c => c.ToString("X2"))))).ToArray()),
                 };
+            if (Resposta?["detalhes"]?["vento"] is JsonObject rosa) d["rosa"] = rosa.DeepClone();   // 5a5
             if (Resposta?["detalhes"]?["programa"] is JsonArray dp && dp.Count > 0 && dp[0] is JsonObject p0)
             {
                 d["areas"] = p0["areas"]?.DeepClone();
@@ -83,6 +84,7 @@ namespace Otimiza.Plugin
         {
             "sol_luz" => "radiacao",
             "termico" => cena.Entradas.TryGetValue("entorno", out var l) && l.Count > 0 ? "utci_conforto" : null,
+            "vento" => "velocidade_pedestre",
             _ => null,
         };
 

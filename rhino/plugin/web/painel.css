@@ -14,7 +14,7 @@
   --vermelho: #E30613;   /* destaque: aba ativa, ação principal, seleção */
   --tema: #1E1E1E;
   --t-cena: #8C8A85; --t-sol_luz: #F0B400; --t-termico: #E0782F; --t-carbono_custo: #3E8E5E;
-  --t-programa: #2E5EAA; --t-estrutura: #6D5F8A; --t-otimizacao: #E30613;
+  --t-programa: #2E5EAA; --t-estrutura: #6D5F8A; --t-otimizacao: #E30613; --t-vento: #5BA3B5;
   /* Mundial (Adobe Fonts, ativada no Creative Cloud); sem ela, Helvetica/Arial */
   --fonte: "Mundial", "Helvetica Neue", Helvetica, Arial, sans-serif;
   --trilho: 56px;
@@ -202,3 +202,8 @@ tr.total td { border-bottom: 0; font-weight: 700; }
 #estado .ponto.ocupado { background: var(--vermelho); animation: pisca 1s steps(2) infinite; }
 #estado .cresce { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @keyframes pisca { 50% { opacity: .25; } }
+
+/* rosa dos ventos (aba Vento, 5a5) */
+.rosa { margin-top: 10px; }
+.legenda-rosa { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11px; color: var(--cinza); margin-top: 4px; }
+.legenda-rosa .amostra { display: inline-block; width: 9px; height: 9px; margin-right: 4px; vertical-align: -1px; }

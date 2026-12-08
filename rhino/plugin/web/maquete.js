@@ -18,6 +18,7 @@
   const config = {
     sol_luz: { nivel: "rapido", campo: "radiacao", paleta: { nome: "Otimiza / Ladybug", faixas: 0 } },
     termico: { nivel: "rapido", campo: "utci_conforto", paleta: { nome: "Microclima (UTCI) · vivas / UTCI", faixas: 0 } },
+    vento: { nivel: "rapido", terreno: "cidade", campo: "velocidade_pedestre" },
     programa: { usos, adjacencias: [{ a: "sala", b: "cozinha", peso: 2 }, { a: "quarto", b: "banheiro", peso: 1 },
       { a: "sala", b: "corredor", peso: 1 }, { a: "corredor", b: "quarto", peso: 1 }],
       parede_max: 0.4, comprimento_min: 0.8, limites: { ca: ["<=", 1], taxa_ocupacao: ["<=", 50], recuo_min: [">=", 3] } },
@@ -39,6 +40,9 @@
       "sol_luz.da": 87.2, "sol_luz.sda": 96.5, "sol_luz.udi": 71.3, "sol_luz.ase": 21.5, "sol_luz.df": 3.42 }, legenda: { nome: "radiacao", unidade: "kWh/m²·ano", min: 212, max: 1520 } },
     termico: { valores: { "termico.compacidade": 0.6, "termico.wwr": 22.5, "termico.ganho_solar": 1830, "termico.utci_conforto": 78.4, "termico.utci_calor": 13.7,
       "termico.utci_frio": 7.9, "termico.carga_aquecimento": 252, "termico.carga_resfriamento": 2437, "termico.eui": 61.8, "termico.ppd": 9.4 }, legenda: { nome: "utci_conforto", unidade: "%", min: 64, max: 82 } },
+    vento: { valores: { "vento.delta_cp": 0.52, "vento.lawson_desconforto": 0, "vento.lawson_inseguro": 0, "vento.lawson_sentar": 64.2,
+      "vento.razao_velocidade": 0.71, "vento.velocidade_pedestre": 1.38, "vento.ventilacao_cruzada": 12.4 }, legenda: { nome: "velocidade_pedestre", unidade: "m/s", min: 0.4, max: 2.6 },
+      rosa: window.MAQUETE_ROSA },
     carbono_custo: { valores: { "carbono_custo.carbono_incorporado": 12480, "carbono_custo.carbono_incorporado_m2": 260, "carbono_custo.carbono_operacional": 114,
       "carbono_custo.carbono_total": 18180, "carbono_custo.custo_construcao": 61400, "carbono_custo.custo_ciclo_vida": 116300 } },
     programa: { valores: { "programa.area_construida": 70.2, "programa.ca": 0.117, "programa.taxa_ocupacao": 11.7, "programa.altura": 3, "programa.recuo_min": 5,

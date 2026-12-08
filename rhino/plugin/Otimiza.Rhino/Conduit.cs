@@ -23,7 +23,7 @@ namespace Otimiza.Plugin
         {
             ["sol_luz"] = Color.FromArgb(240, 180, 0), ["termico"] = Color.FromArgb(224, 120, 47),
             ["carbono_custo"] = Color.FromArgb(62, 142, 94), ["programa"] = Color.FromArgb(46, 94, 170),
-            ["estrutura"] = Color.FromArgb(109, 95, 138),
+            ["estrutura"] = Color.FromArgb(109, 95, 138), ["vento"] = Color.FromArgb(91, 163, 181),
         };
 
         public static Color Tema(string modulo) => Temas.TryGetValue(modulo, out var c) ? c : Desenho.Vermelho;

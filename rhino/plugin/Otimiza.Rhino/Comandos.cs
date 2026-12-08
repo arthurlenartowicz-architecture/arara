@@ -124,7 +124,7 @@ namespace Otimiza.Plugin
         public override string EnglishName => "OtimizaAjuste";
         protected override Result RunCommand(RhinoDoc doc, RunMode mode)
         {
-            var secao = Pegar.Texto("Seção (cena, geral, sol_luz, termico, carbono_custo, programa, estrutura)");
+            var secao = Pegar.Texto("Seção (cena, geral, sol_luz, termico, vento, carbono_custo, programa, estrutura)");
             var chave = secao == null ? null : Pegar.Texto("Chave");
             var valor = chave == null ? null : Pegar.Texto("Valor (JSON ou texto; vazio = apagar)");
             if (secao == null || chave == null || valor == null || secao == "" || chave == "") return Result.Cancel;

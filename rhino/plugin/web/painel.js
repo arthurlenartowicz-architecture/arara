@@ -10,6 +10,7 @@ const otimiza = (() => {
     { id: "cena", nome: "Cena", sub: "Clima, local e o que é edifício, entorno e contexto. Só etiquetas: a geometria nunca é alterada." },
     { id: "sol_luz", nome: "Sol e luz", sub: "Radiação, fotovoltaico, horas de sol, luz natural (DA, sDA, UDI, ASE, DF) e ofuscamento." },
     { id: "termico", nome: "Térmico", sub: "Compacidade, WWR, ganho solar, UTCI, cargas, consumo, conforto." },
+    { id: "vento", nome: "Vento", sub: "Vento de pedestre (K, Lawson), Cp das janelas e ventilação cruzada; LBM na GPU, leva minutos." },
     { id: "carbono_custo", nome: "Carbono e custo", sub: "Carbono incorporado e operacional, custo de construção, operação e ciclo de vida." },
     { id: "programa", nome: "Programa", sub: "Lote, índices urbanísticos e o programa de necessidades: áreas, adjacências e distâncias." },
     { id: "estrutura", nome: "Estrutura", sub: "FEM de barras: deslocamento, utilização, massa, energia e flambagem." },
@@ -19,6 +20,7 @@ const otimiza = (() => {
     cena: '<path d="M3 17l9 4 9-4M3 17V8l9-4 9 4v9M3 8l9 4 9-4M12 12v9"/>',
     sol_luz: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
     termico: '<path d="M10 4a2 2 0 014 0v10a4 4 0 11-4 0z"/><path d="M12 9v7"/>',
+    vento: '<path d="M3 8h11a3 3 0 10-3-3"/><path d="M3 12h16a3 3 0 11-3 3"/><path d="M3 16h7"/>',
     carbono_custo: '<path d="M5 19C5 9 11 4 20 4c0 9-5 15-15 15z"/><path d="M5 19L13 11"/>',
     programa: '<circle cx="7" cy="8" r="4"/><circle cx="17" cy="7" r="3"/><circle cx="14" cy="17" r="4"/><path d="M10.5 10l1.5 3.5M15.5 9.8L15 13"/>',
     estrutura: '<path d="M2 18h20M2 18l5-10 5 10 5-10 5 10M7 8h10"/>',
@@ -294,6 +296,13 @@ const otimiza = (() => {
     pag.append(secaoMetricas(mod));
     pag.append(secao("Precisão", segmentado(NIVEIS, c.nivel || "rapido", v => mudar(mod, "nivel", v, true))));
     if (mod === "sol_luz" || mod === "termico") pag.append(secaoMateriais(mod));
+    if (mod === "vento") pag.append(secao("Local", [
+      h("div", { class: "campos" },
+        h("label", {}, "Terreno"), segmentado([["campo", "Campo"], ["suburbio", "Subúrbio"], ["cidade", "Cidade"]], c.terreno || "cidade", v => mudar(mod, "terreno", v, true)),
+        h("label", {}, "Direções"), campoNum(c.setores, v => mudar(mod, "setores", v), { min: 1, max: 36, step: 1, placeholder: "pelo nível: 4 · 8 · 16" }),
+        h("label", {}, "Fração que abre"), campoNum(c.fracao_operavel, v => mudar(mod, "fracao_operavel", v), { min: 0.05, max: 1, step: 0.05, placeholder: "0,5" })),
+      h("p", { class: "nota" }, "Terreno: rugosidade em volta do lote (leva o vento do aeroporto do EPW ao local). Uma simulação LBM por direção: no rápido, alguns minutos."),
+    ]));
     if (mod === "carbono_custo") pag.append(secao("Fatores", [
       h("div", { class: "campos" }, h("label", {}, "Tabela"), campoTxt(c.fatores, v => mudar(mod, "fatores", v), { placeholder: "padrão (fatores.json)" })),
       h("div", { class: "acoes-linha" }, h("button", { class: "btn", onclick: () => enviar("escolher_arquivo", { modulo: mod, chave: "fatores" }) }, "Escolher…"),
@@ -408,8 +417,45 @@ const otimiza = (() => {
           h("div", { class: "val" }, fmt(v), h("small", {}, m.unidade || "")));
       })),
       h("div", { class: "tempo" }, "Calculado em " + fmt(r.tempo, 2) + " s · nível " + (r.nivel || "") + (r.caso ? " · gravado em resultados/" + r.caso : "")),
+      r.rosa ? graficoRosa(r.rosa) : null,
     ]);
   }
+
+  /** Rosa dos ventos do EPW (5a5): barras polares empilhadas por faixa de velocidade, % das horas do ano. */
+  const CORES_ROSA = ["#DCEBEF", "#A9D0DA", "#5BA3B5", "#2F6F80", "#163B45"];
+  function graficoRosa(rosa) {
+    const n = rosa.centros.length, R = 92, cx = 120, cy = 112, larg = 360 / n * 0.86;
+    const total = rosa.frequencia_faixas.map(f => f.reduce((a, b) => a + b, 0));
+    const maxi = Math.max(1e-9, ...total);
+    const pt = (r, a) => [cx + r * Math.sin(a * Math.PI / 180), cy - r * Math.cos(a * Math.PI / 180)];
+    const fatia = (r0, r1, c) => {
+      const a0 = c - larg / 2, a1 = c + larg / 2, g = larg > 180 ? 1 : 0;
+      const [x0, y0] = pt(r1, a0), [x1, y1] = pt(r1, a1), [x2, y2] = pt(r0, a1), [x3, y3] = pt(r0, a0);
+      return `M${x0} ${y0}A${r1} ${r1} 0 ${g} 1 ${x1} ${y1}L${x2} ${y2}A${r0} ${r0} 0 ${g} 0 ${x3} ${y3}Z`;
+    };
+    const aneis = [0.25, 0.5, 0.75, 1].map(f => s("circle", { cx, cy, r: R * f, fill: "none", stroke: "var(--fio)", "stroke-width": 0.6 }));
+    const barras = [];
+    rosa.centros.forEach((c, i) => {
+      let acum = 0;
+      rosa.frequencia_faixas[i].forEach((f, k) => {
+        if (f <= 0) return;
+        const r0 = R * acum / maxi; acum += f;
+        barras.push(s("path", { d: fatia(r0, R * acum / maxi, c), fill: CORES_ROSA[k % CORES_ROSA.length] },
+          s("title", {}, "de " + fmt(c, 0) + "° · " + rotuloFaixa(rosa.faixas, k) + ": " + fmt(100 * f, 1) + "% das horas")));
+      });
+    });
+    const letras = [["N", 0], ["L", 90], ["S", 180], ["O", 270]].map(([t, a]) => {
+      const [x, y] = pt(R + 11, a);
+      return s("text", { x, y: y + 4, "text-anchor": "middle", fill: "var(--cinza)", "font-size": 10 }, t);
+    });
+    const escala = s("text", { x: cx + 3, y: cy - R + 10, fill: "var(--claro)", "font-size": 9 }, fmt(100 * maxi, 1) + "%");
+    return h("div", { class: "rosa" },
+      h("div", { class: "rotulo" }, "Rosa dos ventos do EPW (10 m, aeroporto) · calmaria " + fmt(100 * rosa.calmaria, 1) + "%"),
+      s("svg", { viewBox: "0 0 240 224", width: "100%", style: "max-width:260px;display:block" }, aneis, barras, letras, escala),
+      h("div", { class: "legenda-rosa" }, rosa.faixas.map((_, k) => h("span", {},
+        h("span", { class: "amostra", style: { background: CORES_ROSA[k % CORES_ROSA.length] } }), rotuloFaixa(rosa.faixas, k)))));
+  }
+  const rotuloFaixa = (fx, k) => k + 1 < fx.length ? fmt(fx[k], 0) + "–" + fmt(fx[k + 1], 0) + " m/s" : "≥ " + fmt(fx[k], 0) + " m/s";
 
   // ================================================================ PROGRAMA
   function paginaPrograma(pag) {

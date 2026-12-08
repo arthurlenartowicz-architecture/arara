@@ -38,6 +38,10 @@ def carregar_modulos():
     import otimiza.modulos.termico  # noqa: F401
     import otimiza.modulos.carbono_custo  # noqa: F401
     import otimiza.modulos.programa  # noqa: F401
+    import otimiza.modulos.vento  # noqa: F401
+
+
+DETALHES = {"programa", "vento"}
 
 
 def metricas() -> dict:
@@ -110,10 +114,15 @@ class Servico:
         cache.resultados.clear()
         vals = avaliar(cena, chaves, nivel, cache) if chaves else {}
         vals = {k: v.detach().double().cpu().numpy() for k, v in vals.items()}
-        if detalhes:                      # 4f4: detalhes por variante (só o programa, por enquanto)
-            from otimiza.modulos.programa.modulo import detalhes_programa
+        if detalhes:                      # 4f4: detalhes por variante (programa); 5a5: rosa do EPW (vento)
             vals = dict(vals)
-            vals["__detalhes__"] = {"programa": detalhes_programa(cena)} if "programa" in detalhes else {}
+            vals["__detalhes__"] = {}
+            if "programa" in detalhes:
+                from otimiza.modulos.programa.modulo import detalhes_programa
+                vals["__detalhes__"]["programa"] = detalhes_programa(cena)
+            if "vento" in detalhes:
+                from otimiza.modulos.vento import rosa
+                vals["__detalhes__"]["vento"] = rosa.resumo(clima, rosa.setores(cena.opcoes.get("vento"), nivel))
         if nomes_campos is None:
             return vals
         return vals, campos_motor(cena, nomes_campos, nivel, cache)
@@ -140,8 +149,8 @@ class Servico:
             raise pr.ErroProtocolo("informe 'problema', 'metricas' ou 'campos'")
         t0 = time.perf_counter()
         detalhes = [str(x) for x in pedido.get("detalhes") or []]
-        if set(detalhes) - {"programa"}:
-            raise pr.ErroProtocolo(f"detalhes desconhecidos: {sorted(set(detalhes) - {'programa'})} (há: ['programa'])")
+        if set(detalhes) - DETALHES:
+            raise pr.ErroProtocolo(f"detalhes desconhecidos: {sorted(set(detalhes) - DETALHES)} (há: {sorted(DETALHES)})")
         r = self.gpu.submit(self.avaliar_objetos, objs, chaves, cfg.nivel, cfg.clima,
                             cfg.cache, cfg.opcoes, cfg.campos or None, detalhes or None).result()
         vals, cps = r if cfg.campos else (r, {})
@@ -272,10 +281,18 @@ class Config:
                                            "no campo 'programa'")
             if d.get("programa"):
                 self.opcoes["programa"] = d["programa"]
+        # vento (5a5): terreno, setores e fração operável das janelas
+        if d.get("vento") is not None:
+            from otimiza.modulos.vento.rosa import opcoes as opcoes_vento
+            try:
+                self.opcoes["vento"] = opcoes_vento(d["vento"])
+            except ValueError as e:
+                raise pr.ErroProtocolo(str(e)) from None
+        precisa_rosa = "vento" in (d.get("detalhes") or [])
         from otimiza.modulos.carbono_custo.modulo import SEM_CLIMA
         precisa_clima = any(not (c.startswith("estrutura.") or c.startswith("programa.") or
                                  (c.startswith("carbono_custo.") and c.split(".")[1] in SEM_CLIMA))
-                            for c in chaves) or bool(self.campos)
+                            for c in chaves) or bool(self.campos) or precisa_rosa
         self.clima, self.cache = servico.clima(d.get("epw")) if precisa_clima else (None, None)
         if self.cache is None:
             from otimiza.nucleo.cache import Cache

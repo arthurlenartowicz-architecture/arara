@@ -990,6 +990,9 @@ Túnel vazio com os ganhos calibrados; média de 3 passagens depois de 2 de tran
     agora ficam estáveis entre as metades. O V é pequeno perto do prédio, então a nota com tolerância
     W 0,03 é sensível à média de poucas passagens.
   - A esteira (65) fica dentro da faixa do XLB (56–69). Não a vence.
+- **Decisão do usuário (2026-12-08): aceitar o b/16 como estado da validação do núcleo** e seguir para a
+  5a5. Falhas que ficam registradas: V (instável entre as metades), X_w/b 1,98 e a meta q_U ≥ 0,85. Uma
+  rodada mais longa de média para o V fica para depois, se for preciso.
 
 ## 5a3 (parte 1) — módulo `vento` no núcleo novo (fixado antes de rodar, 2026-12-07)
 Escopo desta parte: rosa dos ventos, K por direção e as métricas de velocidade e Lawson. Ficam para a
@@ -1161,3 +1164,60 @@ parte 2: `delta_cp`, `ventilacao_cruzada`, os campos coloridos e o UTCI local (5
     porque os pontos ficam no meio do túnel. Só a montagem do teste mudou, não o critério.
   - `lawson.metricas` agora é a média de `lawson.pontos`, então campo e métrica saem da mesma conta.
   - `por_setor` sempre calcula o Cp (é barato; o ρ já vem da simulação), para a cache servir aos dois usos.
+
+## 5a5 — vento no servidor, no painel e no Grasshopper (fixado antes de rodar, 2026-12-08)
+Fica para depois a 5a4 (UTCI com vento local); a ordem foi escolha do usuário.
+- **Protocolo v1 (só acréscimo):**
+  - Campo opcional `"vento": {"terreno", "setores", "fracao_operavel"}` no /avaliar e na otimização.
+    Vai para `cena.opcoes["vento"]`.
+    - `terreno` ∈ campo | suburbio | cidade (padrão cidade).
+    - `setores` inteiro de 1 a 36 (padrão: 4 rápido, 8 padrão, 16 validação).
+    - `fracao_operavel` em ]0, 1] (padrão 0,5).
+    - Valor fora disso: erro do protocolo, antes de simular.
+  - `"detalhes": ["vento"]` devolve a rosa do EPW: `{"vento": {"centros", "frequencia", "v10_media",
+    "faixas", "frequencia_faixas", "calmaria"}}`.
+    - `faixas` = limites de velocidade 0, 2, 4, 6, 8 m/s e acima.
+    - `frequencia_faixas` = fração das horas por setor e faixa.
+    - Velocidades do EPW (a 10 m, aeroporto), sem levar ao terreno.
+  - O servidor carrega o módulo `vento` com os outros. O /metricas passa a listar as 7 métricas e os
+    6 campos.
+- **Cliente C#:**
+  - `Opcoes.Vento()`: `terreno = …`, `setores = …`, `fracao_operavel = …` → o campo `vento` do pedido.
+  - `ConfigPainel`: módulo `vento`, linhas de opções, campos, pedido com `vento` e `detalhes`.
+- **Grasshopper:**
+  - Componente **Vento** (análise). Campo padrão `velocidade_pedestre`.
+  - `ao_vivo` começa **desligado**: uma avaliação leva minutos (tempo medido abaixo). Os outros
+    componentes seguem ligados.
+  - O Otimizar e o modo nativo passam o campo `vento`.
+- **Painel:**
+  - Aba **Vento**: métricas, precisão, local (terreno, setores, fração operável), campo, calcular e
+    resultado.
+  - Rosa dos ventos do EPW no resultado: barras polares empilhadas por faixa de velocidade.
+- **Testes (sem GPU: `_simular` trocado por campos fixos, como na 5a3):**
+  1. Servidor: o mesmo prédio pelo protocolo (em mm, escala 0,001) dá as 7 métricas e os campos iguais
+     ao motor direto (rel 1e-6). Área dos campos em m². Rosa igual à `rosa.rosa` do EPW, e
+     Σ `frequencia_faixas` de um setor = `frequencia` do setor.
+  2. Servidor: terreno, setores e fração inválidos dão erro do protocolo.
+  3. Cliente C# (`test_cliente_cs.py`): as opções do painel e as do componente dão o mesmo pedido, com
+     `vento` e `detalhes`.
+- **Rhino (`conferir_vento.py`):** marcar uma caixa e um chão de entorno; calcular pelo painel e pelo
+  componente. Conferir que:
+  - pedidos e valores são iguais (rtol 1e-6), e iguais ao Python direto;
+  - a geometria não muda.
+  - Roda no nível rápido.
+- **Resultado (2026-12-08):**
+  - Testes 1 e 2 (servidor, `testes/test_vento_servidor.py`): **passam**. As 7 métricas pelo protocolo
+    (em mm) batem com o motor direto, e os campos e a rosa batem com a `rosa.rosa`. Opções inválidas dão
+    erro antes de simular. O /metricas lista o vento num processo novo.
+  - Teste 3 (cliente C#, `test_cliente_cs.py`): **passa**. Pedido da aba Vento = pedido do componente
+    Vento, com `vento` e `detalhes`. As opções escritas à mão aceitam vírgula decimal, e o resto vai como
+    texto para o servidor recusar.
+  - Compilação do `.rhp`/`.gha`: sem avisos nem erros.
+  - Aba Vento conferida no navegador (`painel.html?maquete`, com a rosa de Curitiba do EPW): local,
+    campos e rosa desenhados, sem erros no console. Em Curitiba predominam os ventos de leste e
+    lés-nordeste; calmaria 9,1%.
+  - A rosa só aparece no painel, não no componente do GH, que mostra valores, campo e legenda como os
+    outros.
+  - Suíte completa: 323 testes passam.
+  - **Falta:** a conferência no Rhino (`rhino/grasshopper/conferir_vento.py` + `scripts/conferir_vento.py`),
+    que precisa do Rhino aberto pelo usuário. Até lá a 5a5 não está fechada.

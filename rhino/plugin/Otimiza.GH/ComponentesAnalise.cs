@@ -44,6 +44,8 @@ namespace Otimiza.GH
         protected virtual bool UsaCena => true;
         protected virtual bool UsaClima => true;
         protected virtual bool TemCampos => false;
+        /// <summary>ao_vivo quando a entrada está vazia (o vento leva minutos: começa desligado).</summary>
+        protected virtual bool AoVivoPadrao => true;
         /// <summary>Campo padrão (sem nada em 'campo'); null = nenhum.</summary>
         protected virtual string? CampoPadrao(IDictionary<string, List<object?>> entradas) => null;
         protected virtual void EntradasExtras(GH_InputParamManager p) { }
@@ -97,7 +99,8 @@ namespace Otimiza.GH
             p[p.AddTextParameter("nivel", "nivel", "rapido, padrao ou validacao (padrão: rapido)", GH_ParamAccess.item)].Optional = true;
             p[p.AddTextParameter("opcoes", "opcoes", "chave = valor (materiais rho_*/tau_vidro, fatores, necessidades, " +
                                  "porta, caso = nome grava resultados/<caso>/analise_<módulo>.json)", GH_ParamAccess.list)].Optional = true;
-            p[p.AddBooleanParameter("ao_vivo", "ao_vivo", "recalcula a cada mudança (padrão: sim)", GH_ParamAccess.item, true)].Optional = true;
+            p[p.AddBooleanParameter("ao_vivo", "ao_vivo", "recalcula a cada mudança (padrão: " + (AoVivoPadrao ? "sim" : "não") + ")",
+                                    GH_ParamAccess.item, AoVivoPadrao)].Optional = true;
             if (TemCampos)        // no fim: .gh salvos antes do modificador de cor mantêm as ligações
                 p[p.AddGenericParameter("paleta", "paleta", "componente Cores ou nome de uma paleta (vazio = Ladybug)",
                                         GH_ParamAccess.item)].Optional = true;
@@ -139,7 +142,7 @@ namespace Otimiza.GH
         {
             var op = Opcoes.De(Textos(DA, "opcoes"));
             int porta = op.Int("porta", 8765);
-            bool aoVivo = Ler(DA, "ao_vivo", true);
+            bool aoVivo = Ler(DA, "ao_vivo", AoVivoPadrao);
             Pedido? novo = null;
             if (LacoGH.EmCaptura)
                 log = "pausado: o Otimizar está gerando variantes";
@@ -343,6 +346,24 @@ namespace Otimiza.GH
         protected override bool TemCampos => true;
         protected override string? CampoPadrao(IDictionary<string, List<object?>> e) =>
             e.TryGetValue("entorno", out var l) && l.Count > 0 ? "utci_conforto" : null;
+    }
+
+    public class VentoAnalise : AnaliseComponent
+    {
+        public VentoAnalise()
+            : base("Vento", "Vento",
+                   "Módulo vento (LBM na GPU) na variante do canvas: velocidade de pedestre a 1,5 m, K, classes de Lawson, " +
+                   "ΔCp das janelas e ventilação cruzada. Leva minutos: ao_vivo começa desligado. Campo colorido: " +
+                   "velocidade_pedestre (padrão), razao_velocidade, lawson_*, cp. Opções: terreno = campo|suburbio|cidade, " +
+                   "setores = 4, fracao_operavel = 0.5.")
+        { }
+
+        public override Guid ComponentGuid => new Guid("5f0c2a8e-7b1d-4c39-9e64-2d8a1b7c3e50");
+        protected override string Modulo => "vento";
+        protected override bool TemCampos => true;
+        protected override bool AoVivoPadrao => false;
+        protected override string? CampoPadrao(IDictionary<string, List<object?>> e) => "velocidade_pedestre";
+        protected override void Completar(JsonObject pedido, IGH_DataAccess DA, Opcoes op) => Analise.CompletarVento(pedido, op);
     }
 
     public class CarbonoCustoAnalise : AnaliseComponent

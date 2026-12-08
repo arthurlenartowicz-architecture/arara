@@ -94,6 +94,15 @@ namespace Otimiza.Cliente
             return d;
         }
 
+        /// <summary>Vento (5a5): o campo "vento" das opções e a rosa do EPW nos detalhes. O mesmo no
+        /// componente Vento do GH e na aba Vento do painel.</summary>
+        public static void CompletarVento(JsonObject pedido, Opcoes op)
+        {
+            var v = op.Vento();
+            if (v != null) pedido["vento"] = v;
+            pedido["detalhes"] = new JsonArray("vento");
+        }
+
         /// <summary>"modulo.metrica = valor unidade" (com a unidade do catálogo), uma linha por métrica.</summary>
         public static List<string> Valores(JsonObject resposta, JsonObject? respostaMetricas)
         {

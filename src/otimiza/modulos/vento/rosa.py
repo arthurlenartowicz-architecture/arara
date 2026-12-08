@@ -26,3 +26,55 @@ def rosa(clima, n: int) -> Rosa:
     s[v < CALMARIA] = -1
     freq = torch.stack([(s == i).sum() for i in range(n)]).double() / len(s)
     return Rosa(torch.arange(n, dtype=torch.float64) * largura, s, freq, v)
+
+
+FAIXAS = (0.0, 2.0, 4.0, 6.0, 8.0)   # m/s: limites inferiores das faixas da rosa (a última vai ao infinito)
+TERRENOS = ("campo", "suburbio", "cidade")
+
+
+def opcoes(d) -> dict:
+    """Valida `cena.opcoes["vento"]` (protocolo, 5a5): terreno, setores (1–36), fracao_operavel (]0, 1])."""
+    if not isinstance(d, dict):
+        raise ValueError("'vento' deve ser um objeto {terreno, setores, fracao_operavel}")
+    extra = set(d) - {"terreno", "setores", "fracao_operavel"}
+    if extra:
+        raise ValueError(f"'vento' com chaves desconhecidas {sorted(extra)} (há: terreno, setores, fracao_operavel)")
+    r = {}
+    if d.get("terreno") is not None:
+        if d["terreno"] not in TERRENOS:
+            raise ValueError(f"vento.terreno deve ser um de {list(TERRENOS)}, não {d['terreno']!r}")
+        r["terreno"] = d["terreno"]
+    if d.get("setores") is not None:
+        try:
+            n = int(d["setores"])
+        except (TypeError, ValueError):
+            raise ValueError(f"vento.setores deve ser inteiro, não {d['setores']!r}") from None
+        if not 1 <= n <= 36 or n != float(d["setores"]):
+            raise ValueError(f"vento.setores deve ser inteiro de 1 a 36, não {d['setores']!r}")
+        r["setores"] = n
+    if d.get("fracao_operavel") is not None:
+        try:
+            f = float(d["fracao_operavel"])
+        except (TypeError, ValueError):
+            raise ValueError(f"vento.fracao_operavel deve ser número, não {d['fracao_operavel']!r}") from None
+        if not 0 < f <= 1:
+            raise ValueError(f"vento.fracao_operavel deve estar em ]0, 1], não {f}")
+        r["fracao_operavel"] = f
+    return r
+
+
+def setores(op: dict | None, nivel: str) -> int:
+    return int((op or {}).get("setores") or SETORES[nivel])
+
+
+def resumo(clima, n: int) -> dict:
+    """Rosa do EPW para desenhar (detalhes "vento"): centros, frequência, vento médio a 10 m e
+    frequência por faixa de velocidade (fração das horas do ano) em cada setor."""
+    rs = rosa(clima, n)
+    v = rs.v10
+    lim = list(FAIXAS) + [float("inf")]
+    ff = [[float(((rs.setor == s) & (v >= lim[k]) & (v < lim[k + 1])).sum()) / len(v)
+           for k in range(len(FAIXAS))] for s in range(n)]
+    media = [float(v[rs.setor == s].mean()) if bool((rs.setor == s).any()) else 0.0 for s in range(n)]
+    return dict(centros=rs.centros.tolist(), frequencia=rs.frequencia.tolist(), v10_media=media,
+                faixas=list(FAIXAS), frequencia_faixas=ff, calmaria=float((rs.setor < 0).double().mean()))

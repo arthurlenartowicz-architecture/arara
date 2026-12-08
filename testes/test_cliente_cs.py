@@ -262,6 +262,14 @@ def test_cliente_cs_contra_servidor(programa, servidor, tmp_path):
     assert 100 * sum(p_["peso"] for p_ in det["pares"] if p_["atendido"]) / sum(
         p_["peso"] for p_ in det["pares"]) == pytest.approx(vp_["programa.adjacencia"][0], rel=1e-9)
     assert pn["carbono"] == {"arquivo": "C:/x/f.json"} and pn["carbono_epw"] == str(EPWS_REAIS[0])
+    # vento (5a5): aba Vento = componente Vento
+    pv = json.loads(pn["pedido_vento_painel"])
+    assert pv == json.loads(pn["pedido_vento_gh"])
+    assert pv["vento"] == {"terreno": "campo", "setores": 8, "fracao_operavel": 0.3}
+    assert pv["detalhes"] == ["vento"] and pv["campos"] == ["vento.velocidade_pedestre"] and pv["nivel"] == "rapido"
+    assert pn["linhas_vento"] == ["porta = 8765", "caso = x", "terreno = campo", "setores = 8", "fracao_operavel = 0.3"]
+    assert pn["vento_texto"] == {"terreno": "cidade", "setores": "x", "fracao_operavel": 0.25}
+    assert pn["vento_vazio"]
     assert pn["importado"] == {"usos": ["a=1", "b=2"], "adjacencias": ["a, b, 3", "b, c, 2"], "parede_max": 0.5}
     assert pn["classificacao"] == ["cobertura", "cobertura", "fachada", "fachada", "fachada", "piso", "piso"]
     assert pn["etiquetas"] == {"validos": True, "invalido": False, "tipos": ["curva", "curva", "ponto", "superficie"]}
