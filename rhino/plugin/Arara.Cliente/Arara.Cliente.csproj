@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Protocolo v1 com o servidor Python (sem Rhino): testável fora do Rhino.
+       O Arara.gha compila estes mesmos arquivos (um .gha só, sem dll ao lado). -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>Arara.Cliente</RootNamespace>
+    <OutputPath>..\bin\cliente\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- paletas de cores (jifto + Ladybug), lidas por Paleta.Todas -->
+    <EmbeddedResource Include="paletas.json" LogicalName="Arara.paletas.json" />
+  </ItemGroup>
+</Project>

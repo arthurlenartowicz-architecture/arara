@@ -1,4 +1,4 @@
-"""Confere a 4f4 (painel Otimiza no Rhino) depois do rhino/grasshopper/conferir_painel.py.
+"""Confere a 4f4 (painel Arara no Rhino) depois do rhino/grasshopper/conferir_painel.py.
 
 Uso (depois que as duas análises do Grasshopper calcularam):
     .venv\\Scripts\\python.exe scripts\\conferir_painel.py
@@ -9,7 +9,7 @@ Lê resultados/painel/:
   cena_base.json, cena_escondida.json  a cena lida pelo painel com tudo visível × com layers
                               escondidas/trancadas/desligadas e um objeto escondido;
   cena_auto.json              a cena com a caixa marcada como 'automatico';
-  painel_sol_luz.json, painel_termico.json    -_OtimizaCalcular (painel);
+  painel_sol_luz.json, painel_termico.json    -_AraraCalcular (painel);
   analise_sol_luz.json, analise_termico.json  componentes de análise da 4f3 com os mesmos objetos;
 e confere:
   1. nenhuma geometria nem atributo mudou (só o UserText);
@@ -49,7 +49,7 @@ def ler(nome):
 
 def area_malhas(malhas, escala):
     """Área (m²) de cada rótulo de um {"fachada": malha ou [malhas], ...} do protocolo."""
-    from otimiza.servidor import protocolo as pr
+    from arara.servidor import protocolo as pr
     saida = {}
     for r, x in malhas.items():
         tot = 0.0
@@ -62,7 +62,7 @@ def area_malhas(malhas, escala):
 
 
 def media_campo(resp):
-    from otimiza.servidor import protocolo as pr
+    from arara.servidor import protocolo as pr
     saida = {}
     for nome, c in (resp.get("campos") or {}).items():
         v = c["variantes"][0]

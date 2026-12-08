@@ -12,9 +12,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from otimiza.modulos.estrutura.arquivo import para_dict
-from otimiza.modulos.estrutura.fem import Estrutura, tubo_circular
-from otimiza.modulos.estrutura.prototipos import portico_espacial, trelica_espacial  # noqa: E402
+from arara.modulos.estrutura.arquivo import para_dict
+from arara.modulos.estrutura.fem import Estrutura, tubo_circular
+from arara.modulos.estrutura.prototipos import portico_espacial, trelica_espacial  # noqa: E402
 
 PASTA = Path(__file__).resolve().parents[1] / "testes" / "referencias" / "karamba"
 TUBO = (0.1143, 0.004)

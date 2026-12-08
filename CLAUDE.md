@@ -1,8 +1,9 @@
-# Plugin de otimização na GPU para Rhino (TCC)
+# Arara (TCC)
 
 ## Objetivo
-Plugin próprio para Rhino 8 que calcula objetivos de desempenho arquitetônico
-na GPU, otimiza com algoritmos multiobjetivo e usa IA substituta onde a física
+Arara: "A GPU-accelerated, massively parallel, simulation-based and surrogate-assisted multi-objective evolutionary optimization framework for performance-driven architectural design, integrated into Rhino and Grasshopper".
+Framework próprio (não só um plugin) que calcula objetivos de desempenho arquitetônico
+na GPU, otimiza com algoritmos evolutivos multiobjetivo e usa IA substituta onde a física
 é cara. Parte do meu TCC de arquitetura. Sou estudante, não programador
 experiente: explique o essencial de cada passo, sem exagero.
 
@@ -21,11 +22,11 @@ experiente: explique o essencial de cada passo, sem exagero.
 
 ## Arquitetura
 Ciclo: Rhino (parâmetros) → núcleo → módulos → otimizador → aplica solução no Rhino
-- Python em `src/otimiza/`: `nucleo/` (cena em lote, clima, céu, raios, parâmetros, cache,
+- Python em `src/arara/`: `nucleo/` (cena em lote, clima, céu, raios, parâmetros, cache,
   motor), `modulos/` (sol_luz, termico, estrutura, carbono_custo, programa; vento e acustica
   vazios), `otimizacao/` (GA/CMA-ES com 1 objetivo, NSGA-II com 2, NSGA-III/RVEA com 3+, Pareto),
   `servidor/` (HTTP local, protocolo v1), `ia/` (vazio).
-- C# em `rhino/plugin/`: `Otimiza.Rhino.rhp` (painel + biblioteca comum) e `Otimiza.gha`
+- C# em `rhino/plugin/`: `Arara.Rhino.rhp` (painel + biblioteca comum) e `Arara.gha`
   (componentes). O Rhino/GH gera a geometria; o servidor Python avalia na GPU.
 - Protocolo v1: mudanças só por acréscimo (campos opcionais), nunca quebrar o que existe.
 
@@ -85,7 +86,8 @@ PhysicsNeMo (IA) · pymoo (otimização) · C# / RhinoCommon / Eto.Forms + WebVi
   pastas/arquivos importantes). Este arquivo deve continuar curto.
 
 ## Fatos que valem para tudo (detalhes em `docs/decisoes/`)
-- Repositório privado github.com/arthurlenartowicz-architecture/plugin-otimizacao, branch `main`.
+- Repositório privado github.com/arthurlenartowicz-architecture/arara, branch `main`. Nome Arara
+  (antes "Otimiza"/plugin-otimizacao; renomeação e compatibilidade em `identidade-arara.md`).
 - Testes: `.venv\Scripts\python.exe -m pytest` (config no `pyproject.toml`; ~460 s, 353 testes).
 - Convenções: azimute a partir do norte, horário; vetor solar do ponto para o sol; eixos do Rhino
   (x leste, y norte, z cima); geometria em metros no motor (o protocolo leva a `escala`).

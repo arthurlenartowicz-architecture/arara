@@ -4,12 +4,12 @@ import time
 import pytest
 import torch
 
-import otimiza.modulos.estrutura  # noqa: F401  (registra o módulo)
-from otimiza.modulos.estrutura.fem import resolver, tubo_circular
-from otimiza.modulos.estrutura.prototipos import portico_espacial, trelica_pratt
-from otimiza.nucleo.cena import CenaLote
-from otimiza.nucleo.contrato import modulo
-from otimiza.nucleo.motor import Problema, avaliar, avaliar_problema
+import arara.modulos.estrutura  # noqa: F401  (registra o módulo)
+from arara.modulos.estrutura.fem import resolver, tubo_circular
+from arara.modulos.estrutura.prototipos import portico_espacial, trelica_pratt
+from arara.nucleo.cena import CenaLote
+from arara.nucleo.contrato import modulo
+from arara.nucleo.motor import Problema, avaliar, avaliar_problema
 
 
 def cena_estrutura(estruturas):

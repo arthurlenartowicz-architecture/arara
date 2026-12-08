@@ -3,7 +3,7 @@ import math
 import pytest
 import torch
 
-from otimiza.nucleo.ceu import criar_ceu
+from arara.nucleo.ceu import criar_ceu
 
 
 @pytest.mark.parametrize("mf, n", [(1, 145), (2, 577), (4, 2305)])

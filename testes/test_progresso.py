@@ -9,10 +9,10 @@ import numpy as np
 import pytest
 from pymoo.problems import get_problem
 
-from otimiza.nucleo.parametros import Continuo, Espaco
-from otimiza.otimizacao.otimizador import Sessao
-from otimiza.otimizacao.pareto import hipervolume
-from otimiza.otimizacao.progresso import Progresso
+from arara.nucleo.parametros import Continuo, Espaco
+from arara.otimizacao.otimizador import Sessao
+from arara.otimizacao.pareto import hipervolume
+from arara.otimizacao.progresso import Progresso
 
 
 def _rodar(prob, m, algoritmo="auto", pop=40, ger=25, nan=None):

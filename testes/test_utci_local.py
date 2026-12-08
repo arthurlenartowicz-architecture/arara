@@ -5,13 +5,13 @@ import numpy as np
 import pytest
 import torch
 
-import otimiza.modulos.termico  # noqa: F401  (registra o módulo)
-import otimiza.modulos.vento  # noqa: F401
-from otimiza.modulos.termico import conforto_externo as ce
-from otimiza.nucleo.cena import CODIGO, CenaLote, Variante
-from otimiza.nucleo.clima import ler_epw
-from otimiza.nucleo.geometria import caixa, juntar, retangulo
-from otimiza.nucleo.motor import avaliar
+import arara.modulos.termico  # noqa: F401  (registra o módulo)
+import arara.modulos.vento  # noqa: F401
+from arara.modulos.termico import conforto_externo as ce
+from arara.nucleo.cena import CODIGO, CenaLote, Variante
+from arara.nucleo.clima import ler_epw
+from arara.nucleo.geometria import caixa, juntar, retangulo
+from arara.nucleo.motor import avaliar
 from testes.conftest import PASTA_EPW
 from testes.referencias import PASTA, carregar
 
@@ -58,8 +58,8 @@ ATUAL = ["termico.utci_conforto", "termico.utci_calor", "termico.utci_frio"]
 
 
 def test_k_que_reproduz_o_epw_da_o_utci_atual(monkeypatch):
-    from otimiza.modulos.termico import rc
-    from otimiza.modulos.vento import modulo as mv, rosa
+    from arara.modulos.termico import rc
+    from arara.modulos.vento import modulo as mv, rosa
 
     def falso(cena, cache, nivel, pts, var):
         terreno, _, rs, v10 = mv.VENTO._setup(cena, nivel)
@@ -72,8 +72,8 @@ def test_k_que_reproduz_o_epw_da_o_utci_atual(monkeypatch):
     r = avaliar(cena, LOCAL + ATUAL, nivel="rapido")
     for a, b in zip(LOCAL, ATUAL):
         assert r[a].item() == pytest.approx(r[b].item(), abs=0.02), (a, r[a].item(), r[b].item())
-    from otimiza.nucleo.cache import Cache
-    from otimiza.modulos.termico.modulo import TERMICO
+    from arara.nucleo.cache import Cache
+    from arara.modulos.termico.modulo import TERMICO
     c = TERMICO.campos(cena, Cache(), {"utci_conforto", "utci_conforto_local"}, "rapido")
     d = (c["utci_conforto"].valores - c["utci_conforto_local"].valores).abs()
     assert len(d) > 0 and d.max().item() <= 0.02
@@ -81,7 +81,7 @@ def test_k_que_reproduz_o_epw_da_o_utci_atual(monkeypatch):
 
 def test_vento_mais_fraco_esquenta(monkeypatch):
     """Sem GPU: K = 0,3 em tudo (abrigo) → menos frio e mais calor que com o vento do aeroporto."""
-    from otimiza.modulos.vento import modulo as mv
+    from arara.modulos.vento import modulo as mv
 
     def falso(cena, cache, nivel, pts, var):
         terreno, _, rs, v10 = mv.VENTO._setup(cena, nivel)
@@ -96,8 +96,8 @@ def test_vento_mais_fraco_esquenta(monkeypatch):
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="precisa de GPU")
 def test_k_das_pessoas_vem_do_campo_do_vento():
     """vento_pessoas = K do por_setor interpolado nas pessoas (mesmo cache, sem simular de novo)."""
-    from otimiza.modulos.vento import modulo as mv
-    from otimiza.nucleo.cache import Cache
+    from arara.modulos.vento import modulo as mv
+    from arara.nucleo.cache import Cache
     cena = _cena({"terreno": "campo", "setores": 1})
     cache = Cache()
     terreno, fracao, rs, _ = mv.VENTO._setup(cena, "rapido")

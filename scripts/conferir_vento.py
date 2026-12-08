@@ -5,7 +5,7 @@ Uso (depois que o componente Vento do Grasshopper calculou):
 
 Lê resultados/vento/:
   conferir_vento_rhino.json  hashes antes e depois de marcar, calcular e limpar;
-  painel_vento.json          -_OtimizaCalcular vento (aba Vento do painel);
+  painel_vento.json          -_AraraCalcular vento (aba Vento do painel);
   analise_vento.json         componente Vento com os mesmos objetos e opções;
 e confere:
   1. a geometria do usuário não muda (só o UserText);
@@ -78,7 +78,7 @@ def main():
     print("     " + ", ".join(f"{k.split('.')[1]} = " + ("—" if vp[k][0] is None else f"{vp[k][0]:.4g}") for k in sorted(vp)))
 
     print("3. O mesmo pedido direto no Python (processo novo, sem cache; alguns minutos)")
-    from otimiza.servidor.servico import Servico
+    from arara.servidor.servico import Servico
     sv = Servico()
     try:
         ped = dict(pp)

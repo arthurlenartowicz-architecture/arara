@@ -4,14 +4,14 @@ import time
 import pytest
 import torch
 
-import otimiza.modulos.sol_luz  # noqa: F401  (registra o módulo)
-from otimiza.nucleo.cache import Cache
-from otimiza.nucleo.cena import CenaLote, media_por_variante
-from otimiza.nucleo.clima import ler_epw
-from otimiza.nucleo.contrato import Metrica, Modulo, modulo, registrar, registrados
-from otimiza.nucleo.geometria import caixa, retangulo
-from otimiza.nucleo.motor import Problema, avaliar, avaliar_problema, ordem_de_execucao, separar
-from otimiza.nucleo.prototipos import predio
+import arara.modulos.sol_luz  # noqa: F401  (registra o módulo)
+from arara.nucleo.cache import Cache
+from arara.nucleo.cena import CenaLote, media_por_variante
+from arara.nucleo.clima import ler_epw
+from arara.nucleo.contrato import Metrica, Modulo, modulo, registrar, registrados
+from arara.nucleo.geometria import caixa, retangulo
+from arara.nucleo.motor import Problema, avaliar, avaliar_problema, ordem_de_execucao, separar
+from arara.nucleo.prototipos import predio
 from testes.conftest import EPWS_REAIS
 
 precisa_epw = pytest.mark.skipif(not EPWS_REAIS, reason="nenhum EPW real em data/epw")

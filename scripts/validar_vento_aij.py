@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
-from otimiza.modulos.vento import aij, casos, lbm
+from arara.modulos.vento import aij, casos, lbm
 
 SAIDA = Path(__file__).resolve().parents[1] / "resultados" / "vento"
 

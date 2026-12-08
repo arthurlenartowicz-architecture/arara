@@ -7,11 +7,11 @@ própria variante, não da posição no lote. Antes, o DA da mesma sala mudava e
 import pytest
 import torch
 
-import otimiza.modulos.sol_luz  # noqa: F401
-from otimiza.nucleo.geometria import caixa
-from otimiza.nucleo.motor import avaliar
-from otimiza.nucleo.parametros import cena_de
-from otimiza.nucleo.prototipos import predio_de
+import arara.modulos.sol_luz  # noqa: F401
+from arara.nucleo.geometria import caixa
+from arara.nucleo.motor import avaliar
+from arara.nucleo.parametros import cena_de
+from arara.nucleo.prototipos import predio_de
 from testes.conftest import EPWS_REAIS
 
 pytestmark = pytest.mark.skipif(not EPWS_REAIS, reason="precisa de um EPW real em data/epw")
@@ -34,8 +34,8 @@ OUTRAS = [_p(0.7, 0.3, 0.6, 0.2, 10), _p(0.1, 0.8, 0.0, 0.5, -30), _p(0.6, 0.6, 
 
 
 def test_variante_igual_sozinha_e_em_lotes():
-    from otimiza.nucleo.cache import Cache
-    from otimiza.nucleo.clima import ler_epw
+    from arara.nucleo.cache import Cache
+    from arara.nucleo.clima import ler_epw
     clima, cache = ler_epw(str(EPWS_REAIS[0])), Cache()
 
     def da_a(params, i):
@@ -57,7 +57,7 @@ def test_variante_igual_sozinha_e_em_lotes():
 
 
 def test_indice_local():
-    from otimiza.nucleo.raios import Cena
+    from arara.nucleo.raios import Cena
     cena = Cena.__new__(Cena)
     cena.device = "cpu"
     v = torch.tensor([2, 0, 2, 1, 0, 2], dtype=torch.int32)

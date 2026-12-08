@@ -13,17 +13,17 @@ import numpy as np
 import pytest
 import torch
 
-import otimiza.modulos.sol_luz  # noqa: F401  (registra)
-import otimiza.modulos.termico  # noqa: F401
-from otimiza.nucleo.cache import Cache
-from otimiza.nucleo.cena import CODIGO, CenaLote
-from otimiza.nucleo.clima import ler_epw
-from otimiza.nucleo.geometria import caixa, normais_e_areas, retangulo, sensores_de_malha, \
+import arara.modulos.sol_luz  # noqa: F401  (registra)
+import arara.modulos.termico  # noqa: F401
+from arara.nucleo.cache import Cache
+from arara.nucleo.cena import CODIGO, CenaLote
+from arara.nucleo.clima import ler_epw
+from arara.nucleo.geometria import caixa, normais_e_areas, retangulo, sensores_de_malha, \
     triangulos_de_sensores
-from otimiza.nucleo.motor import avaliar, campos
-from otimiza.nucleo.prototipos import predio_de
-from otimiza.nucleo.sol import posicao_solar_clima
-from otimiza.servidor import protocolo as pr
+from arara.nucleo.motor import avaliar, campos
+from arara.nucleo.prototipos import predio_de
+from arara.nucleo.sol import posicao_solar_clima
+from arara.servidor import protocolo as pr
 from testes.conftest import EPWS_REAIS
 
 precisa_epw = pytest.mark.skipif(not EPWS_REAIS, reason="sem EPW em data/epw")
@@ -129,7 +129,7 @@ def test_campo_igual_sozinho_e_no_lote(clima):
 
 @precisa_epw
 def test_campos_pelo_protocolo_em_mm():
-    from otimiza.servidor.servico import Servico, campos as campos_srv
+    from arara.servidor.servico import Servico, campos as campos_srv
     disp = campos_srv()
     assert set(disp["sol_luz"]) == {"radiacao", "horas_sol", "da"}
     assert set(disp["termico"]) == {"utci_conforto", "utci_calor", "utci_frio",

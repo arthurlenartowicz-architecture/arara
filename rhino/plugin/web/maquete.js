@@ -16,7 +16,7 @@
     { nome: "corredor", area: 8, cor: "#8C8A85" },
   ];
   const config = {
-    sol_luz: { nivel: "rapido", campo: "radiacao", paleta: { nome: "Otimiza / Ladybug", faixas: 0 } },
+    sol_luz: { nivel: "rapido", campo: "radiacao", paleta: { nome: "Arara / Ladybug", faixas: 0 } },
     termico: { nivel: "rapido", campo: "utci_conforto", paleta: { nome: "Microclima (UTCI) · vivas / UTCI", faixas: 0 } },
     vento: { nivel: "rapido", terreno: "cidade", campo: "velocidade_pedestre" },
     programa: { usos, adjacencias: [{ a: "sala", b: "cozinha", peso: 2 }, { a: "quarto", b: "banheiro", peso: 1 },
@@ -51,7 +51,7 @@
     estrutura: { valores: { "estrutura.deslocamento_max": 1.84, "estrutura.energia": 0.412, "estrutura.massa": 143.5, "estrutura.utilizacao": 71.2, "estrutura.flambagem": 3.6 } },
   };
 
-  function responder(msg) { setTimeout(() => otimiza.receber(msg), 0); }
+  function responder(msg) { setTimeout(() => arara.receber(msg), 0); }
   let timer = null;
   window.maquete = {
     receber(m) {
@@ -63,8 +63,8 @@
           responder({ tipo: "cena", cena, redesenhar: true }); break;
         case "calcular":
           responder({ tipo: "calculando", modulo: m.modulo });
-          setTimeout(() => otimiza.receber({ tipo: "resultado", modulo: m.modulo,
-            resultado: Object.assign({ tempo: 0.4 + Math.random(), nivel: (otimiza.estado.config[m.modulo] || {}).nivel || "rapido" }, resultados[m.modulo]) }), 900);
+          setTimeout(() => arara.receber({ tipo: "resultado", modulo: m.modulo,
+            resultado: Object.assign({ tempo: 0.4 + Math.random(), nivel: (arara.estado.config[m.modulo] || {}).nivel || "rapido" }, resultados[m.modulo]) }), 900);
           break;
         case "iniciar": iniciar(); break;
         case "parar": clearInterval(timer); otimizacao.rodando = false; responder({ tipo: "progresso", progresso: otimizacao.progresso, rodando: false }); break;
@@ -74,7 +74,7 @@
 
   function iniciar() {
     const hist = [], ger = 20; let g = 0;
-    const objetivos = (otimiza.estado.config.otimizacao.objetivos || []).map(o => o.chave);
+    const objetivos = (arara.estado.config.otimizacao.objetivos || []).map(o => o.chave);
     clearInterval(timer);
     timer = setInterval(() => {
       g++;
@@ -84,12 +84,12 @@
       const p = { historico: hist, geracoes: ger, objetivos, frente: { F, clusters: F.map((_, i) => Math.floor(i / 6)),
         parametros: F.map((_, i) => ({ "janela N": +(0.1 + 0.7 * i / 29).toFixed(2), "janela S": 0.11, "rotação": -9 + i })) } };
       otimizacao.progresso = p; otimizacao.rodando = g < ger;
-      otimiza.receber({ tipo: "progresso", progresso: p, rodando: g < ger });
+      arara.receber({ tipo: "progresso", progresso: p, rodando: g < ger });
       if (g >= ger) clearInterval(timer);
     }, 350);
   }
 
-  otimiza.receber({ tipo: "estado", estado: {
+  arara.receber({ tipo: "estado", estado: {
     servidor: { ok: true, texto: "servidor 127.0.0.1:8765 · conectado · RTX 5070" },
     catalogo: window.MAQUETE_CATALOGO, paletas: window.MAQUETE_PALETAS,
     cena, config, otimizacao, resultados: { sol_luz: Object.assign({ tempo: 0.84, nivel: "rapido" }, resultados.sol_luz) },

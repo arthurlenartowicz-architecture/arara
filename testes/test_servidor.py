@@ -12,15 +12,15 @@ import numpy as np
 import pytest
 import torch
 
-from otimiza.modulos.estrutura.prototipos import TUBOS, trelica_pratt, trelica_pratt_de
-from otimiza.nucleo.cena import CODIGO, ROTULOS
-from otimiza.nucleo.geometria import caixa
-from otimiza.nucleo.motor import Problema, avaliar
-from otimiza.nucleo.parametros import Continuo, Espaco, Inteiro, cena_de
-from otimiza.nucleo.prototipos import predio_de
-from otimiza.servidor import protocolo as pr
-from otimiza.servidor.rede import criar
-from otimiza.servidor.servico import Servico, esperar
+from arara.modulos.estrutura.prototipos import TUBOS, trelica_pratt, trelica_pratt_de
+from arara.nucleo.cena import CODIGO, ROTULOS
+from arara.nucleo.geometria import caixa
+from arara.nucleo.motor import Problema, avaliar
+from arara.nucleo.parametros import Continuo, Espaco, Inteiro, cena_de
+from arara.nucleo.prototipos import predio_de
+from arara.servidor import protocolo as pr
+from arara.servidor.rede import criar
+from arara.servidor.servico import Servico, esperar
 from testes.conftest import EPWS_REAIS
 
 
@@ -86,8 +86,8 @@ def _area(v, rotulo):
 
 def test_estrutura_por_linhas_igual_ao_prototipo():
     """Linhas + pontos de apoio/carga (como o GH manda) → mesmo FEM do protótipo."""
-    import otimiza.modulos.estrutura  # noqa: F401
-    from otimiza.nucleo.cena import CenaLote
+    import arara.modulos.estrutura  # noqa: F401
+    from arara.nucleo.cena import CenaLote
     s = trelica_pratt(altura=1.7, n_paineis=6, secao=TUBOS["RO88.9/4"])
     d = pr.estrutura_para_dict(s)
     d["secao"] = "RO88.9/4"
@@ -177,8 +177,8 @@ def test_http_trelica_dois_clientes(servidor, tmp_path):
     # repetidos não voltam ao cliente (cache): menos geometrias geradas que avaliações
     assert len(contagem) == len({tuple(sorted(p.items())) for p in contagem}) <= len(res.parametros)
     # mesmos valores da avaliação direta em lote (sem GH)
-    import otimiza.modulos.estrutura  # noqa: F401
-    from otimiza.nucleo.motor import avaliar_problema
+    import arara.modulos.estrutura  # noqa: F401
+    from arara.nucleo.motor import avaliar_problema
     pb = pr.problema_de(PROBLEMA_TRELICA)
     F, v = avaliar_problema(cena_de(trelica_pratt_de, res.parametros), pb, "padrao")
     assert np.allclose(res.F, F.double().cpu().numpy(), rtol=1e-9)
@@ -206,9 +206,9 @@ def test_http_trelica_dois_clientes(servidor, tmp_path):
     (["estrutura.massa", "estrutura.utilizacao <= 100"], "ga")])     # 1 objetivo (4f1)
 def test_mesmo_resultado_que_otimizar_direto(tmp_path, problema, alg):
     """Pelo servidor (com cache e fila) = `otimizar_problema` direto, mesma semente."""
-    import otimiza.modulos.estrutura  # noqa: F401
-    from otimiza.otimizacao import otimizar_problema
-    from otimiza.nucleo.parametros import Categorico
+    import arara.modulos.estrutura  # noqa: F401
+    from arara.otimizacao import otimizar_problema
+    from arara.nucleo.parametros import Categorico
     esp = Espaco([Continuo("altura", 0.6, 3.0, 2), Inteiro("n_paineis", 4, 10),
                   Categorico("secao", tuple(TUBOS))])
     pb = pr.problema_de(problema)
@@ -257,9 +257,9 @@ def test_erro_de_geometria_vira_inviavel(tmp_path):
 def test_sol_luz_pelo_protocolo_igual_ao_prototipo():
     """Mesma sala (predio) pelo protocolo — por rótulo, contexto em 'fixas', em mm — dá as
     mesmas métricas do sol_luz que o protótipo avaliado direto."""
-    import otimiza.modulos.sol_luz  # noqa: F401
-    from otimiza.nucleo.cena import CenaLote
-    from otimiza.nucleo.clima import ler_epw
+    import arara.modulos.sol_luz  # noqa: F401
+    from arara.nucleo.cena import CenaLote
+    from arara.nucleo.clima import ler_epw
     torre = caixa(-10, 14, 0, 16, 24, 30)
     params = [{"janela_N": 0.5, "janela_L": 0.1, "rotacao_graus": 20.0},
               {"janela_S": 0.3, "janela_O": 0.6, "rotacao_graus": -10.0}]

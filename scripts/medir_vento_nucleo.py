@@ -7,7 +7,7 @@ import time
 import numpy as np
 import warp as wp
 
-from otimiza.modulos.vento.nucleo import Contornos, Simulacao
+from arara.modulos.vento.nucleo import Contornos, Simulacao
 
 FORMA = (320, 160, 160)                  # 8,2 M células
 PASSOS = 400

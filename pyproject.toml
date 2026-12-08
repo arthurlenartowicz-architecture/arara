@@ -1,7 +1,7 @@
 [project]
-name = "otimiza"
+name = "arara"
 version = "0.0.1"
-description = "Motor de otimização na GPU para Rhino (TCC)"
+description = "A GPU-accelerated, massively parallel, simulation-based and surrogate-assisted multi-objective evolutionary optimization framework for performance-driven architectural design, integrated into Rhino and Grasshopper"
 requires-python = ">=3.12"
 dependencies = ["torch", "warp-lang", "numpy", "pymoo"]
 

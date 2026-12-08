@@ -22,8 +22,8 @@ import math
 import pytest
 import torch
 
-from otimiza.modulos.estrutura.arquivo import de_dict
-from otimiza.modulos.estrutura.fem import PROPS, resolver
+from arara.modulos.estrutura.arquivo import de_dict
+from arara.modulos.estrutura.fem import PROPS, resolver
 from testes.referencias import PASTA
 
 PASTA_KR = PASTA / "karamba"

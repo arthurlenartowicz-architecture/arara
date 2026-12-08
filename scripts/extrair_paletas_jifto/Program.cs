@@ -1,6 +1,6 @@
 // Extrai as paletas do jifto instalado (jifto.Data.dll, GradientPresets) para
-// rhino/plugin/Otimiza.Cliente/paletas.json e testes/referencias/jifto/amostras_jifto.json.
-// Uso (pasta deste arquivo): dotnet run ; copie paletas.json para Otimiza.Cliente e amostras_jifto.json
+// rhino/plugin/Arara.Cliente/paletas.json e testes/referencias/jifto/amostras_jifto.json.
+// Uso (pasta deste arquivo): dotnet run ; copie paletas.json para Arara.Cliente e amostras_jifto.json
 // e faixas_jifto.json para testes/referencias/jifto. Lê o jifto 1.5.1 instalado (caminho abaixo).
 using System; using System.Linq; using System.Reflection; using System.Collections; using System.Collections.Generic; using System.Text.Json; using System.Text.Json.Nodes;
 var dir = @"C:\Users\PC\AppData\Roaming\McNeel\Rhinoceros\packages\8.0\jifto\1.5.1\net8.0-windows";

@@ -133,7 +133,7 @@ Warp, mesma validação); (2) chão sem rugosidade "envelhece" o perfil de entra
   Tudo igual dentro de ±2% (ruído); nada ficou mais lento. O aquecimento caiu muito (não
   investigado).
 - Servidor subido exatamente como o `.rhp` faz (`Comum.Subir`: `.venv\Scripts\python.exe -m
-  otimiza.servidor --porta`, PYTHONPATH=src): respondeu `/geradores` e `/gerar` (prédio) e desligou
+  arara.servidor --porta`, PYTHONPATH=src): respondeu `/geradores` e `/gerar` (prédio) e desligou
   por `/encerrar`. `test_cliente_cs` passa. **Não conferido com o Rhino aberto** (painel otimizando a
   sala no modo nativo): fica para a conferência da 5a5 ou quando o usuário pedir.
 
@@ -155,7 +155,7 @@ Warp, mesma validação); (2) chão sem rugosidade "envelhece" o perfil de entra
   não bastaram: descarregar os módulos; pôr uma "assinatura" nas opções do módulo (o binário errado ia
   para o cache sob a chave certa). Proteção adotada (`lbm.py`): (1) `assinatura` = conjunto, colisão,
   precisão, força e tipo + parâmetros de cada contorno; (2) cada assinatura usa a sua pasta de cache
-  de kernels (`<cache do Warp>/otimiza_xlb/<assinatura>`); (3) a numeração dos contornos é zerada a
+  de kernels (`<cache do Warp>/arara_xlb/<assinatura>`); (3) a numeração dos contornos é zerada a
   cada simulação; (4) um processo aceita várias simulações só com a mesma assinatura (forma da grade e
   ω podem mudar: não entram no kernel); outra assinatura = `OutraConfiguracao` → `rodar_isolado` (roda
   num processo novo, ~5 s de partida). Os binários do XLB no cache padrão (alguns errados) foram
@@ -565,7 +565,7 @@ Relatório completo com ~330 fontes e etiquetas de verificação: página "CFD d
 O usuário escolheu a opção B e aprovou os critérios extras. Plano, constantes e critérios **fixados antes de
 rodar** (nada é ajustado depois de ver o AIJ; o que não tem fonte está marcado como [sem fonte]).
 
-**Núcleo** (`src/otimiza/modulos/vento/nucleo.py`, sem o XLB): D3Q27, um buffer só (padrão AA:
+**Núcleo** (`src/arara/modulos/vento/nucleo.py`, sem o XLB): D3Q27, um buffer só (padrão AA:
 passo par lê e escreve na própria célula com as direções trocadas, passo ímpar lê dos vizinhos e escreve
 nos vizinhos; cada posição é lida e escrita pela mesma thread, sem corrida), armazenamento f − w em
 32 bits ou 16 bits, BGK + Smagorinsky na forma padrão (Hou et al. 1996):
@@ -1068,7 +1068,7 @@ parte 2: `delta_cp`, `ventilacao_cruzada`, os campos coloridos e o UTCI local (5
 
 ### 5a3 (parte 2a) — módulo `vento` ligado ao motor (fixado antes de rodar, 2026-12-07)
 - `vento/modulo.py` registra o `Vento` (`depende_de = ()`) com as 5 métricas da parte 1. Importar
-  `otimiza.modulos.vento` registra o módulo.
+  `arara.modulos.vento` registra o módulo.
 - O servidor e o painel ficam para a 5a5. Ligar no servidor expõe métricas novas ao cliente C#, e
   isso é da 5a5.
 - **Opções** (`cena.opcoes["vento"]`):
@@ -1446,6 +1446,6 @@ Fica para depois a 5a4 (UTCI com vento local); a ordem foi escolha do usuário.
     mandava à página.
   - O defeito já existia desde a 4f4 e valia para qualquer aba. Nas conferências anteriores o servidor já
     estava ligado antes de abrir o painel.
-  - Correção em `Otimiza.Rhino/Estado.cs`: a página recebe o catálogo assim que ele existir, venha de onde
+  - Correção em `Arara.Rhino/Estado.cs`: a página recebe o catálogo assim que ele existir, venha de onde
     vier. Sem teste automático (é o laço da interface do Rhino); compilado sem erros.
   - Contorno sem recompilar: fechar e reabrir o painel.

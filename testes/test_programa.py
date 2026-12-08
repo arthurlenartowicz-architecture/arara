@@ -8,17 +8,17 @@ import math
 import pytest
 import torch
 
-import otimiza.modulos.programa  # noqa: F401  (registra o módulo)
-from otimiza.modulos.programa.modulo import ambientes_de
-from otimiza.modulos.programa.necessidades import programa_de
-from otimiza.nucleo.cache import Cache
-from otimiza.nucleo.cena import CODIGO, CenaLote, Variante
-from otimiza.nucleo.contrato import modulo
-from otimiza.nucleo.geometria import retangulo
-from otimiza.nucleo.motor import avaliar
-from otimiza.nucleo.prototipos import predio
-from otimiza.servidor import protocolo as pr
-from otimiza.servidor.servico import Servico, metricas
+import arara.modulos.programa  # noqa: F401  (registra o módulo)
+from arara.modulos.programa.modulo import ambientes_de
+from arara.modulos.programa.necessidades import programa_de
+from arara.nucleo.cache import Cache
+from arara.nucleo.cena import CODIGO, CenaLote, Variante
+from arara.nucleo.contrato import modulo
+from arara.nucleo.geometria import retangulo
+from arara.nucleo.motor import avaliar
+from arara.nucleo.prototipos import predio
+from arara.servidor import protocolo as pr
+from arara.servidor.servico import Servico, metricas
 
 LOTE = [[0, 0], [20, 0], [20, 30], [0, 30]]      # 600 m²
 URB = {"area_construida", "ca", "taxa_ocupacao", "altura", "recuo_min"}

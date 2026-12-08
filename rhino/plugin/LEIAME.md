@@ -1,7 +1,7 @@
 # Plugin C# do Grasshopper (Etapa 4c)
 
-`Otimiza.gha` traz o componente **Otimizar** (aba *Otimiza → Otimização*) e, desde a 4e, os
-componentes **Lote**, **Programa** e **Ambiente** (aba *Otimiza → Programa*, ver abaixo) e, desde a 4f3, os de cena
+`Arara.gha` traz o componente **Otimizar** (aba *Arara → Otimização*) e, desde a 4e, os
+componentes **Lote**, **Programa** e **Ambiente** (aba *Arara → Programa*, ver abaixo) e, desde a 4f3, os de cena
 (**Clima**, **Edifício**, **Entorno**, **Genes**) e de análise (**Sol e luz**, **Térmico**, **Vento** (5a5), **Carbono e custo**,
 **Programa (análise)**, **Estrutura (análise)**). O Otimizar é o mesmo do
 `rhino/grasshopper/otimizar_gh.py`, com as mesmas entradas, saídas e opções (ver
@@ -10,12 +10,12 @@ Python. O `otimizar_gh.py` continua funcionando.
 
 | pasta | |
 |---|---|
-| `Otimiza.Cliente/` | protocolo v1 sem Rhino: HTTP (`Cliente.cs`), base64 (`Codificacao.cs`), painel de opções (`Opcoes.cs`) e o laço (`Ciclo.cs`: conectar, tarefas, resultados, trabalhador, `/devolver`, parar) |
-| `Otimiza.UI/` | janela de Otimização (Eto, sem Grasshopper): objetivos, restrições, configuração e gráficos (4f2) |
+| `Arara.Cliente/` | protocolo v1 sem Rhino: HTTP (`Cliente.cs`), base64 (`Codificacao.cs`), painel de opções (`Opcoes.cs`) e o laço (`Ciclo.cs`: conectar, tarefas, resultados, trabalhador, `/devolver`, parar) |
+| `Arara.UI/` | janela de Otimização (Eto, sem Grasshopper): objetivos, restrições, configuração e gráficos (4f2) |
 | `web/` | página dos gráficos (`janela.html`, `graficos.js`) e o plotly.js 2.35.2 local (MIT, 4,56 MB, SHA-256 `bSEmbOG9fZ5atOEVmJxwwg3gOC/Zc6jyarWGGeuk1gM=`, do pacote npm plotly.js-dist-min); copiada para `bin/web/` na compilação |
-| `Otimiza.Rhino/` | o `.rhp` (4f4): painel Otimiza, comandos, cena por etiquetas, desenho na vista; e a biblioteca comum (compila `Otimiza.Cliente`, `Otimiza.UI`, geometria, servidor e desenho) |
-| `Otimiza.GH/` | o `.gha`: componentes, genoma (sliders/Value Lists), timer da interface. Referencia o `Otimiza.Rhino.rhp` (desde a 4f4) |
-| `Otimiza.Testes/` | console que faz o papel do Rhino contra o servidor real (rodado pelo `testes/test_cliente_cs.py`) |
+| `Arara.Rhino/` | o `.rhp` (4f4): painel Arara, comandos, cena por etiquetas, desenho na vista; e a biblioteca comum (compila `Arara.Cliente`, `Arara.UI`, geometria, servidor e desenho) |
+| `Arara.GH/` | o `.gha`: componentes, genoma (sliders/Value Lists), timer da interface. Referencia o `Arara.Rhino.rhp` (desde a 4f4) |
+| `Arara.Testes/` | console que faz o papel do Rhino contra o servidor real (rodado pelo `testes/test_cliente_cs.py`) |
 | `bin/` | saída da compilação (fora do git) |
 
 ## Compilar (precisa do .NET 8 SDK)
@@ -23,11 +23,11 @@ Python. O `otimizar_gh.py` continua funcionando.
 Feche o Rhino antes (o Grasshopper trava o `.gha` aberto). Na raiz do projeto:
 
 ```powershell
-dotnet build rhino\plugin\Otimiza.GH -c Release
+dotnet build rhino\plugin\Arara.GH -c Release
 ```
 
-Gera `rhino\plugin\bin\Otimiza.Rhino.rhp` e `rhino\plugin\bin\Otimiza.gha` (o `.gha` compila o `.rhp` antes).
-Com o Rhino aberto, compile numa pasta temporária (`-o %TEMP%\otimiza`) só para conferir. Teste sem Rhino (compila e roda o console contra o
+Gera `rhino\plugin\bin\Arara.Rhino.rhp` e `rhino\plugin\bin\Arara.gha` (o `.gha` compila o `.rhp` antes).
+Com o Rhino aberto, compile numa pasta temporária (`-o %TEMP%\arara`) só para conferir. Teste sem Rhino (compila e roda o console contra o
 servidor Python):
 
 ```powershell
@@ -36,9 +36,14 @@ servidor Python):
 
 ## Carregar no Rhino (uma vez)
 
+> Vindo do nome antigo (Otimiza): com o Rhino fechado, apague `Otimiza.gha`, `Otimiza.Rhino.rhp` e os `.pdb`
+> de `rhino\plugin\bin` (e de qualquer outra pasta de componentes), compile e arraste o `Arara.Rhino.rhp`
+> para o Rhino uma vez. Os comandos agora começam com `Arara` (`AraraCalcular`, `AraraRotulo`…). Os `.gh` e
+> `.3dm` antigos continuam abrindo (ver `docs/decisoes/identidade-arara.md`).
+
 1. No Rhino 8, digite `GrasshopperDeveloperSettings`, clique em **Add Folder** e escolha
    `C:\Users\PC\Documents\plugin-otimizacao\rhino\plugin\bin`. OK.
-2. Reinicie o Rhino e abra o Grasshopper: aparece a aba **Otimiza**.
+2. Reinicie o Rhino e abra o Grasshopper: aparece a aba **Arara**.
 3. Monte a definição de exemplo (sala + sliders + Otimizar C# + Pareto):
 
    ```
@@ -80,7 +85,7 @@ Conferência: `rhino/grasshopper/conferir_janela.py` (roteiro no próprio arquiv
 
 ## Programa (4e): Lote, Programa e Ambiente
 
-Aba *Otimiza → Programa*. Todos escrevem o formato do `programa.json` (módulo `programa`);
+Aba *Arara → Programa*. Todos escrevem o formato do `programa.json` (módulo `programa`);
 nenhum altera a geometria do usuário.
 
 - **Lote**: curva fechada e plana (do Rhino: botão direito → *Set one Curve*; ou do GH) →
@@ -108,7 +113,7 @@ compara as 10 métricas com a conta à mão (precisa dizer TUDO CERTO). O `avali
 
 ## Cena e análise (4f3)
 
-Aba *Otimiza → Cena*. A cena é só uma etiqueta: nada é copiado, apagado nem alterado no Rhino.
+Aba *Arara → Cena*. A cena é só uma etiqueta: nada é copiado, apagado nem alterado no Rhino.
 
 - **Clima**: `epw` (caminho) → `clima` e `local` (cidade, latitude, longitude, fuso e altitude
   do cabeçalho do EPW; para mudar o local, troque o arquivo).
@@ -123,7 +128,7 @@ Aba *Otimiza → Cena*. A cena é só uma etiqueta: nada é copiado, apagado nem
   às entradas por rótulo; o Clima manda no `epw =` do painel; `genes` substitui `genoma`
   (ligar os dois dá erro). Nada muda para os `.gh` antigos.
 
-Aba *Otimiza → Análise*: um componente por módulo, para a variante do canvas. Entradas
+Aba *Arara → Análise*: um componente por módulo, para a variante do canvas. Entradas
 `cena`, `clima`, `metricas` (vazio = todas do módulo, menos `ga` e `medi_horas`, que são
 lentas; aceita `da` ou `sol_luz.da`), `nivel` (padrão rápido), `opcoes` (as mesmas chaves do
 Otimizar; `caso = nome` grava `resultados/<caso>/analise_<módulo>.json`) e `ao_vivo`. O
@@ -149,7 +154,7 @@ e `corte_vertical` (no sentido do vento), em m/s. Opções: `visual_direcao = gr
 padrão: a mais frequente), `corte_z = 1.5` (m acima do chão), `instantaneo = sim` (cortes do último instante
 em vez da média), `linhas_espessura = 0.4` (m, diâmetro dos tubos; padrão 0,3 célula). No painel: seção **Visualização** da aba Vento. Pedem uma simulação a mais (cache próprio).
 
-Cores (modificador de cor): o componente **Cores** (aba Otimiza → Análise) escolhe a paleta da
+Cores (modificador de cor): o componente **Cores** (aba Arara → Análise) escolhe a paleta da
 malha e da legenda. Botão direito → `Paleta` → grupo → paleta (cada uma com uma amostra): a do
 Ladybug (padrão) e as 294 do jifto (Analíticas, Cromáticas, Naturais e as de cada análise do
 jifto, vivas e suaves). Entradas: `paleta` (nome ou `grupo / nome`, manda sobre o menu), `cores`
@@ -157,7 +162,7 @@ jifto, vivas e suaves). Entradas: `paleta` (nome ou `grupo / nome`, manda sobre 
 Ligue a saída `paleta` na entrada `paleta` (a última) de Sol e luz ou Térmico; um texto com o nome
 também vale. Paletas "em degraus" (as Analíticas do jifto) pintam uma faixa por parada; a legenda
 mostra uma caixa por faixa com o limite de baixo. As paletas ficam em
-`Otimiza.Cliente/paletas.json` (embutido no .gha), extraídas do jifto 1.5.1 instalado por
+`Arara.Cliente/paletas.json` (embutido no .gha), extraídas do jifto 1.5.1 instalado por
 `scripts/extrair_paletas_jifto` (`dotnet run`).
 
 Conferência: `rhino/grasshopper/conferir_cena.py` monta a sala de exemplo com os componentes
@@ -168,7 +173,7 @@ e `variante_cena_rotulos_gh.json` (não precisam ir para o git).
 
 ## Painel no Rhino (4f4)
 
-O `Otimiza.Rhino.rhp` traz o painel **Otimiza** (comando `Otimiza`): um trilho de ícones à esquerda,
+O `Arara.Rhino.rhp` traz o painel **Arara** (comando `Arara`): um trilho de ícones à esquerda,
 como o jifto, e uma página por tema: **Cena**, **Sol e luz**, **Térmico**, **Vento**, **Carbono e custo**,
 **Programa**, **Estrutura** e **Otimização**. A página é HTML (`web/painel.html`, `painel.css`,
 `painel.js`) num WebView2, no estilo tipográfico suíço: fundo cinza, letras off-white, vermelho só para
@@ -176,11 +181,11 @@ destaque e uma cor por tema. A fonte é a Mundial (Adobe Fonts: ative-a no Creat
 Helvetica/Arial. Tudo o que se muda nos componentes do Grasshopper também se muda no painel; os ajustes
 ficam salvos no `.3dm`.
 
-Instalar (uma vez): com o Rhino aberto, arraste `rhino\plugin\bin\Otimiza.Rhino.rhp` para a janela (ou
-`PluginManager` → Install). Ele carrega com o Rhino; o `Otimiza.gha` depende dele.
+Instalar (uma vez): com o Rhino aberto, arraste `rhino\plugin\bin\Arara.Rhino.rhp` para a janela (ou
+`PluginManager` → Install). Ele carrega com o Rhino; o `Arara.gha` depende dele.
 
 - **Cena**: selecione objetos e clique num rótulo (Automático, Fachada, Vidro, Cobertura, Piso, Interno,
-  Entorno, Contexto). Fica só o UserText `otimiza.rotulo` no objeto: a geometria nunca muda e o Ctrl+Z
+  Entorno, Contexto). Fica só o UserText `arara.rotulo` no objeto: a geometria nunca muda e o Ctrl+Z
   desfaz. **Automático** separa as faces de um sólido pela normal (parede entre 60° e 130° do zênite,
   acima cobertura, abaixo piso). A cena é lida pelas etiquetas: objetos escondidos, trancados ou em layer
   desligada continuam nela. EPW e local; "mostrar os rótulos na vista".
@@ -192,7 +197,7 @@ Instalar (uma vez): com o Rhino aberto, arraste `rhino\plugin\bin\Otimiza.Rhino.
   a rosa dos ventos do EPW (barras por faixa de velocidade, % das horas do ano; calmaria à parte).
 - **Programa**: lote (curva marcada), usos e áreas-meta, **diagrama de adjacências** (bolhas com área
   proporcional à meta: Mover arrasta, Ligar liga dois usos, clique na ligação para o peso), ambientes
-  (pisos com o UserText `otimiza.ambiente`, cor por uso na vista), critérios de adjacência, índices
+  (pisos com o UserText `arara.ambiente`, cor por uso na vista), critérios de adjacência, índices
   urbanísticos e meta × real; as ligações não atendidas ficam tracejadas em vermelho (o `/avaliar`
   ganhou `"detalhes": ["programa"]`, só acrescentado ao protocolo v1). Importa/exporta `programa.json`.
 - **Estrutura**: rótulos Barra (curvas), Apoio e Carga (pontos); seção, pórtico/treliça, apoios, força,
@@ -208,12 +213,12 @@ Instalar (uma vez): com o Rhino aberto, arraste `rhino\plugin\bin\Otimiza.Rhino.
   valor fixo. Contexto e entorno do prédio = os objetos marcados assim na aba Cena (o edifício marcado não
   entra: o servidor gera o prédio). O servidor gera e avalia tudo; clicar num ponto do Pareto **mostra** a
   solução na vista (DisplayConduit, nada vai para o documento); **Criar no Rhino** põe a solução numa
-  **layer nova** (`Otimiza nativo · solução N`), com a etiqueta de cada rótulo, e só quando você pede (o
+  **layer nova** (`Arara nativo · solução N`), com a etiqueta de cada rótulo, e só quando você pede (o
   Ctrl+Z tira). A configuração fica no `.3dm`; o resultado em `resultados/nativo/`.
 
-Comandos (também para scripts): `Otimiza` (abre o painel), `-OtimizaRotulo <rótulo|nenhum>`,
-`-OtimizaAmbiente <uso|nenhum>`, `-OtimizaCalcular <módulo>`, `-OtimizaAjuste <seção> <chave> <valor>`,
-`-OtimizaCena <caso> <arquivo>` (grava a cena lida), `OtimizaLimpar` e (4f5) `-OtimizaNativo <ação>`:
+Comandos (também para scripts): `Arara` (abre o painel), `-AraraRotulo <rótulo|nenhum>`,
+`-AraraAmbiente <uso|nenhum>`, `-AraraCalcular <módulo>`, `-AraraAjuste <seção> <chave> <valor>`,
+`-AraraCena <caso> <arquivo>` (grava a cena lida), `AraraLimpar` e (4f5) `-AraraNativo <ação>`:
 `modo gh|nativo`, `gerador predio|trelica`, `config <arquivo.json>`, `pedido` (grava o `/iniciar` em
 `resultados/nativo/pedido_painel.json`), `iniciar` (espera o fim), `mostrar <i>`, `criar <i>`, `limpar`.
 

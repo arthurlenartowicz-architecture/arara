@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Conferência da 4e no Rhino: módulo programa com os componentes Lote, Programa e Ambiente.
 
-No Rhino 8, com o Otimiza.gha novo carregado (rhino/plugin/LEIAME.md), digite:
+No Rhino 8, com o Arara.gha novo carregado (rhino/plugin/LEIAME.md), digite:
 
     _-RunPythonScript "C:\\Users\\PC\\Documents\\plugin-otimizacao\\rhino\\grasshopper\\conferir_programa.py"
 
@@ -88,7 +88,7 @@ def montar():
     def comp_cs(guid, apelido, x, y):
         c = gh.Instances.ComponentServer.EmitObject(System.Guid(guid))
         if c is None:
-            raise RuntimeError("Componente %s não encontrado: recompile e carregue o Otimiza.gha novo "
+            raise RuntimeError("Componente %s não encontrado: recompile e carregue o Arara.gha novo "
                                "(rhino/plugin/LEIAME.md) e reinicie o Rhino." % apelido)
         f["colocar"](doc, c, x, y)
         c.NickName = apelido

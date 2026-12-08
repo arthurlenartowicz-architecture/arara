@@ -1,19 +1,23 @@
-# Plugin de otimização na GPU para Rhino 8 (TCC)
+# Arara
 
-Calcula objetivos de desempenho na GPU (sol/luz, térmico, vento via XLB/LBM,
-estrutura FEM, carbono/custo, programa), otimiza com NSGA-II/III e usa IA
-substituta (PhysicsNeMo) onde a física é cara.
+**A GPU-accelerated, massively parallel, simulation-based and surrogate-assisted multi-objective evolutionary optimization framework for performance-driven architectural design, integrated into Rhino and Grasshopper.**
+
+Framework de otimização evolutiva multiobjetivo para o projeto arquitetônico orientado
+por desempenho (TCC). Calcula os objetivos na GPU, em lote (sol/luz, térmico, vento via
+LBM, estrutura FEM, carbono/custo, programa), otimiza com GA/CMA-ES, NSGA-II/III e RVEA
+e usa IA substituta (PhysicsNeMo) onde a física é cara. Integrado ao Rhino 8 e ao
+Grasshopper: painel no Rhino, componentes no Grasshopper e um servidor local em Python.
 
 ## Estrutura
 
 ```
-src/otimiza/
+src/arara/
   nucleo/        cena em lote, clima EPW, cache, dependências
   modulos/       um pacote por tema, todos com o mesmo contrato
     sol_luz/ termico/ vento/ estrutura/ acustica/ carbono_custo/ programa/
   otimizacao/    NSGA-II/III, RVEA, análise do Pareto
   ia/            modelos substitutos (PhysicsNeMo)
-rhino/           plugin C# para Rhino 8
+rhino/           integração com Rhino 8 e Grasshopper (C#: Arara.Rhino.rhp + Arara.gha)
 scripts/         utilitários (check_gpu.py)
 testes/          validação de cada módulo
 data/epw/        arquivos climáticos (não versionados)

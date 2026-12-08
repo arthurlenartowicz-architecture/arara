@@ -1,7 +1,7 @@
 import pytest
 import torch
 
-from otimiza.nucleo.clima import HORAS_ANO, ler_epw
+from arara.nucleo.clima import HORAS_ANO, ler_epw
 from testes.conftest import EPWS_REAIS, escrever_epw_sintetico
 
 

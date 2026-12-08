@@ -4,15 +4,15 @@ import math
 import pytest
 import torch
 
-from otimiza.modulos.sol_luz.motor_a import (
+from arara.modulos.sol_luz.motor_a import (
     ceu_direcional, fotovoltaico, horas_de_sol, perda_de_sol, radiacao_incidente,
 )
-from otimiza.nucleo.ceu import criar_ceu
-from otimiza.nucleo.clima import ler_epw
-from otimiza.nucleo.geometria import caixa, retangulo
-from otimiza.nucleo.matriz_ceu import matriz_ceu
-from otimiza.nucleo.raios import Cena
-from otimiza.nucleo.sol import posicao_solar_clima
+from arara.nucleo.ceu import criar_ceu
+from arara.nucleo.clima import ler_epw
+from arara.nucleo.geometria import caixa, retangulo
+from arara.nucleo.matriz_ceu import matriz_ceu
+from arara.nucleo.raios import Cena
+from arara.nucleo.sol import posicao_solar_clima
 from testes.conftest import EPWS_REAIS
 
 pytestmark = pytest.mark.skipif(not EPWS_REAIS, reason="nenhum EPW real em data/epw")
@@ -94,7 +94,7 @@ def test_fotovoltaico():
 
 def test_lote_maior_que_o_limite(dados, monkeypatch):
     # divide em lotes sem mudar o resultado
-    import otimiza.modulos.sol_luz.motor_a as ma
+    import arara.modulos.sol_luz.motor_a as ma
     _, _, m = dados
     ceu = ceu_direcional(m)
     pts = torch.zeros(10, 3)

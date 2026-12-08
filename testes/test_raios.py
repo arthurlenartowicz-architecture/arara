@@ -5,9 +5,9 @@ import time
 import pytest
 import torch
 
-from otimiza.nucleo.ceu import criar_ceu
-from otimiza.nucleo.geometria import caixa, retangulo, sensores_de_malha
-from otimiza.nucleo.raios import Cena, dispositivo_padrao
+from arara.nucleo.ceu import criar_ceu
+from arara.nucleo.geometria import caixa, retangulo, sensores_de_malha
+from arara.nucleo.raios import Cena, dispositivo_padrao
 
 DEV = dispositivo_padrao()
 
@@ -97,7 +97,7 @@ def test_benchmark(capsys):
                 h = 5 + 40 * torch.rand(1, generator=g).item()
                 x, y = 5 + 20 * i, 5 + 20 * j
                 blocos.append(caixa(x, y, 0, x + 10, y + 10, h))
-        from otimiza.nucleo.geometria import juntar
+        from arara.nucleo.geometria import juntar
         variantes.append(juntar((chao_v, chao_f), *blocos))
         s = sensores_de_malha(chao_v, chao_f, 2.0, deslocamento=0.5)
         sensores.append(s.pontos)

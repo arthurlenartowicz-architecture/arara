@@ -4,14 +4,14 @@ import numpy as np
 import pytest
 import torch
 
-from otimiza.modulos.vento import modulo as mv
-from otimiza.modulos.vento import rosa
-from otimiza.nucleo.cena import CenaLote
-from otimiza.nucleo.clima import ler_epw
-from otimiza.nucleo.motor import avaliar, campos
-from otimiza.nucleo.prototipos import predio
-from otimiza.servidor import protocolo as pr
-from otimiza.servidor.servico import Servico
+from arara.modulos.vento import modulo as mv
+from arara.modulos.vento import rosa
+from arara.nucleo.cena import CenaLote
+from arara.nucleo.clima import ler_epw
+from arara.nucleo.motor import avaliar, campos
+from arara.nucleo.prototipos import predio
+from arara.servidor import protocolo as pr
+from arara.servidor.servico import Servico
 from testes.conftest import EPWS_REAIS
 
 JANELAS = {"N": 0.4, "L": 0.2, "S": 0.4, "O": 0.2}
@@ -36,7 +36,7 @@ def test_catalogo_tem_o_vento():
     import json
     import subprocess
     import sys
-    cod = ("import json; from otimiza.servidor.servico import metricas, campos; "
+    cod = ("import json; from arara.servidor.servico import metricas, campos; "
            "print(json.dumps([sorted(metricas().get('vento', {})), sorted(campos().get('vento', {}))]))")
     import os
     env = dict(os.environ, PYTHONPATH=os.pathsep.join(p for p in sys.path if p))

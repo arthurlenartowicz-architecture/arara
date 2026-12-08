@@ -7,8 +7,8 @@ e saída) são conferidos contra soluções analíticas e contra o balanço exat
 import numpy as np
 import pytest
 
-from otimiza.modulos.vento import casos
-from otimiza.modulos.vento.nucleo import Contornos, Simulacao
+from arara.modulos.vento import casos
+from arara.modulos.vento.nucleo import Contornos, Simulacao
 from testes.referencias import PASTA, carregar
 from testes.test_vento_lbm import CRITERIOS
 
@@ -305,7 +305,7 @@ def test_perturbacao_decai_sem_fonte_com_tau_perto_de_meio():
 # ---------- notas do AIJ (marco 4) ----------
 
 def test_recolamento_pela_troca_de_sinal():
-    from otimiza.modulos.vento.tunel_warp import recolamento
+    from arara.modulos.vento.tunel_warp import recolamento
     x = np.linspace(-3, 6, 901)
     u = np.where(x < 0.5, 0.5, x - 2.1)            # atrás do prédio: U < 0 até x = 2,1b
     assert recolamento(x, u) == pytest.approx(1.6, abs=1e-6)
@@ -313,8 +313,8 @@ def test_recolamento_pela_troca_de_sinal():
 
 
 def test_notas_perfeitas_e_regras_de_cada_protocolo():
-    from otimiza.modulos.vento import aij
-    from otimiza.modulos.vento.tunel_warp import notas
+    from arara.modulos.vento import aij
+    from arara.modulos.vento.tunel_warp import notas
     pts = {}
     for k, p in aij.pontos().items():
         ref = np.stack([p["U"], p["V"], p["W"]]) / aij.U_H_TUNEL

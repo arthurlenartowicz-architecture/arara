@@ -34,7 +34,7 @@ Decisões registradas (texto movido do CLAUDE.md em 2026-12-01, sem mudanças).
   Otimizar recebe o objeto `Ambiente` pelo `ScriptVariable`, C# e GhPython). Otimizar C#: entrada
   `programa` acrescentada no FIM (para .gh antigos abrirem com as entradas no lugar; conferir no
   Rhino) e `necessidades = arquivo.json` no painel opcoes. Lógica sem Rhino em
-  `Otimiza.Cliente/ProgramaJson.cs`. O `otimizar.gh` (GhPython) não foi remontado.
+  `Arara.Cliente/ProgramaJson.cs`. O `otimizar.gh` (GhPython) não foi remontado.
 - Validação 4e (`testes/test_programa.py`, conta à mão): caixa 6×8×3 num lote 20×30 (CA 0,08, TO
   8% exata com a grade alinhada, altura 3 / 4 com o lote em z −1, recuo 5); girada 30° (TO pela
   grade: tolerância 3 / 1 / 0,4% por nível; recuo pelos cantos, 1e-9); balanço de 2 m (TO 64/600,
@@ -44,7 +44,7 @@ Decisões registradas (texto movido do CLAUDE.md em 2026-12-01, sem mudanças).
   = erro) e servidor sem EPW. C# (`test_cliente_cs.py`): JSON do Lote/Programa/Juntar, 8 erros
   esperados, `necessidades`, `/avaliar` com pisos nomeados em mm = conta à mão. Não há ferramenta
   de referência (como o Ladybug); conta analítica, pela regra do projeto.
-- Conferido no Rhino 8 (2026-11-30, Otimiza.gha recompilado): o `otimizar.gh` salvo abre com
+- Conferido no Rhino 8 (2026-11-30, Arara.gha recompilado): o `otimizar.gh` salvo abre com
   todas as ligações no lugar e a entrada `programa` nova no fim; `conferir_programa.py` monta a
   definição (casa com sala/cozinha/quarto/banheiro/corredor em `casa_programa.py`, Lote →
   Programa → Otimizar, pisos pelo Ambiente) e o `avaliar` bate com a conta à mão nas 10 métricas

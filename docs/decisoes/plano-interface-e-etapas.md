@@ -8,7 +8,7 @@ Plano aprovado (2026-11-27). Referência: Jifto (painel direto no Rhino, uma aba
 por análise, conector ao vivo com o GH). O que este plugin acrescenta: a
 otimização. Três camadas, todas chamando a mesma biblioteca C# (a casca de
 componentes do GH continua fina). O que já existe: componente Otimizar
-(`Otimiza.gha`) e o Pareto (GhPython) = embrião das camadas 2 e 3.
+(`Arara.gha`) e o Pareto (GhPython) = embrião das camadas 2 e 3.
 
 1. **Painel no Rhino** (Eto.Forms, Rhino 8 e 9)
    - Aba **Cena**: botões "Selecionar entorno" e "Selecionar edifício
@@ -82,7 +82,7 @@ componentes do GH continua fina). O que já existe: componente Otimizar
   - [x] 4a · térmico 🟢: compacidade, WWR, ganho solar, UTCI (módulo `termico`)
   - [x] 4b · térmico 🟡: modelo RC multicamadas em lote (cargas, EUI, balanço zero, PPD,
     conforto adaptativo), validado contra o EnergyPlus
-  - [x] 4c · plugin C# (`rhino/plugin/`, Otimiza.gha): componente Otimizar no lugar do
+  - [x] 4c · plugin C# (`rhino/plugin/`, Arara.gha): componente Otimizar no lugar do
     `otimizar_gh.py`, mesmo protocolo v1; testado contra o servidor real e no Rhino 8
   - [ ] 4f · interface do usuário (seção "Interface do usuário"): painel no Rhino com
     aba Cena e aba por módulo, componentes GH por módulo + Genes, aba de Otimização
@@ -102,9 +102,9 @@ componentes do GH continua fina). O que já existe: componente Otimizar
       internet; ponte JS ↔ C# para o clique): convergência (hipervolume; melhor valor com 1
       objetivo), Pareto 2D/3D, coordenadas paralelas, clusters (conta no `pareto.py`).
       Clique → `aplicar` nos sliders. Protocolo: `GET /progresso` novo (histórico por geração
-      + frente atual), só adição, versão continua 1. Código em `Otimiza.UI` (sem depender do
+      + frente atual), só adição, versão continua 1. Código em `Arara.UI` (sem depender do
       GH, para o painel da 4f4). `pareto.gh` segue valendo até a janela ser aprovada.
-      Validação (`Otimiza.Testes`, lógica fora da tela): texto do problema montado = esperado;
+      Validação (`Arara.Testes`, lógica fora da tela): texto do problema montado = esperado;
       16 × 4 contra o servidor real: hipervolume do arquivo não decresce (referência fixa),
       frente final = `resultado.json`; solução → valores dos sliders. Rhino: sala 48 × 20,
       gráficos andando por geração, clicar em 3 pontos e conferir sliders/geometria; mesma
@@ -115,7 +115,7 @@ componentes do GH continua fina). O que já existe: componente Otimizar
     - [x] 4e · módulo `programa`: índices urbanísticos (área construída, CA, taxa de ocupação,
       altura, recuo mínimo) com o lote, e programa de necessidades (atendimento e desvio das
       áreas-meta, eficiência, adjacências, distância ponderada) com pisos nomeados. Entrada =
-      `programa.json` (ou campo `programa`); componentes Lote, Programa e Ambiente no Otimiza.gha
+      `programa.json` (ou campo `programa`); componentes Lote, Programa e Ambiente no Arara.gha
       e entrada `programa` no Otimizar (adiantados da 4f3). Aba visual do programa fica para a 4f4.
     - [x] 4f3 · Componentes do GH: Clima (EPW, local), Entorno e Edifício (geometria + rótulo
       → objeto Cena), Genes (sliders/Value Lists ligados = genoma), um de análise por módulo
@@ -125,7 +125,7 @@ componentes do GH continua fina). O que já existe: componente Otimizar
       Validação: sala montada com os componentes = Python (`predio_de`) no nível validação,
       tolerâncias do `test_gh.py`, mesmo genoma do Otimizar atual; Σ campo × área = métrica.
       Rhino: mexer num slider, métrica e cores mudam na hora.
-    - [x] 4f4 · Painel no Rhino (`.rhp`): aba Cena (UserText `otimiza.rotulo`, nunca altera
+    - [x] 4f4 · Painel no Rhino (`.rhp`): aba Cena (UserText `arara.rotulo`, nunca altera
       geometria; cena lida pela etiqueta, não pela visibilidade da layer; EPW), aba por
       módulo (ajustes, nível, Calcular, DisplayConduit com legenda pelos campos, métricas),
       janela da 4f2 como aba Otimização. Biblioteca comum (Cliente + UI) passa ao `.rhp`; o

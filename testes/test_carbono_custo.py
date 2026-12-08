@@ -9,20 +9,20 @@ import json
 import pytest
 import torch
 
-import otimiza.modulos.carbono_custo  # noqa: F401  (registra o módulo)
-import otimiza.modulos.estrutura  # noqa: F401
-from otimiza.modulos.carbono_custo.fatores import fatores_de, padrao, por_m2
-from otimiza.modulos.estrutura.prototipos import TUBOS, trelica_pratt_de
-from otimiza.modulos.termico import rc
-from otimiza.nucleo.cache import Cache
-from otimiza.nucleo.cena import CODIGO, CenaLote, Variante
-from otimiza.nucleo.clima import ler_epw
-from otimiza.nucleo.contrato import modulo
-from otimiza.nucleo.geometria import retangulo
-from otimiza.nucleo.motor import avaliar
-from otimiza.nucleo.prototipos import predio
-from otimiza.servidor import protocolo as pr
-from otimiza.servidor.servico import Servico, metricas
+import arara.modulos.carbono_custo  # noqa: F401  (registra o módulo)
+import arara.modulos.estrutura  # noqa: F401
+from arara.modulos.carbono_custo.fatores import fatores_de, padrao, por_m2
+from arara.modulos.estrutura.prototipos import TUBOS, trelica_pratt_de
+from arara.modulos.termico import rc
+from arara.nucleo.cache import Cache
+from arara.nucleo.cena import CODIGO, CenaLote, Variante
+from arara.nucleo.clima import ler_epw
+from arara.nucleo.contrato import modulo
+from arara.nucleo.geometria import retangulo
+from arara.nucleo.motor import avaliar
+from arara.nucleo.prototipos import predio
+from arara.servidor import protocolo as pr
+from arara.servidor.servico import Servico, metricas
 from testes.conftest import EPWS_REAIS
 
 # kgCO2e/m² à mão (espessura × densidade × fator)

@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Otimiza</title>
-<!-- Painel Otimiza no Rhino (4f4). Carregado pelo WebView do Eto (WebView2) a partir de
-     rhino/plugin/bin/web/. Sem internet: plotly.js local. C# → JS: otimiza.receber(msg).
+<title>Arara</title>
+<!-- Painel Arara no Rhino (4f4). Carregado pelo WebView do Eto (WebView2) a partir de
+     rhino/plugin/bin/web/. Sem internet: plotly.js local. C# → JS: arara.receber(msg).
      JS → C#: window.eto.postMessage(texto JSON) (ver painel.js, ponte).
      Fora do Rhino (painel.html?maquete): dados de exemplo de maquete_dados.js e maquete.js. -->
 <link rel="stylesheet" href="painel.css">
@@ -21,7 +21,7 @@
     for (const s of ["maquete_dados.js", "maquete.js"]) {
       const e = document.createElement("script"); e.src = s; e.async = false; document.body.appendChild(e);
     }
-  } else otimiza.enviar("pronto");
+  } else arara.enviar("pronto");
 </script>
 </body>
 </html>

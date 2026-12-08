@@ -30,8 +30,8 @@ TOL_DA_MAX, TOL_DA_MEDIA = 2.0, 0.5
 
 
 def _sala(p):
-    from otimiza.nucleo.geometria import caixa
-    from otimiza.nucleo.prototipos import predio_de
+    from arara.nucleo.geometria import caixa
+    from arara.nucleo.prototipos import predio_de
     q = {k: float(p[k]) for k in ("janela_N", "janela_L", "janela_S", "janela_O",
                                   "rotacao_graus")}
     return predio_de(q, largura=6.0, profundidade=12.0, altura=3.0,
@@ -39,11 +39,11 @@ def _sala(p):
 
 
 def main(caso="sala_1obj"):
-    import otimiza.modulos.sol_luz  # noqa: F401
-    from otimiza.nucleo.clima import ler_epw
-    from otimiza.nucleo.motor import Problema
-    from otimiza.otimizacao.otimizador import avaliador_motor
-    from otimiza.servidor.protocolo import espaco_de
+    import arara.modulos.sol_luz  # noqa: F401
+    from arara.nucleo.clima import ler_epw
+    from arara.nucleo.motor import Problema
+    from arara.otimizacao.otimizador import avaliador_motor
+    from arara.servidor.protocolo import espaco_de
 
     arq = RAIZ / "resultados" / caso / "resultado.json"
     if not arq.is_file():

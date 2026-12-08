@@ -1,6 +1,6 @@
-"""Cliente C# (rhino/plugin/Otimiza.Cliente) contra o servidor Python real, sem Rhino.
+"""Cliente C# (rhino/plugin/Arara.Cliente) contra o servidor Python real, sem Rhino.
 
-Compila e roda o rhino/plugin/Otimiza.Testes, que faz o papel do Rhino com caixas
+Compila e roda o rhino/plugin/Arara.Testes, que faz o papel do Rhino com caixas
 paramétricas em mm (base64 float32/int32 por rótulo, contexto em `fixas`): /metricas,
 /avaliar e uma otimização com 1 principal + 2 trabalhadores (um para no meio e devolve
 tarefas). Confere volume, área e compacidade contra a conta analítica.
@@ -15,14 +15,14 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from otimiza.servidor import protocolo as pr
-from otimiza.servidor.rede import criar
+from arara.servidor import protocolo as pr
+from arara.servidor.rede import criar
 from testes.conftest import EPWS_REAIS
 
 RAIZ = Path(__file__).resolve().parents[1]
 REFS = Path(__file__).parent / "referencias"
-PROJETO = RAIZ / "rhino" / "plugin" / "Otimiza.Testes"
-DLL = RAIZ / "rhino" / "plugin" / "bin" / "testes" / "Otimiza.Testes.dll"
+PROJETO = RAIZ / "rhino" / "plugin" / "Arara.Testes"
+DLL = RAIZ / "rhino" / "plugin" / "bin" / "testes" / "Arara.Testes.dll"
 
 
 def _tem_sdk():
@@ -94,7 +94,7 @@ def test_cliente_cs_contra_servidor(programa, servidor, tmp_path):
     assert pg["resumo"].startswith("lote 600 m² (4 pontos) · 2 usos, 32 m² de meta · 2 adjacências")
     assert pg["erros"] == 8
     assert pg["necessidades"] == "C:/x/p.json" and pg["sem_necessidades"]
-    from otimiza.modulos.programa.necessidades import programa_de
+    from arara.modulos.programa.necessidades import programa_de
     programa_de(pg["juntos"] | {"arquivo": None})          # o servidor aceita o que o C# monta
     val = pg["valores"]
     assert val["programa.ca"][0] == pytest.approx((20 + 4 * 2.85) / 600, rel=1e-5)
@@ -111,7 +111,7 @@ def test_cliente_cs_contra_servidor(programa, servidor, tmp_path):
     assert [an["local"][k] for k in ("lat", "lon", "fuso", "altitude")] == pytest.approx(
         [float(x) for x in loc[6:10]])
     assert an["erros"] == 4
-    from otimiza.servidor.servico import campos, metricas
+    from arara.servidor.servico import campos, metricas
     todas = sorted(f"sol_luz.{m}" for m in metricas()["sol_luz"])
     assert an["padrao_sol_luz"] == [m for m in todas if m not in ("sol_luz.ga", "sol_luz.medi_horas")]
     assert an["padrao_termico"] and not any(m.endswith("_local") for m in an["padrao_termico"])   # 5a4: lentas
@@ -140,7 +140,7 @@ def test_cliente_cs_contra_servidor(programa, servidor, tmp_path):
 
     # modificador de cor: as 294 paletas do jifto + Ladybug; cores = GetInterpolatedColor do jifto
     pl = rel["paletas"]
-    assert pl["n"] == 295 and pl["ids_unicos"] == 295 and pl["primeira"] == "Otimiza / Ladybug"
+    assert pl["n"] == 295 and pl["ids_unicos"] == 295 and pl["primeira"] == "Arara / Ladybug"
     assert pl["vazio_padrao"] and pl["magma"] == "Naturais / Magma" and pl["por_id"] == "Sol · vivas / Electric Light"
     assert pl["erros"] == 2 and "Analíticas / Sunlight" in pl["msg"]
     ref = json.loads((REFS / "jifto" / "amostras_jifto.json").read_text(encoding="utf-8"))["amostras"]
@@ -304,9 +304,9 @@ def test_cliente_cs_contra_servidor(programa, servidor, tmp_path):
     assert ci["ultimo"]["gerador"] == "trelica" and ci["ultimo"]["avaliacoes"] == 16 * 5
     assert any("nativo" in x for x in ci["log"])
     # mesma otimização direto no Python (otimizar_problema, mesma semente)
-    import otimiza.modulos.estrutura  # noqa: F401
-    from otimiza.modulos.estrutura.prototipos import trelica_pratt_de
-    from otimiza.otimizacao import otimizar_problema
+    import arara.modulos.estrutura  # noqa: F401
+    from arara.modulos.estrutura.prototipos import trelica_pratt_de
+    from arara.otimizacao import otimizar_problema
     direto = otimizar_problema(pr.espaco_de(pt["parametros"]), lambda p_: trelica_pratt_de(p_, vao=14.0, carga=8.0),
                                pr.problema_de(pt["problema"]), "padrao", populacao=16, geracoes=5, semente=3)
     dn = json.loads((tmp_path / "saida_nativo" / "resultado.json").read_text(encoding="utf-8"))

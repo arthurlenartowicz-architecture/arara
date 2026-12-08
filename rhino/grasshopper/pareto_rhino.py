@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """Etapa 3 (MVP): mostra no Rhino as soluções da frente de Pareto.
 
-Lê o resultado.json gravado por `otimiza.otimizacao.pareto.exportar` (ex.: pelo
+Lê o resultado.json gravado por `arara.otimizacao.pareto.exportar` (ex.: pelo
 scripts/otimizar_exemplo.py) e devolve a geometria e os parâmetros da solução
 escolhida. O cálculo (GPU, torch) fica fora do Rhino; o botão `rodar` só chama
 o Python da .venv e espera terminar.

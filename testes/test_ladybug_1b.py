@@ -6,13 +6,13 @@ Pulados até existirem os arquivos em testes/referencias/<caso>/.
 import pytest
 import torch
 
-from otimiza.modulos.sol_luz.motor_a import CeuDirecional, ceu_direcional, horas_de_sol, radiacao_incidente
-from otimiza.nucleo.ceu import criar_ceu
-from otimiza.nucleo.clima import ler_epw
-from otimiza.nucleo.geometria import juntar, ler_malha_json, sensores_encostados
-from otimiza.nucleo.matriz_ceu import matriz_ceu
-from otimiza.nucleo.raios import Cena
-from otimiza.nucleo.sol import posicao_solar
+from arara.modulos.sol_luz.motor_a import CeuDirecional, ceu_direcional, horas_de_sol, radiacao_incidente
+from arara.nucleo.ceu import criar_ceu
+from arara.nucleo.clima import ler_epw
+from arara.nucleo.geometria import juntar, ler_malha_json, sensores_encostados
+from arara.nucleo.matriz_ceu import matriz_ceu
+from arara.nucleo.raios import Cena
+from arara.nucleo.sol import posicao_solar
 from testes.conftest import PASTA_EPW
 from testes.referencias import carregar, casos_com
 

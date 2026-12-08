@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Conferência da 4f1 no Rhino: otimização com 1 objetivo (GA).
 
-No Rhino 8, com o Otimiza.gha carregado (rhino/plugin/LEIAME.md), digite:
+No Rhino 8, com o Arara.gha carregado (rhino/plugin/LEIAME.md), digite:
 
     _-RunPythonScript "C:\\Users\\PC\\Documents\\plugin-otimizacao\\rhino\\grasshopper\\conferir_1objetivo.py"
 

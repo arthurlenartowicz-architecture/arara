@@ -1,15 +1,15 @@
 # -*- coding: utf-8 -*-
 """Conferência da 4f5 no Rhino: parâmetros nativos (o servidor gera e avalia, sem o Grasshopper).
 
-Pré-requisitos (rhino/plugin/LEIAME.md): Otimiza.Rhino.rhp e Otimiza.gha novos (compilados depois da
+Pré-requisitos (rhino/plugin/LEIAME.md): Arara.Rhino.rhp e Arara.gha novos (compilados depois da
 4f5). Abra um ARQUIVO NOVO (metros) e digite:
 
     _-RunPythonScript "C:\\Users\\PC\\Documents\\plugin-otimizacao\\rhino\\grasshopper\\conferir_nativo.py"
 
-O script só cria geometria dele (layer "Otimiza conferencia nativo": a torre vizinha da sala de exemplo,
+O script só cria geometria dele (layer "Arara conferencia nativo": a torre vizinha da sala de exemplo,
 marcada como contexto, e uma caixa marcada como fachada, que o modo nativo deve ignorar) e faz:
   1. hash de TODOS os objetos (vértices, CRC da geometria e atributos, fora o UserText);
-  2. painel no modo nativo (-_OtimizaNativo): gerador prédio, tabela padrão (= sala de exemplo:
+  2. painel no modo nativo (-_AraraNativo): gerador prédio, tabela padrão (= sala de exemplo:
      janela_N/L/S/O e rotacao_graus), DA x UDI x ASE, rápido, NSGA-III 48 x 20, semente 0; grava o
      pedido do /iniciar; roda uma otimização pequena (aquece a GPU) e depois a 48 x 20, medindo o tempo;
   3. mostra a solução 1 na vista (DisplayConduit) e confere o hash (nada entrou no documento);
@@ -22,7 +22,7 @@ marcada como contexto, e uma caixa marcada como fachada, que o modo nativo deve 
      (a janela/Configuracao com gerador = predio), medindo os dois.
 Tudo vai para resultados/nativo_conf/. Depois, no terminal:
     .venv\\Scripts\\python.exe scripts\\conferir_nativo.py
-precisa dizer TUDO CERTO. Por fim, confira à mão no painel (comando Otimiza, aba Otimização): Modo
+precisa dizer TUDO CERTO. Por fim, confira à mão no painel (comando Arara, aba Otimização): Modo
 Nativo, clicar num ponto do Pareto (a solução aparece na vista), Criar no Rhino (layer nova) e Ctrl+Z.
 """
 import io
@@ -99,12 +99,12 @@ def gravar(nome, dados):
 
 def comando(txt):
     if not rs.Command(txt, False):
-        raise RuntimeError("o comando falhou: " + txt + " (o Otimiza.Rhino.rhp novo está instalado?)")
+        raise RuntimeError("o comando falhou: " + txt + " (o Arara.Rhino.rhp novo está instalado?)")
 
 
 # ------------------------------------------------------------------ geometria de teste
 def layer(nome, cor):
-    pai = "Otimiza conferencia nativo"
+    pai = "Arara conferencia nativo"
     if not rs.IsLayer(pai):
         rs.AddLayer(pai)
     caminho = pai + "::" + nome
@@ -135,7 +135,7 @@ def criar_cena():
 def rotular(ids, rotulo):
     rs.UnselectAllObjects()
     rs.SelectObjects(ids)
-    comando("-_OtimizaRotulo " + rotulo)
+    comando("-_AraraRotulo " + rotulo)
     rs.UnselectAllObjects()
 
 
@@ -176,23 +176,23 @@ def hashes():
 
 # ------------------------------------------------------------------ 2-4: painel no modo nativo
 def painel_nativo():
-    comando('-_OtimizaAjuste cena epw "%s"' % epw_padrao())
-    comando("-_OtimizaNativo modo nativo")
-    comando("-_OtimizaNativo gerador predio")
+    comando('-_AraraAjuste cena epw "%s"' % epw_padrao())
+    comando("-_AraraNativo modo nativo")
+    comando("-_AraraNativo gerador predio")
     cfg = {"objetivos": PROBLEMA, "restricoes": [], "nivel": "rapido", "algoritmo": "auto", "semente": 0,
            "populacao": 8, "geracoes": 1, "nativo": []}            # tabela vazia = padrão (sala de exemplo)
     arq = os.path.join(PASTA, "config_aquecer.json")
     gravar("config_aquecer.json", cfg)
-    comando('-_OtimizaNativo config "%s"' % arq)
-    comando("-_OtimizaNativo pedido")
+    comando('-_AraraNativo config "%s"' % arq)
+    comando("-_AraraNativo pedido")
     print("Aquecendo (sobe o servidor e carrega a GPU)…")
-    comando("-_OtimizaNativo iniciar")
+    comando("-_AraraNativo iniciar")
     cfg.update(populacao=48, geracoes=20)
     gravar("config.json", cfg)
-    comando('-_OtimizaNativo config "%s"' % os.path.join(PASTA, "config.json"))
-    comando("-_OtimizaNativo pedido")
+    comando('-_AraraNativo config "%s"' % os.path.join(PASTA, "config.json"))
+    comando("-_AraraNativo pedido")
     t0 = time.time()
-    comando("-_OtimizaNativo iniciar")
+    comando("-_AraraNativo iniciar")
     relatorio["painel_nativo_s"] = time.time() - t0
     for nome in ("pedido_painel.json", "estado_painel.json", "resultado.json"):
         with io.open(os.path.join(PASTA_NATIVO, nome), encoding="utf-8") as f:
@@ -201,23 +201,23 @@ def painel_nativo():
 
 
 def mostrar_e_criar(h0):
-    comando("-_OtimizaNativo mostrar 0")
+    comando("-_AraraNativo mostrar 0")
     relatorio["hash_mostrar"] = hashes() == h0
     camadas_antes = set(l.FullPath for l in doc.Layers if not l.IsDeleted)
-    comando("-_OtimizaNativo criar 0")
+    comando("-_AraraNativo criar 0")
     h1 = hashes()
     novos = [k for k in h1 if k not in h0]
     relatorio["criar_antigos_iguais"] = all(h1.get(k) == v for k, v in h0.items())
     camadas = [l.FullPath for l in doc.Layers if not l.IsDeleted and l.FullPath not in camadas_antes]
     objs = [doc.Objects.FindId(System.Guid(k)) for k in novos]
     relatorio["criar"] = {"camadas_novas": camadas, "n": len(novos),
-                          "rotulos": sorted(set(o.Attributes.GetUserString("otimiza.rotulo") for o in objs)),
+                          "rotulos": sorted(set(o.Attributes.GetUserString("arara.rotulo") for o in objs)),
                           "na_layer_nova": all(doc.Layers[o.Attributes.LayerIndex].FullPath in camadas for o in objs)}
     for o in objs:                         # objetos do próprio script: tira para o resto da conferência
         doc.Objects.Delete(o, True)
     for c in camadas:
         doc.Layers.Delete(doc.Layers.FindByFullPath(c, -1), True)
-    comando("-_OtimizaNativo limpar")
+    comando("-_AraraNativo limpar")
     relatorio["hash_depois_de_apagar"] = hashes() == h0
     doc.Views.Redraw()
 

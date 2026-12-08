@@ -11,7 +11,7 @@ from pathlib import Path
 
 import numpy as np
 
-from otimiza.modulos.vento import tunel_warp
+from arara.modulos.vento import tunel_warp
 
 SAIDA = Path(__file__).resolve().parents[1] / "resultados" / "vento"
 

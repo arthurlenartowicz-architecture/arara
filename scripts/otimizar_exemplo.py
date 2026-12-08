@@ -12,15 +12,15 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ / "src"))
 
-from otimiza.nucleo.motor import Problema  # noqa: E402
-from otimiza.nucleo.parametros import Categorico, Continuo, Espaco, Inteiro  # noqa: E402
-from otimiza.otimizacao import otimizar_problema  # noqa: E402
-from otimiza.otimizacao.pareto import exportar  # noqa: E402
+from arara.nucleo.motor import Problema  # noqa: E402
+from arara.nucleo.parametros import Categorico, Continuo, Espaco, Inteiro  # noqa: E402
+from arara.otimizacao import otimizar_problema  # noqa: E402
+from arara.otimizacao.pareto import exportar  # noqa: E402
 
 
 def trelica():
-    import otimiza.modulos.estrutura  # noqa: F401
-    from otimiza.modulos.estrutura.prototipos import TUBOS, trelica_pratt_de
+    import arara.modulos.estrutura  # noqa: F401
+    from arara.modulos.estrutura.prototipos import TUBOS, trelica_pratt_de
     espaco = Espaco([Continuo("altura", 0.6, 3.0), Inteiro("n_paineis", 4, 10),
                      Categorico("secao", tuple(TUBOS))])
     problema = Problema(["estrutura.massa", "estrutura.deslocamento_max"],
@@ -30,10 +30,10 @@ def trelica():
 
 
 def sala():
-    import otimiza.modulos.sol_luz  # noqa: F401
-    from otimiza.nucleo.clima import ler_epw
-    from otimiza.nucleo.geometria import caixa
-    from otimiza.nucleo.prototipos import predio_de
+    import arara.modulos.sol_luz  # noqa: F401
+    from arara.nucleo.clima import ler_epw
+    from arara.nucleo.geometria import caixa
+    from arara.nucleo.prototipos import predio_de
     epws = sorted((RAIZ / "data" / "epw").glob("*.epw"))
     if not epws:
         raise SystemExit("coloque um arquivo .epw em data/epw")

@@ -1,4 +1,4 @@
-# Etapa 4f4 — painel Otimiza no Rhino (.rhp)
+# Etapa 4f4 — painel Arara no Rhino (.rhp)
 
 Decisões registradas (texto movido do CLAUDE.md em 2026-12-01, sem mudanças).
 
@@ -12,31 +12,31 @@ Decisões registradas (texto movido do CLAUDE.md em 2026-12-01, sem mudanças).
   Helvetica/Arial); letras ~12% maiores que a maquete inicial; tudo o que se muda nos componentes do GH
   se muda no painel; aba Programa completa com diagrama de bolhas. Maquete aprovada antes de ligar
   (`web/maquete.html` + `maquete.js` + `maquete_dados.js`, dados reais do `/metricas` e das paletas).
-- Estrutura: `Otimiza.Rhino.rhp` (projeto `rhino/plugin/Otimiza.Rhino`, namespace `Otimiza.Plugin`
-  para não esconder o `Rhino.*`) compila `Otimiza.Cliente` + `Otimiza.UI` + o que o `.gha` e o painel
+- Estrutura: `Arara.Rhino.rhp` (projeto `rhino/plugin/Arara.Rhino`, namespace `Arara.Plugin`
+  para não esconder o `Rhino.*`) compila `Arara.Cliente` + `Arara.UI` + o que o `.gha` e o painel
   dividem (`Geometria`, `Ambiente`, `Unidades`, `Servidor`, `Desenho` = malha colorida e legendas),
   `paletas.json` embutido e `web/` copiada para `bin/web/`. O `.gha` deixou de compilar esses arquivos e
   referencia o `.rhp` (ProjectReference, Private=false); versão 0.2.0. Resolução da DLL: o `.rhp` carrega
-  com o Rhino (`AtStartup`) e responde ao `AssemblyResolve` por "Otimiza.Rhino"; se não estiver
-  instalado, `PrioridadeOtimiza` (GH_AssemblyPriority) tenta `LoadPlugIn` e, por último, carrega o `.rhp`
+  com o Rhino (`AtStartup`) e responde ao `AssemblyResolve` por "Arara.Rhino"; se não estiver
+  instalado, `PrioridadeArara` (GH_AssemblyPriority) tenta `LoadPlugIn` e, por último, carrega o `.rhp`
   das pastas de componentes do GH só como biblioteca. Conferido no Rhino 8: o `.gha` carrega com o `.rhp`.
-- Cena por etiquetas (`Otimiza.Rhino/Cena.cs`): UserText `otimiza.rotulo` (automatico, fachada, vidro,
-  cobertura, piso, interno, entorno, contexto, lote, barra, apoio, carga) e `otimiza.ambiente` (uso do
+- Cena por etiquetas (`Arara.Rhino/Cena.cs`): UserText `arara.rotulo` (automatico, fachada, vidro,
+  cobertura, piso, interno, entorno, contexto, lote, barra, apoio, carga) e `arara.ambiente` (uso do
   piso; manda sobre o rótulo). Lida com `ObjectEnumeratorSettings` incluindo escondidos, trancados e layer
   desligada; blocos viram cópias transformadas; "automático" separa as faces (Brep) ou triângulos (malha)
   pela normal (`Classificacao.PorNormal`: < 60° do zênite cobertura, > 130° piso, entre parede, como o
-  Honeybee); nada altera a geometria (só leitura, ou cópias). Marcar = comandos `-OtimizaRotulo` e
-  `-OtimizaAmbiente` (o rótulo é pedido ANTES dos objetos, para a pré-seleção funcionar em script),
+  Honeybee); nada altera a geometria (só leitura, ou cópias). Marcar = comandos `-AraraRotulo` e
+  `-AraraAmbiente` (o rótulo é pedido ANTES dos objetos, para a pré-seleção funcionar em script),
   chamados pelos botões: o desfazer do Rhino cobre a marcação. Configuração do painel em
-  `doc.Strings` ("otimiza"/"painel"), salva no `.3dm`.
-- Pedido igual ao dos componentes: `Otimiza.Cliente/ConfigPainel.cs` (sem Rhino) converte a config da
+  `doc.Strings` ("arara"/"painel"), salva no `.3dm`.
+- Pedido igual ao dos componentes: `Arara.Cliente/ConfigPainel.cs` (sem Rhino) converte a config da
   página em linhas `chave = valor` (as do painel opcoes; o texto livre da aba vem por último e manda),
   paleta (= componente Cores: cores próprias → faixas → inverter; faixas vazias = como a paleta),
   programa (= Lote → Programa → entrada programa) e o pedido (`Analise.Pedido` + materiais, carbono_custo,
   programa). Cálculo em `Task` (o Rhino não trava), resultado → página, `DisplayConduit` (rótulos,
   ambientes por uso, malha do módulo ativo) e legenda no estilo do painel (quadro cinza, off-white, fio
-  na cor do tema, fonte Mundial). Comandos para script: `-OtimizaCalcular`, `-OtimizaAjuste`,
-  `-OtimizaCena` (grava a cena lida), `OtimizaLimpar`, `Otimiza` (abre o painel).
+  na cor do tema, fonte Mundial). Comandos para script: `-AraraCalcular`, `-AraraAjuste`,
+  `-AraraCena` (grava a cena lida), `AraraLimpar`, `Arara` (abre o painel).
 - Protocolo v1, só acrescentado: `/avaliar` aceita `"detalhes": ["programa"]` e devolve por variante a
   área por uso e cada par de adjacência (`atendido`, `distancia`; `modulo.detalhes_programa`, mesma
   conta das métricas): as ligações não atendidas ficam tracejadas em vermelho no diagrama. Teste:

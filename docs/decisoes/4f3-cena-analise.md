@@ -2,8 +2,8 @@
 
 Decisões registradas (texto movido do CLAUDE.md em 2026-12-01, sem mudanças).
 
-- 4f3 (2026-11-30), componentes de cena (`Otimiza.GH/ComponentesCena.cs`, aba Otimiza → Cena):
-  Clima (`epw` → objeto + `local` lido da linha LOCATION em `Otimiza.Cliente/Analise.cs`; para
+- 4f3 (2026-11-30), componentes de cena (`Arara.GH/ComponentesCena.cs`, aba Arara → Cena):
+  Clima (`epw` → objeto + `local` lido da linha LOCATION em `Arara.Cliente/Analise.cs`; para
   mudar o local troca-se o EPW; rotação do norte não existe no motor e ficou de fora), Edifício
   (uma entrada por rótulo: fachada, vidro, cobertura, piso com Ambiente, interno; escolhida no
   lugar de "geometria + rótulo" para não haver erro de correspondência entre listas) e Entorno
@@ -14,7 +14,7 @@ Decisões registradas (texto movido do CLAUDE.md em 2026-12-01, sem mudanças).
   entradas por rótulo; Clima entra como `epw =` por último no painel opcoes (manda); `genes`
   substitui `genoma` (os dois ligados = erro); o `avaliar` passou a gravar também `parametros`
   (genoma no formato do protocolo). `Raiz`/`SubirServidor` foram para `Servidor` (comum).
-- 4f3, componentes de análise (`ComponentesAnalise.cs`, aba Otimiza → Análise): Sol e luz,
+- 4f3, componentes de análise (`ComponentesAnalise.cs`, aba Arara → Análise): Sol e luz,
   Térmico, Carbono e custo, Programa (análise) e Estrutura (análise), uma variante (a do
   canvas). `metricas` vazio = todas do módulo menos `sol_luz.ga` e `sol_luz.medi_horas` (lentas);
   aceita nome curto (`da`). O `/avaliar` roda num `Task` em segundo plano: o GH não trava, mostra
@@ -65,7 +65,7 @@ Decisões registradas (texto movido do CLAUDE.md em 2026-12-01, sem mudanças).
   Análise) → entrada `paleta` (a última) de Sol e luz e Térmico; aceita também um nome. Paletas: Ladybug
   (padrão, como antes) + as 294 do jifto 1.5.1 instalado (37 grupos: Analíticas, Cromáticas, Naturais e
   os presets de cada análise, vivas/suaves), lidas por reflexão da `jifto.Data.dll`
-  (`GradientPresets`) com `scripts/extrair_paletas_jifto` → `Otimiza.Cliente/paletas.json` (recurso
+  (`GradientPresets`) com `scripts/extrair_paletas_jifto` → `Arara.Cliente/paletas.json` (recurso
   embutido). Modificadores: cores próprias, n faixas (0 = contínua), inverter; menu do botão direito com
   amostra. Interpolação = `GetInterpolatedColor` do jifto (float32, `(int)(a + (b − a)·f)`: as 1107
   amostras de 27 paletas batem; arredondar em vez de cortar errava ~70%). A flag das paletas = `stepped`

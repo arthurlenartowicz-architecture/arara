@@ -11,7 +11,7 @@ git worktree add ..\ver-2b etapa-2b   # cópia do projeto naquele ponto, numa pa
 ```
 
 Os links `claude://` abrem a conversa no app do Claude. Os caminhos de código são relativos à raiz.
-Atalhos usados abaixo: `vento/` = `src/otimiza/modulos/vento/`, `plugin/` = `rhino/plugin/`,
+Atalhos usados abaixo: `vento/` = `src/arara/modulos/vento/`, `plugin/` = `rhino/plugin/`,
 `gh/` = `rhino/grasshopper/`.
 
 ## Etapa 0 · Ambiente
@@ -20,7 +20,7 @@ Atalhos usados abaixo: `vento/` = `src/otimiza/modulos/vento/`, `plugin/` = `rhi
 
 | sub | o quê | código | testes | etiqueta |
 |---|---|---|---|---|
-| 0 | GPU, estrutura de pastas | `scripts/check_gpu.py`, `src/otimiza/*/__init__.py` | `check_gpu.py` | `etapa-0` (0232977) |
+| 0 | GPU, estrutura de pastas | `scripts/check_gpu.py`, `src/arara/*/__init__.py` | `check_gpu.py` | `etapa-0` (0232977) |
 
 ## Etapa 1 · Sol e luz
 - Conversa: [Etapa 0–1 · Ambiente GPU e sol/luz](claude://claude.ai/epitaxy/local_98fecc7d-262a-4890-9c40-51bd4342a21c)
@@ -58,14 +58,14 @@ Atalhos usados abaixo: `vento/` = `src/otimiza/modulos/vento/`, `plugin/` = `rhi
 |---|---|---|---|---|---|---|
 | 4a | térmico: compacidade, WWR, ganho solar, UTCI | [4a–4b](claude://claude.ai/epitaxy/local_97652dd0-a6a2-4f03-9197-c9eec9d738fa) | `4ab-termico.md` | `modulos/termico/envoltoria.py`, `conforto_externo.py`, `modulo.py` | `test_termico` (`scripts/gerar_ref_termico.py`) | `etapa-4a` (fc6d89c) |
 | 4b | modelo RC (EnergyPlus) | idem | idem | `termico/rc.py`, `zona.py`, `conforto_interno.py` | `test_termico_rc` (`gerar_ref_rc.py`) | `etapa-4b` (5ff119a) |
-| 4c | plugin C# do GH (`Otimiza.gha`) | [4c](claude://claude.ai/epitaxy/local_2e612f1d-fb10-4374-8c6d-64a331a5e3fa) | `4c-plugin-csharp.md` | `plugin/Otimiza.Cliente/`, `Otimiza.GH/`, `Otimiza.Testes/`, `gh/otimizar_cs.gh` | `test_cliente_cs` | `etapa-4c` (0094744) |
+| 4c | plugin C# do GH (`Arara.gha`) | [4c](claude://claude.ai/epitaxy/local_2e612f1d-fb10-4374-8c6d-64a331a5e3fa) | `4c-plugin-csharp.md` | `plugin/Arara.Cliente/`, `Arara.GH/`, `Arara.Testes/`, `gh/otimizar_cs.gh` | `test_cliente_cs` | `etapa-4c` (0094744) |
 | 4f1 | 1 objetivo: GA e CMA-ES | [4f1–4f2](claude://claude.ai/epitaxy/local_461c76ee-fe6b-4c28-a60d-9e052e8f8761) · [extra CMA-ES](claude://claude.ai/epitaxy/local_dacd9eb0-4edf-4a90-90f0-098728eed2c1) | `4f1-4f2-otimizacao.md` | `otimizacao/otimizador.py` | `test_mono_objetivo`, `test_semente_lote`; `gh/conferir_1objetivo.py` | `etapa-4f1` (6492496); correção 8c85b1d |
-| 4f2 | janela de Otimização (gráficos ao vivo) | idem | idem | `plugin/Otimiza.UI/`, `web/janela.html`, `graficos.js`, `otimizacao/progresso.py` | `test_progresso`; `gh/conferir_janela.py` | `etapa-4f2` (48a56fc) |
+| 4f2 | janela de Otimização (gráficos ao vivo) | idem | idem | `plugin/Arara.UI/`, `web/janela.html`, `graficos.js`, `otimizacao/progresso.py` | `test_progresso`; `gh/conferir_janela.py` | `etapa-4f2` (48a56fc) |
 | 4d | carbono e custo | [4d–4e](claude://claude.ai/epitaxy/local_9e94ee54-4d6f-412b-9762-93e709a0c44e) | `4d-carbono-custo.md` | `modulos/carbono_custo/` | `test_carbono_custo` | `etapa-4d` (37e417a) |
-| 4e | programa (CA, TO, áreas, adjacências) | idem | `4e-programa.md` | `modulos/programa/`, `Otimiza.GH/ComponentesPrograma.cs` | `test_programa`; `gh/conferir_programa.py` | `etapa-4e` (02ce93c) |
-| 4f3 | componentes de cena e análise, campos, Cores | [4f3](claude://claude.ai/epitaxy/local_adbf30ec-bc04-4371-a93c-d6aa87c239ff) | `4f3-cena-analise.md` | `Otimiza.GH/ComponentesCena.cs`, `ComponentesAnalise.cs`, `ComponentesCores.cs`, `Otimiza.Cliente/Analise.cs`, `Paletas.cs` | `test_campos`; `gh/conferir_cena.py` | `etapa-4f3` (39ef589) |
-| 4f4 | painel no Rhino (`.rhp`) | [4f4](claude://claude.ai/epitaxy/local_f72d3f91-1e4d-41e8-a204-e4fe8fb4a5eb) | `4f4-painel.md` | `plugin/Otimiza.Rhino/`, `web/painel.*`, `maquete.*`, `ConfigPainel.cs` | `gh/conferir_painel.py` | `etapa-4f4` (60dc9e7) |
-| 4f5 | parâmetros nativos (o servidor gera) | [4f5](claude://claude.ai/epitaxy/local_c77dcd77-fbbe-462e-889c-ca618a23e0b8) | `4f5-nativos.md` | `servidor/geradores.py`, `Otimiza.Cliente/Nativo.cs`, `Otimiza.Rhino/Nativo.cs` | `test_nativo`; `gh/conferir_nativo.py` | `etapa-4f5` (bff96a8) |
+| 4e | programa (CA, TO, áreas, adjacências) | idem | `4e-programa.md` | `modulos/programa/`, `Arara.GH/ComponentesPrograma.cs` | `test_programa`; `gh/conferir_programa.py` | `etapa-4e` (02ce93c) |
+| 4f3 | componentes de cena e análise, campos, Cores | [4f3](claude://claude.ai/epitaxy/local_adbf30ec-bc04-4371-a93c-d6aa87c239ff) | `4f3-cena-analise.md` | `Arara.GH/ComponentesCena.cs`, `ComponentesAnalise.cs`, `ComponentesCores.cs`, `Arara.Cliente/Analise.cs`, `Paletas.cs` | `test_campos`; `gh/conferir_cena.py` | `etapa-4f3` (39ef589) |
+| 4f4 | painel no Rhino (`.rhp`) | [4f4](claude://claude.ai/epitaxy/local_f72d3f91-1e4d-41e8-a204-e4fe8fb4a5eb) | `4f4-painel.md` | `plugin/Arara.Rhino/`, `web/painel.*`, `maquete.*`, `ConfigPainel.cs` | `gh/conferir_painel.py` | `etapa-4f4` (60dc9e7) |
+| 4f5 | parâmetros nativos (o servidor gera) | [4f5](claude://claude.ai/epitaxy/local_c77dcd77-fbbe-462e-889c-ca618a23e0b8) | `4f5-nativos.md` | `servidor/geradores.py`, `Arara.Cliente/Nativo.cs`, `Arara.Rhino/Nativo.cs` | `test_nativo`; `gh/conferir_nativo.py` | `etapa-4f5` (bff96a8) |
 
 Plano original de toda a etapa 4f: `docs/decisoes/plano-interface-e-etapas.md`.
 

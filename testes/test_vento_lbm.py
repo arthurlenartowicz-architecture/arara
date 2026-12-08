@@ -6,8 +6,8 @@ configurações de contorno diferentes no mesmo processo (ver o topo de `modulos
 import numpy as np
 import pytest
 
-from otimiza.modulos.vento import casos
-from otimiza.modulos.vento.lbm import assinatura, nu_de, omega_de, rodar_isolado
+from arara.modulos.vento import casos
+from arara.modulos.vento.lbm import assinatura, nu_de, omega_de, rodar_isolado
 from testes.referencias import PASTA, carregar
 
 # Critérios (velocidades ÷ tampa, n = 129, contra as tabelas I e II de Ghia): o medido na 5a1

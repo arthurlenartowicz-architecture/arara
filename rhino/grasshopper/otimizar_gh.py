@@ -55,7 +55,7 @@ if not os.path.isfile(os.path.join(RAIZ, "CLAUDE.md")):
 VERSAO = 1
 ROTULOS_PROJETO = ("fachada", "vidro", "cobertura", "piso", "interno")
 ROTULOS_FIXOS = ("contexto", "entorno")
-CHAVE = "otimiza_laco"
+CHAVE = "arara_laco"
 
 
 def _g(nome, padrao=None):
@@ -149,7 +149,7 @@ def subir_servidor(porta):
     """Abre o servidor (janela de console própria) com o Python da .venv."""
     import System.Diagnostics as sdg
     py = os.path.join(RAIZ, ".venv", "Scripts", "python.exe")
-    info = sdg.ProcessStartInfo(py, "-m otimiza.servidor --porta %d" % porta)
+    info = sdg.ProcessStartInfo(py, "-m arara.servidor --porta %d" % porta)
     info.WorkingDirectory = RAIZ
     info.UseShellExecute = False
     info.CreateNoWindow = False
@@ -264,7 +264,7 @@ def malha_de(objetos, mp):
 
 
 def _ambiente(o):
-    """Objeto do componente Ambiente (Otimiza.gha): (nome, geometria) ou None."""
+    """Objeto do componente Ambiente (Arara.gha): (nome, geometria) ou None."""
     g = _geom(o)
     if hasattr(g, "Nome") and hasattr(g, "Geometria"):
         return g.Nome, g.Geometria
@@ -732,12 +732,12 @@ def executar():
         saida.setdefault("log", u"Ligue os sliders em 'genoma', a geometria nas entradas por "
                                 u"rótulo, escreva o problema e aperte 'iniciar'.")
     if servidor_vivo(porta):
-        cache = sc.sticky.get("otimiza_metricas")
+        cache = sc.sticky.get("arara_metricas")
         if cache is None:
             m = http(porta, "GET", "/metricas")["metricas"]
             cache = [u"%s.%s  [%s, %s]  %s" % (mod, k, x["unidade"], x["sentido"], x["descricao"])
                      for mod, ms in sorted(m.items()) for k, x in sorted(ms.items())]
-            sc.sticky["otimiza_metricas"] = cache
+            sc.sticky["arara_metricas"] = cache
         saida["metricas"] = cache
     return saida
 

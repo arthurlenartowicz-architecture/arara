@@ -52,7 +52,7 @@ Decisões registradas (texto movido do CLAUDE.md em 2026-12-01, sem mudanças).
   com a mesma semente); `otimizar()` virou um laço sobre ela. `Continuo.casas` (casas
   do slider): valor decodificado já arredondado e o reparo leva u ao valor arredondado
   (parâmetro gravado = geometria avaliada; repetidos somem).
-- Servidor (`src/otimiza/servidor/`): `protocolo.py` (JSON ↔ Espaco, Problema em texto
+- Servidor (`src/arara/servidor/`): `protocolo.py` (JSON ↔ Espaco, Problema em texto
   "max x.y" / "x.y <= v", Variante por rótulo, Estrutura por linhas + pontos),
   `servico.py` (fila de tarefas + thread única da GPU), `rede.py` (`ThreadingHTTPServer`
   em 127.0.0.1:8765, só stdlib). Escolhas para não haver gargalo: geometria em base64

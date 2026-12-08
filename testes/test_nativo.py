@@ -15,14 +15,14 @@ import numpy as np
 import pytest
 import torch
 
-from otimiza.modulos.estrutura.prototipos import TUBOS, trelica_pratt_de
-from otimiza.nucleo.cena import CODIGO, ROTULOS
-from otimiza.nucleo.geometria import caixa
-from otimiza.nucleo.parametros import Categorico, Continuo, Espaco, Inteiro
-from otimiza.nucleo.prototipos import predio_de
-from otimiza.servidor import protocolo as pr
-from otimiza.servidor.geradores import CATALOGO, Gerador
-from otimiza.servidor.servico import Config, Servico, esperar
+from arara.modulos.estrutura.prototipos import TUBOS, trelica_pratt_de
+from arara.nucleo.cena import CODIGO, ROTULOS
+from arara.nucleo.geometria import caixa
+from arara.nucleo.parametros import Categorico, Continuo, Espaco, Inteiro
+from arara.nucleo.prototipos import predio_de
+from arara.servidor import protocolo as pr
+from arara.servidor.geradores import CATALOGO, Gerador
+from arara.servidor.servico import Config, Servico, esperar
 from testes.conftest import EPWS_REAIS
 from testes.test_servidor import ESPACO_TRELICA, PROBLEMA_TRELICA, _post, servidor  # noqa: F401
 
@@ -77,8 +77,8 @@ def test_catalogo_e_erros():
     (PROBLEMA_TRELICA, "nsga2"),
     (["estrutura.massa", "estrutura.utilizacao <= 100"], "ga")])
 def test_nativo_igual_otimizar_problema_trelica(tmp_path, problema, alg):
-    import otimiza.modulos.estrutura  # noqa: F401
-    from otimiza.otimizacao import otimizar_problema
+    import arara.modulos.estrutura  # noqa: F401
+    from arara.otimizacao import otimizar_problema
     esp = Espaco([Continuo("altura", 0.6, 3.0, 2), Inteiro("n_paineis", 4, 10),
                   Categorico("secao", tuple(TUBOS))])
     pb = pr.problema_de(problema)
@@ -107,9 +107,9 @@ def test_nativo_igual_otimizar_problema_trelica(tmp_path, problema, alg):
 @pytest.mark.skipif(not EPWS_REAIS, reason="sem EPW em data/epw")
 def test_nativo_igual_otimizar_problema_predio(tmp_path):
     """Sala com a torre em 'fixas' (em mm), métricas determinísticas do sol_luz (motor A)."""
-    import otimiza.modulos.sol_luz  # noqa: F401
-    from otimiza.nucleo.clima import ler_epw
-    from otimiza.otimizacao import otimizar_problema
+    import arara.modulos.sol_luz  # noqa: F401
+    from arara.nucleo.clima import ler_epw
+    from arara.otimizacao import otimizar_problema
     problema = ["max sol_luz.radiacao_cobertura", "sol_luz.ase", "sol_luz.radiacao_fachada <= 900"]
     esp = pr.espaco_de(SALA)
     pb = pr.problema_de(problema)
@@ -135,7 +135,7 @@ def test_nativo_igual_otimizar_problema_predio(tmp_path):
 
 def test_erro_de_geracao_vira_inviavel(tmp_path):
     """Variante que o gerador não consegue montar (treliça com 1 painel) = inviável, sem parar."""
-    import otimiza.modulos.estrutura  # noqa: F401
+    import arara.modulos.estrutura  # noqa: F401
     sv = Servico()
     sv.iniciar(dict(gerador="trelica", parametros=[dict(nome="n_paineis", tipo="inteiro", minimo=0,
                                                          maximo=9)],

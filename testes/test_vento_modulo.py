@@ -6,8 +6,8 @@ import numpy as np
 import pytest
 import torch
 
-from otimiza.modulos.vento import lawson, rosa
-from otimiza.nucleo.clima import ler_epw
+from arara.modulos.vento import lawson, rosa
+from arara.nucleo.clima import ler_epw
 from testes.referencias import PASTA
 
 EPW = next((PASTA.parents[1] / "data" / "epw").glob("*.epw"))
@@ -57,7 +57,7 @@ def test_lawson_contra_conta_a_mao():
 def test_k_sem_predio_segue_a_lei_log(terreno):
     """Terreno sem prédio, com o comprimento de mistura junto ao chão: K a 1,5 m = ln((1,5 + z0)/z0) / ln((10 + z0)/z0) do perfil de entrada,
     ±15% (o perfil se desenvolve junto ao chão; ver o AIJ vazio)."""
-    from otimiza.modulos.vento import dominio, tunel_warp
+    from arara.modulos.vento import dominio, tunel_warp
 
     t = dominio.montar_tunel(np.zeros((0, 3)), np.zeros((0, 3), dtype=np.int64), 0.0, "rapido",
                              terreno=terreno, altura=10.0 if terreno == "campo" else 25.0)
@@ -73,14 +73,14 @@ def test_k_sem_predio_segue_a_lei_log(terreno):
 # ---------- módulo no motor (5a3, parte 2a) ----------
 
 def _cena_predio(altura=10.0, opcoes=None):
-    from otimiza.nucleo.cena import CenaLote
-    from otimiza.nucleo.prototipos import predio
+    from arara.nucleo.cena import CenaLote
+    from arara.nucleo.prototipos import predio
     return CenaLote([predio(10.0, 10.0, altura)], ler_epw(EPW), opcoes={"vento": opcoes or {}})
 
 
 def test_modulo_registrado():
-    import otimiza.modulos.vento  # noqa: F401
-    from otimiza.nucleo.contrato import modulo
+    import arara.modulos.vento  # noqa: F401
+    from arara.nucleo.contrato import modulo
     m = modulo("vento")
     assert set(m.metricas) == {"velocidade_pedestre", "razao_velocidade", "lawson_sentar",
                                "lawson_desconforto", "lawson_inseguro", "delta_cp", "ventilacao_cruzada"}
@@ -91,9 +91,9 @@ def test_metricas_com_k_constante_batem_com_a_conta_direta(monkeypatch):
     """K = 0,7 em todo ponto e setor: v(h) = 0,7·V10_local(h) fora da calmaria."""
     import torch as T
 
-    from otimiza.modulos.termico.rc import vento_local
-    from otimiza.modulos.vento import modulo as mv
-    from otimiza.nucleo import motor
+    from arara.modulos.termico.rc import vento_local
+    from arara.modulos.vento import modulo as mv
+    from arara.nucleo import motor
 
     monkeypatch.setattr(mv, "_simular", lambda t, nivel: {"K": np.full(t.forma[:2], 0.7), "rho": None})
     cena = _cena_predio(opcoes={"terreno": "campo"})
@@ -113,8 +113,8 @@ def test_metricas_com_k_constante_batem_com_a_conta_direta(monkeypatch):
 
 
 def test_predio_isolado_no_nucleo():
-    from otimiza.modulos.vento import modulo as mv
-    from otimiza.nucleo import motor
+    from arara.modulos.vento import modulo as mv
+    from arara.nucleo import motor
 
     cena = _cena_predio(opcoes={"terreno": "campo"})
     r = motor.avaliar(cena, ["vento.razao_velocidade", "vento.velocidade_pedestre"], "rapido")
@@ -122,7 +122,7 @@ def test_predio_isolado_no_nucleo():
     print(f"\nprédio 10 m, rápido: K médio {k:.3f}, v média {float(r['vento.velocidade_pedestre'][0]):.2f} m/s")
     assert 0.0 < k < 2.0
     # esteira × barlavento num setor (oeste): no túnel o vento corre em +x
-    from otimiza.modulos.vento import dominio
+    from arara.modulos.vento import dominio
     vert, faces = mv._envoltoria(cena.variantes[0])
     t = dominio.montar_tunel(vert, faces, 270.0, "rapido", terreno="campo")
     kp = mv._simular(t, "rapido")["K"]
@@ -142,8 +142,8 @@ JANELAS = {"N": 0.4, "L": 0.4, "S": 0.4, "O": 0.4}
 
 
 def _cena_cubo(opcoes=None):
-    from otimiza.nucleo.cena import CenaLote
-    from otimiza.nucleo.prototipos import predio
+    from arara.nucleo.cena import CenaLote
+    from arara.nucleo.prototipos import predio
     return CenaLote([predio(10.0, 10.0, 10.0, janelas=JANELAS)], ler_epw(EPW), opcoes={"vento": opcoes or {}})
 
 
@@ -152,9 +152,9 @@ def test_delta_cp_e_ventilacao_contra_o_orificio(monkeypatch):
     20 m² de cada lado, A_ef = 20/√2; 1000 m³; média nas horas ocupadas, calmaria = 0."""
     import torch as T
 
-    from otimiza.modulos.termico import rc
-    from otimiza.modulos.vento import modulo as mv
-    from otimiza.nucleo import motor
+    from arara.modulos.termico import rc
+    from arara.modulos.vento import modulo as mv
+    from arara.nucleo import motor
 
     monkeypatch.setattr(mv, "_simular", lambda t, nivel: {"K": np.full(t.forma[:2], 0.7),
                                                          "rho": np.ones(t.forma)})
@@ -173,8 +173,8 @@ def test_delta_cp_e_ventilacao_contra_o_orificio(monkeypatch):
 
 
 def test_cp_do_cubo_na_faixa_da_literatura():
-    from otimiza.modulos.vento import dominio
-    from otimiza.modulos.vento import modulo as mv
+    from arara.modulos.vento import dominio
+    from arara.modulos.vento import modulo as mv
 
     v = _cena_cubo().variantes[0]
     vert, faces = mv._envoltoria(v)
@@ -203,11 +203,11 @@ def _k_variavel(t, nivel):
 
 
 def test_campos_de_pedestre_tem_media_igual_a_metrica(monkeypatch):
-    from otimiza.modulos.vento import modulo as mv
-    from otimiza.nucleo import motor
-    from otimiza.nucleo.cache import Cache
-    from otimiza.nucleo.cena import CODIGO, CenaLote
-    from otimiza.nucleo.prototipos import predio
+    from arara.modulos.vento import modulo as mv
+    from arara.nucleo import motor
+    from arara.nucleo.cache import Cache
+    from arara.nucleo.cena import CODIGO, CenaLote
+    from arara.nucleo.prototipos import predio
 
     monkeypatch.setattr(mv, "_simular", _k_variavel)
     cena = CenaLote([predio(10.0, 10.0, 10.0), predio(10.0, 20.0, 25.0)], ler_epw(EPW),
@@ -231,9 +231,9 @@ def test_campos_de_pedestre_tem_media_igual_a_metrica(monkeypatch):
 
 
 def test_campo_cp_pesa_os_setores_pela_frequencia(monkeypatch):
-    from otimiza.modulos.vento import modulo as mv
-    from otimiza.nucleo import motor
-    from otimiza.nucleo.cena import CODIGO
+    from arara.modulos.vento import modulo as mv
+    from arara.nucleo import motor
+    from arara.nucleo.cena import CODIGO
 
     monkeypatch.setattr(mv, "_simular", _k_variavel)
     monkeypatch.setattr(mv, "cp_vidros", lambda t, rho, c, n: np.full(len(c), t.direcao / 360.0))
@@ -247,9 +247,9 @@ def test_campo_cp_pesa_os_setores_pela_frequencia(monkeypatch):
 
 
 def test_avaliar_e_campos_compartilham_a_simulacao(monkeypatch):
-    from otimiza.modulos.vento import modulo as mv
-    from otimiza.nucleo import motor
-    from otimiza.nucleo.cache import Cache
+    from arara.modulos.vento import modulo as mv
+    from arara.nucleo import motor
+    from arara.nucleo.cache import Cache
 
     chamadas = []
     monkeypatch.setattr(mv, "_simular", lambda t, nivel: chamadas.append(t.direcao) or _k_variavel(t, nivel))

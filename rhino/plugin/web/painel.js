@@ -1,10 +1,10 @@
-// Painel Otimiza no Rhino (4f4): uma página só, com um trilho de ícones (como o jifto) e uma
+// Painel Arara no Rhino (4f4): uma página só, com um trilho de ícones (como o jifto) e uma
 // página por tema: Cena, um por módulo e Otimização. O C# manda o estado inteiro
-// (otimiza.receber({tipo: "estado", ...})) e depois só o que mudou; a página manda as ações
-// (rotular, calcular, mudar um ajuste…) por otimiza.enviar(tipo, dados). Os ajustes ficam no
+// (arara.receber({tipo: "estado", ...})) e depois só o que mudou; a página manda as ações
+// (rotular, calcular, mudar um ajuste…) por arara.enviar(tipo, dados). Os ajustes ficam no
 // .3dm (o C# guarda a config que a página manda). Nada aqui toca a geometria do Rhino.
 "use strict";
-const otimiza = (() => {
+const arara = (() => {
   // ---------------------------------------------------------------- temas (ordem do trilho)
   const TEMAS = [
     { id: "cena", nome: "Cena", sub: "Clima, local e o que é edifício, entorno e contexto. Só etiquetas: a geometria nunca é alterada." },
@@ -62,7 +62,7 @@ const otimiza = (() => {
     const txt = JSON.stringify(Object.assign({ tipo }, dados || {}));
     if (window.eto && typeof window.eto.postMessage === "function") window.eto.postMessage(txt);
     else if (window.maquete) window.maquete.receber(JSON.parse(txt));
-    else document.title = "otimiza:" + (++contador) + ":" + txt;   // alternativa (DocumentTitleChanged)
+    else document.title = "arara:" + (++contador) + ":" + txt;   // alternativa (DocumentTitleChanged)
   }
 
   function receber(msg) {
@@ -156,6 +156,7 @@ const otimiza = (() => {
 
   // ---------------------------------------------------------------- paletas
   function achaPaleta(id) {
+    if (id && id.startsWith("Otimiza / ")) id = "Arara / " + id.slice(10);   // nome antigo do grupo
     for (const g of estado.paletas) for (const p of g.paletas) if (g.grupo + " / " + p.nome === id) return p;
     return estado.paletas[0] && estado.paletas[0].paletas[0];
   }
@@ -246,7 +247,7 @@ const otimiza = (() => {
         h("span", { class: "amostra", style: { background: ROTULOS[k].cor } }), ROTULOS[k].nome)))];
     pag.append(secao("Marcar a seleção como", [
       h("p", { class: "nota", style: { marginTop: 0 } }, "Selecione objetos no Rhino e clique num rótulo. Fica só uma etiqueta no objeto (",
-        h("b", {}, "otimiza.rotulo"), "); Ctrl+Z desfaz."),
+        h("b", {}, "arara.rotulo"), "); Ctrl+Z desfaz."),
       grupo("Edifício analisado", ["automatico", "fachada", "vidro", "cobertura", "piso", "interno"]),
       grupo("Arredores", ["entorno", "contexto"]),
       h("div", { class: "acoes-linha" },
@@ -368,7 +369,7 @@ const otimiza = (() => {
 
   function secaoCampo(mod) {
     const c = cfg(mod), campos = Object.entries(estado.catalogo.campos[mod] || {});
-    const pc = c.paleta || {}, p = achaPaleta(pc.nome || "Otimiza / Ladybug");
+    const pc = c.paleta || {}, p = achaPaleta(pc.nome || "Arara / Ladybug");
     const mudaPal = (k, v) => { const n = Object.assign({}, pc); n[k] = v; mudar(mod, "paleta", n, true); };
     const lista = ui.paletaAberta === mod ? h("div", { class: "paletas" }, estado.paletas.map(g => [
       h("div", { class: "g" }, g.grupo),
@@ -386,7 +387,7 @@ const otimiza = (() => {
         h("label", {}, "Mínimo · máximo"), h("div", { class: "linha2" },
           campoNum(c.min, v => mudar(mod, "min", v), { placeholder: "auto" }), campoNum(c.max, v => mudar(mod, "max", v), { placeholder: "auto" })),
         h("label", {}, "Paleta"), h("button", { class: "btn", style: { padding: "4px 6px" }, onclick: () => { ui.paletaAberta = ui.paletaAberta === mod ? null : mod; desenhar(); } },
-          (pc.nome || "Otimiza / Ladybug").split(" / ").pop() + "  ▾"),
+          (pc.nome || "Arara / Ladybug").split(" / ").pop() + "  ▾"),
       ),
       lista,
       h("div", { style: { marginTop: "8px" } }, h("div", { class: "faixa", style: { background: pReal ? gradienteCss(pReal, {}) : gradienteCss(p, pc) } }),
@@ -507,7 +508,7 @@ const otimiza = (() => {
       [h("a", { onclick: () => { organizar(c, 200); mudaUsos(); desenhar(); } }, "organizar")]));
     // ambientes
     pag.append(secao("Ambientes no modelo", [
-      h("p", { class: "nota", style: { marginTop: 0 } }, "Selecione pisos no Rhino e clique no uso: o piso recebe a etiqueta ", h("b", {}, "otimiza.ambiente"),
+      h("p", { class: "nota", style: { marginTop: 0 } }, "Selecione pisos no Rhino e clique no uso: o piso recebe a etiqueta ", h("b", {}, "arara.ambiente"),
         ". Pisos sem uso contam como circulação."),
       h("div", { class: "rotulos" }, c.usos.map(u => h("button", { onclick: () => enviar("nomear_ambiente", { uso: u.nome }) },
         h("span", { class: "amostra", style: { background: u.cor } }), u.nome))),
@@ -813,8 +814,8 @@ const otimiza = (() => {
       L.margin = { l: 30, r: 30, t: 30, b: 10 };
     }
     Plotly.react(div, dados, L, { displayModeBar: false, responsive: true });
-    if (ui.graf === "pareto" && !div._otimizaClique) {
-      div._otimizaClique = true;
+    if (ui.graf === "pareto" && !div._araraClique) {
+      div._araraClique = true;
       div.on("plotly_click", ev => {
         estado.otimizacao.sel = ev.points[0].pointIndex; grafico(); solucao();
         if (estado.otimizacao.modo === "nativo") enviar("mostrar", { indice: estado.otimizacao.sel });

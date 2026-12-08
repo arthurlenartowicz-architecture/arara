@@ -17,9 +17,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from otimiza.nucleo.cena import CODIGO, ROTULOS
-from otimiza.nucleo.geometria import caixa
-from otimiza.servidor import protocolo as pr
+from arara.nucleo.cena import CODIGO, ROTULOS
+from arara.nucleo.geometria import caixa
+from arara.servidor import protocolo as pr
 from testes.conftest import EPWS_REAIS
 
 ARQ = Path(__file__).parent / "referencias" / "gh" / "variante_sala_gh.json"
@@ -36,7 +36,7 @@ pytestmark = pytest.mark.skipif(not ARQ.is_file() or not EPWS_REAIS,
 
 
 def _prototipo(genoma):
-    from otimiza.nucleo.prototipos import predio_de
+    from arara.nucleo.prototipos import predio_de
     p = {k: float(genoma[k]) for k in ("janela_N", "janela_L", "janela_S", "janela_O",
                                        "rotacao_graus")}
     return predio_de(p, largura=6.0, profundidade=12.0, altura=3.0,
@@ -70,11 +70,11 @@ def test_geometria_do_gh_igual_ao_prototipo():
 
 
 def test_metricas_do_gh_iguais_ao_prototipo():
-    import otimiza.modulos.sol_luz  # noqa: F401
-    from otimiza.nucleo.cena import CenaLote
-    from otimiza.nucleo.clima import ler_epw
-    from otimiza.nucleo.motor import avaliar
-    from otimiza.servidor.servico import Servico
+    import arara.modulos.sol_luz  # noqa: F401
+    from arara.nucleo.cena import CenaLote
+    from arara.nucleo.clima import ler_epw
+    from arara.nucleo.motor import avaliar
+    from arara.servidor.servico import Servico
     d = json.loads(ARQ.read_text(encoding="utf-8"))
     sv = Servico()
     via = sv.avaliar(dict(d, metricas=CHAVES, epw=str(EPWS_REAIS[0]), nivel=NIVEL))

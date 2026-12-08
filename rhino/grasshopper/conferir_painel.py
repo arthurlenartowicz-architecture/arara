@@ -1,30 +1,30 @@
 # -*- coding: utf-8 -*-
-"""Conferência da 4f4 no Rhino: o painel Otimiza (.rhp) com a cena por etiquetas.
+"""Conferência da 4f4 no Rhino: o painel Arara (.rhp) com a cena por etiquetas.
 
-Pré-requisitos (rhino/plugin/LEIAME.md, seção 4f4): Otimiza.Rhino.rhp instalado (arraste o .rhp para
-o Rhino uma vez) e o Otimiza.gha novo. Abra um ARQUIVO NOVO (metros) e digite:
+Pré-requisitos (rhino/plugin/LEIAME.md, seção 4f4): Arara.Rhino.rhp instalado (arraste o .rhp para
+o Rhino uma vez) e o Arara.gha novo. Abra um ARQUIVO NOVO (metros) e digite:
 
     _-RunPythonScript "C:\\Users\\PC\\Documents\\plugin-otimizacao\\rhino\\grasshopper\\conferir_painel.py"
 
-O script só cria geometria de teste dele (layer "Otimiza conferencia": sala 6 x 8 x 3 m com janelas
+O script só cria geometria de teste dele (layer "Arara conferencia": sala 6 x 8 x 3 m com janelas
 N e S, torre de contexto, praça de entorno e uma caixa para o rótulo automático) e faz, com os
 comandos do painel:
   1. hash de TODOS os objetos do documento (vértices, CRC da geometria e atributos, fora o UserText);
-  2. marca os rótulos (-_OtimizaRotulo) e confere o hash (só o UserText pode mudar);
+  2. marca os rótulos (-_AraraRotulo) e confere o hash (só o UserText pode mudar);
   3. remarca o piso como 'interno' e volta para 'piso' (o Ctrl+Z não dá para testar aqui: comandos
      chamados dentro de um script entram no desfazer do próprio script; confira à mão no painel);
-  4. grava a cena (-_OtimizaCena), esconde a layer do contexto, tranca a da sala, esconde um
+  4. grava a cena (-_AraraCena), esconde a layer do contexto, tranca a da sala, esconde um
      objeto e desliga a layer do entorno, grava de novo, e restaura tudo (as duas cenas devem ser
      iguais; o hash também);
   5. rótulo automático numa caixa fechada (fachada/cobertura/piso pela normal), grava, tira o rótulo;
-  6. calcula Sol e luz e Térmico pelo painel (-_OtimizaCalcular; grava resultados/painel/painel_*.json),
-     limpa a vista (-_OtimizaLimpar) e confere o hash;
+  6. calcula Sol e luz e Térmico pelo painel (-_AraraCalcular; grava resultados/painel/painel_*.json),
+     limpa a vista (-_AraraLimpar) e confere o hash;
   7. monta uma definição do Grasshopper com Clima, Edifício e Entorno REFERENCIANDO os mesmos objetos
      e as análises Sol e luz e Térmico da 4f3 (gravam resultados/painel/analise_*.json).
 
 Depois que as duas análises do Grasshopper calcularem (as cores aparecem), no terminal:
     .venv\\Scripts\\python.exe scripts\\conferir_painel.py
-precisa dizer TUDO CERTO. Por fim, abra o painel (comando Otimiza) e confira à mão: marcar, Ctrl+Z,
+precisa dizer TUDO CERTO. Por fim, abra o painel (comando Arara) e confira à mão: marcar, Ctrl+Z,
 esconder layers, Calcular e a legenda.
 """
 import io
@@ -97,7 +97,7 @@ def plano(pts, furos=(), normal=None):
 
 
 def layer(nome, cor):
-    pai = "Otimiza conferencia"
+    pai = "Arara conferencia"
     if not rs.IsLayer(pai):
         rs.AddLayer(pai)
     caminho = pai + "::" + nome
@@ -184,18 +184,18 @@ def hashes():
 def comando(txt):
     ok = rs.Command(txt, False)
     if not ok:
-        raise RuntimeError("o comando falhou: " + txt + " (o Otimiza.Rhino.rhp está instalado?)")
+        raise RuntimeError("o comando falhou: " + txt + " (o Arara.Rhino.rhp está instalado?)")
 
 
 def rotular(ids, rotulo):
     rs.UnselectAllObjects()
     rs.SelectObjects(ids)
-    comando("-_OtimizaRotulo " + rotulo)
+    comando("-_AraraRotulo " + rotulo)
     rs.UnselectAllObjects()
 
 
 def ajuste_texto(secao, chave, valor):
-    comando('-_OtimizaAjuste %s %s "%s"' % (secao, chave, valor))
+    comando('-_AraraAjuste %s %s "%s"' % (secao, chave, valor))
 
 
 def ler(nome):
@@ -214,28 +214,28 @@ def conferir_rhino():
     ajuste_texto("geral", "caso", CASO)
     ajuste_texto("sol_luz", "nivel", "rapido")
     ajuste_texto("termico", "nivel", "rapido")
-    comando("-_OtimizaAjuste termico metricas " + ",".join(MET_TERMICO))
+    comando("-_AraraAjuste termico metricas " + ",".join(MET_TERMICO))
     rel["etapas"]["marcar"] = hashes() == h0
-    rel["rotulos"] = dict((r, [rs.GetUserText(i, "otimiza.rotulo") for i in l]) for r, l in ids.items())
+    rel["rotulos"] = dict((r, [rs.GetUserText(i, "arara.rotulo") for i in l]) for r, l in ids.items())
     # 3) remarcar (o _Undo dentro do script não desfaz comandos chamados pelo script: Ctrl+Z é à mão)
     rotular(ids["piso"], "interno")
-    marcado = rs.GetUserText(ids["piso"][0], "otimiza.rotulo")
+    marcado = rs.GetUserText(ids["piso"][0], "arara.rotulo")
     rotular(ids["piso"], "piso")
-    rel["remarcar"] = {"interno": marcado, "de_volta": rs.GetUserText(ids["piso"][0], "otimiza.rotulo")}
+    rel["remarcar"] = {"interno": marcado, "de_volta": rs.GetUserText(ids["piso"][0], "arara.rotulo")}
     rel["etapas"]["remarcar"] = hashes() == h0
     # 4) cena com tudo visível × layers escondidas/trancadas/desligadas e objeto escondido
-    comando("-_OtimizaCena %s cena_base" % CASO)
-    lc, ls, le = [doc.Layers.FindByFullPath("Otimiza conferencia::" + n, -1) for n in ("contexto", "sala", "entorno")]
+    comando("-_AraraCena %s cena_base" % CASO)
+    lc, ls, le = [doc.Layers.FindByFullPath("Arara conferencia::" + n, -1) for n in ("contexto", "sala", "entorno")]
     estado = [(i, doc.Layers[i].IsVisible, doc.Layers[i].IsLocked) for i in (lc, ls, le)]
     rs.HideObject(ids["vidro"][0])
-    rs.LayerVisible("Otimiza conferencia::contexto", False)
-    rs.LayerLocked("Otimiza conferencia::sala", True)
+    rs.LayerVisible("Arara conferencia::contexto", False)
+    rs.LayerLocked("Arara conferencia::sala", True)
     lay = doc.Layers[le]
     lay.IsVisible = False
     doc.Layers.Modify(lay, le, True)
-    comando("-_OtimizaCena %s cena_escondida" % CASO)
-    rs.LayerVisible("Otimiza conferencia::contexto", True)
-    rs.LayerLocked("Otimiza conferencia::sala", False)
+    comando("-_AraraCena %s cena_escondida" % CASO)
+    rs.LayerVisible("Arara conferencia::contexto", True)
+    rs.LayerLocked("Arara conferencia::sala", False)
     rs.ShowObject(ids["vidro"][0])
     lay = doc.Layers[le]
     lay.IsVisible = True
@@ -244,15 +244,15 @@ def conferir_rhino():
     rel["layers_restauradas"] = [(doc.Layers[i].IsVisible, doc.Layers[i].IsLocked) == (v, t) for i, v, t in estado]
     # 5) automático numa caixa fechada
     rotular(ids["automatico"], "automatico")
-    comando("-_OtimizaCena %s cena_auto" % CASO)
+    comando("-_AraraCena %s cena_auto" % CASO)
     rotular(ids["automatico"], "nenhum")
-    rel["auto_sem_rotulo"] = rs.GetUserText(ids["automatico"][0], "otimiza.rotulo") is None
+    rel["auto_sem_rotulo"] = rs.GetUserText(ids["automatico"][0], "arara.rotulo") is None
     rel["etapas"]["automatico"] = hashes() == h0
     # 6) calcular pelo painel e limpar
     for m in ("sol_luz", "termico"):
-        comando("-_OtimizaCalcular " + m)
+        comando("-_AraraCalcular " + m)
     rel["etapas"]["calcular"] = hashes() == h0
-    comando("-_OtimizaLimpar")
+    comando("-_AraraLimpar")
     rel["etapas"]["limpar"] = hashes() == h0
     diferentes = [k for k in h0 if hashes().get(k) != h0[k]]
     rel["diferentes"] = diferentes
@@ -285,7 +285,7 @@ def montar_gh(ids):
     def comp_cs(guid, apelido, x, y):
         c = gh.Instances.ComponentServer.EmitObject(System.Guid(guid))
         if c is None:
-            raise RuntimeError("Componente %s não encontrado: carregue o Otimiza.gha novo." % apelido)
+            raise RuntimeError("Componente %s não encontrado: carregue o Arara.gha novo." % apelido)
         f["colocar"](gdoc, c, x, y)
         c.NickName = apelido
         return c

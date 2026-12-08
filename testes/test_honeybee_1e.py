@@ -9,12 +9,12 @@ O dcglare aplica a correção de baixa luz (sem ela: |dif| 0,027, corr. 0,936).
 import pytest
 import torch
 
-from otimiza.modulos.sol_luz.motor_b import horas_ocupadas
-from otimiza.modulos.sol_luz.motor_c import autonomia_ofuscamento, coeficientes_vistas, dgp_anual
-from otimiza.nucleo.ceu import criar_ceu
-from otimiza.nucleo.clima import ler_epw
-from otimiza.nucleo.matriz_ceu import eficacia_luminosa, matriz_ceu
-from otimiza.nucleo.sol import posicao_solar_clima
+from arara.modulos.sol_luz.motor_b import horas_ocupadas
+from arara.modulos.sol_luz.motor_c import autonomia_ofuscamento, coeficientes_vistas, dgp_anual
+from arara.nucleo.ceu import criar_ceu
+from arara.nucleo.clima import ler_epw
+from arara.nucleo.matriz_ceu import eficacia_luminosa, matriz_ceu
+from arara.nucleo.sol import posicao_solar_clima
 from testes.conftest import PASTA_EPW
 from testes.referencias import carregar, casos_com
 from testes.test_honeybee_1c import carregar_sala

@@ -4,7 +4,7 @@ import math
 import pytest
 import torch
 
-from otimiza.modulos.estrutura.fem import (ACO_S235, ARTICULADO, ENGASTE, Estrutura, resolver,
+from arara.modulos.estrutura.fem import (ACO_S235, ARTICULADO, ENGASTE, Estrutura, resolver,
                                            retangulo, tubo_circular)
 
 SEC = tubo_circular(0.2, 0.01)

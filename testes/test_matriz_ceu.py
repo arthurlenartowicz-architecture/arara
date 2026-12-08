@@ -1,10 +1,10 @@
 import pytest
 import torch
 
-from otimiza.nucleo.ceu import criar_ceu
-from otimiza.nucleo.clima import Clima, Local, ler_epw
-from otimiza.nucleo.matriz_ceu import COEF_PEREZ, matriz_ceu
-from otimiza.nucleo.sol import posicao_solar
+from arara.nucleo.ceu import criar_ceu
+from arara.nucleo.clima import Clima, Local, ler_epw
+from arara.nucleo.matriz_ceu import COEF_PEREZ, matriz_ceu
+from arara.nucleo.sol import posicao_solar
 from testes.conftest import EPWS_REAIS
 
 LOCAL_SP = Local("Teste", "SP", "BRA", "", "", -23.55, -46.63, -3.0, 760.0)
@@ -82,7 +82,7 @@ def test_ano_real():
     # difusa horizontal anual = soma da DHI das horas com sol acima do horizonte
     om, cz = ceu.angulo_solido, ceu.vetores[:, 2]
     dif_anual = (m.difusa * (om * cz)[:, None]).sum() / 1000
-    from otimiza.nucleo.sol import posicao_solar_clima
+    from arara.nucleo.sol import posicao_solar_clima
     dia = posicao_solar_clima(c).altitude > 0
     assert dif_anual.item() == pytest.approx(c["dhi"][dia].sum().item() / 1000, rel=1e-9)
     print(f"\n{c.local.cidade}: céu {m.acumulado_kwh().sum():.0f} kWh/m² somando os patches")

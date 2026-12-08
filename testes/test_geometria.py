@@ -1,7 +1,7 @@
 import pytest
 import torch
 
-from otimiza.nucleo.geometria import caixa, normais_e_areas, retangulo, sensores_de_malha
+from arara.nucleo.geometria import caixa, normais_e_areas, retangulo, sensores_de_malha
 
 
 def test_area_e_normal_do_retangulo():

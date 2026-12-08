@@ -4,16 +4,16 @@ import math
 import pytest
 import torch
 
-from otimiza.modulos.sol_luz.motor_b import (
+from arara.modulos.sol_luz.motor_b import (
     EML_POR_MEDI, Materiais, coeficientes_luz, eml, fator_sol_direto, iluminancia_anual,
     iluminancia_melanopica_anual, metricas_circadianas, sensores_olho,
 )
-from otimiza.nucleo.ceu import criar_ceu
-from otimiza.nucleo.clima import ler_epw
-from otimiza.nucleo.geometria import caixa, retangulo
-from otimiza.nucleo.matriz_ceu import eficacia_luminosa, matriz_ceu
-from otimiza.nucleo.raios import Cena
-from otimiza.nucleo.sol import posicao_solar_clima
+from arara.nucleo.ceu import criar_ceu
+from arara.nucleo.clima import ler_epw
+from arara.nucleo.geometria import caixa, retangulo
+from arara.nucleo.matriz_ceu import eficacia_luminosa, matriz_ceu
+from arara.nucleo.raios import Cena
+from arara.nucleo.sol import posicao_solar_clima
 from testes.conftest import EPWS_REAIS
 
 CEU = criar_ceu(1)

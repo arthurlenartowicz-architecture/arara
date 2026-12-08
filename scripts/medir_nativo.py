@@ -15,10 +15,10 @@ RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ / "src"))
 sys.path.insert(0, str(RAIZ))
 
-from otimiza.nucleo.geometria import caixa  # noqa: E402
-from otimiza.nucleo.prototipos import predio_de  # noqa: E402
-from otimiza.servidor import protocolo as pr  # noqa: E402
-from otimiza.servidor.servico import Servico, esperar  # noqa: E402
+from arara.nucleo.geometria import caixa  # noqa: E402
+from arara.nucleo.prototipos import predio_de  # noqa: E402
+from arara.servidor import protocolo as pr  # noqa: E402
+from arara.servidor.servico import Servico, esperar  # noqa: E402
 
 SALA = [dict(nome=f"janela_{f}", tipo="continuo", minimo=0.0, maximo=0.8, casas=2) for f in "NLSO"] \
     + [dict(nome="rotacao_graus", tipo="inteiro", minimo=-45, maximo=45)]

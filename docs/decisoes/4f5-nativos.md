@@ -1,7 +1,7 @@
 # Etapa 4f5 — parâmetros nativos (o servidor gera e avalia, sem o Grasshopper)
 
 - 4f5 (2026-12-01). Plano aprovado pelo usuário antes de implementar. Decisões do usuário: "Criar no
-  Rhino" grava a etiqueta `otimiza.rotulo` em cada objeto (as outras abas podem analisar a solução); o
+  Rhino" grava a etiqueta `arara.rotulo` em cada objeto (as outras abas podem analisar a solução); o
   modo nativo atende sol_luz, térmico e carbono_custo com o prédio e estrutura com a treliça (o
   `programa` precisa de ambientes, que o protótipo não tem).
 - Protocolo v1, só acrescentado: `/iniciar` aceita `"gerador": "predio" | "trelica"` e `"fixos"`
@@ -21,14 +21,14 @@
   janela_N/L/S/O (0–0,8, 2 casas) + rotacao_graus (−45 a 45, inteiro). Com isso o mesmo genoma dá a mesma
   sala nos dois modos sem configurar nada. Cuidado achado no teste: `predio_de({})` não tem janela (o
   padrão N 40% é do `predio()`), por isso o catálogo dá `janela_N = 0,4` explicitamente.
-- Rhino: o `.rhp` só mostra. `HospedeiroNativo` (`Otimiza.Rhino/Nativo.cs`) faz no painel o papel do
+- Rhino: o `.rhp` só mostra. `HospedeiroNativo` (`Arara.Rhino/Nativo.cs`) faz no painel o papel do
   componente Otimizar: tabela de parâmetros (catálogo do servidor + escolhas salvas no `.3dm`,
-  `doc.Strings` "otimiza"/"nativo"), pedido com contexto/entorno das etiquetas da aba Cena (o edifício
+  `doc.Strings` "arara"/"nativo"), pedido com contexto/entorno das etiquetas da aba Cena (o edifício
   marcado não entra), Iniciar/Parar em segundo plano, Rodando pela rodada do `/progresso`. Clicar num ponto
   do Pareto chama `/gerar` e o `DisplayConduit` desenha a solução por rótulo (contorno, sem as diagonais);
   nada vai para o documento. **Criar no Rhino** (só quando o usuário pede) põe a solução numa layer nova
-  (nome único `Otimiza nativo · solução N`), só objetos novos, num registro de desfazer. Comando
-  `-OtimizaNativo` para scripts (modo, gerador, config, pedido, iniciar, mostrar, criar, limpar).
+  (nome único `Arara nativo · solução N`), só objetos novos, num registro de desfazer. Comando
+  `-AraraNativo` para scripts (modo, gerador, config, pedido, iniciar, mostrar, criar, limpar).
 - Seletor de modo: no painel, "Modo: Grasshopper | Nativo" (salvo no `.3dm`, `modo_painel`). Na janela da
   4f2, a lista "modo: GH | nativo: prédio | nativo: treliça" (`Configuracao.Gerador`, salva no `.gh`; vai
   para as opções como `gerador = …`, então o painel `opcoes` também pode mandar). No nativo da janela os
@@ -57,7 +57,7 @@
   geometria do usuário depois de otimizar, mostrar e Criar no Rhino; pedido do painel; a sala do GH com 6
   genomas da frente × o gerador; o componente Otimizar nos dois modos, com tempos). Conferido no Rhino 8
   (2026-12-01): hash igual depois de otimizar, mostrar, Criar no Rhino (4 objetos só na layer nova
-  `Otimiza nativo · solução 1`, com as etiquetas cobertura/fachada/piso/vidro) e do Grasshopper; pedido do
+  `Arara nativo · solução 1`, com as etiquetas cobertura/fachada/piso/vidro) e do Grasshopper; pedido do
   painel = genoma e fixos da sala, só o contexto em `fixas`; as 6 soluções da frente com o genoma nos
   sliders da `sala_exemplo.py` = gerador nativo (áreas e normais por rótulo). Na 2ª rodada o arquivo já
   tinha a torre da 1ª (contexto com 2 torres iguais, 5360 m², 8 pontos distintos): o painel mandou
@@ -73,6 +73,6 @@
   Nativo ≈ 5× o GH desta rodada e ≈ 8× os 20,3 s da 4c (o GH ficou mais rápido que na 4c: 5,9 contra
   12,7 ms/variante). O previsto era ~3 s.
 - Defeitos achados na conferência: (1) o painel, solto da lateral, abria como uma janelinha de ~100 px (só
-  o trilho): `PainelOtimiza.MinimumSize` = 380 × 520; (2) o relatório do script não gravava (um número
+  o trilho): `PainelArara.MinimumSize` = 380 × 520; (2) o relatório do script não gravava (um número
   `Single` do .NET no JSON): a gravação converte esses valores e guarda o erro do roteiro no próprio
   `conferencia.json`.

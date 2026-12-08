@@ -9,15 +9,15 @@ UDI 0,9 ponto (máx ~9 em sensores que passam muitas horas perto de 3000 lux).
 import pytest
 import torch
 
-from otimiza.modulos.sol_luz.motor_b import (
+from arara.modulos.sol_luz.motor_b import (
     Materiais, coeficientes_luz, fator_luz_diurna, fator_sol_direto, horas_ocupadas,
     iluminancia_anual, metricas_anuais,
 )
-from otimiza.nucleo.ceu import criar_ceu
-from otimiza.nucleo.clima import ler_epw
-from otimiza.nucleo.matriz_ceu import eficacia_luminosa, matriz_ceu
-from otimiza.nucleo.raios import Cena
-from otimiza.nucleo.sol import posicao_solar_clima
+from arara.nucleo.ceu import criar_ceu
+from arara.nucleo.clima import ler_epw
+from arara.nucleo.matriz_ceu import eficacia_luminosa, matriz_ceu
+from arara.nucleo.raios import Cena
+from arara.nucleo.sol import posicao_solar_clima
 from testes.conftest import PASTA_EPW
 from testes.referencias import carregar, casos_com
 

@@ -42,7 +42,7 @@ from ladybug.epw import EPW
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 EPW_CAMINHO = os.path.join(RAIZ, "data", "epw", "BRA_PR_Curitiba.838420_INMET.epw")
-PASTA_SIM = os.path.join(os.environ.get("TEMP", RAIZ), "otimiza_eplus_rc")
+PASTA_SIM = os.path.join(os.environ.get("TEMP", RAIZ), "arara_eplus_rc")
 SAIDA = os.path.join(RAIZ, "testes", "referencias", "rc", "eplus_rc.json")
 
 W, D, H = 6.0, 8.0, 3.0

@@ -5,14 +5,14 @@ import time
 import pytest
 import torch
 
-from otimiza.modulos.sol_luz.motor_b import Materiais
-from otimiza.modulos.sol_luz.motor_c import (
+from arara.modulos.sol_luz.motor_b import Materiais
+from arara.modulos.sol_luz.motor_c import (
     OMEGA_SOL, avaliar_imagem, coeficientes_vistas, dgp, grade_olho_de_peixe, imagem,
     indice_de_posicao, luminancia_pixels,
 )
-from otimiza.nucleo.ceu import criar_ceu
-from otimiza.nucleo.geometria import caixa, retangulo
-from otimiza.nucleo.raios import Cena
+from arara.nucleo.ceu import criar_ceu
+from arara.nucleo.geometria import caixa, retangulo
+from arara.nucleo.raios import Cena
 
 CEU = criar_ceu(1)
 

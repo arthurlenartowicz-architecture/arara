@@ -32,7 +32,7 @@ if not os.path.isfile(os.path.join(RAIZ, "CLAUDE.md")):
     RAIZ = RAIZ_PADRAO
 
 PASTA_GH = os.path.join(RAIZ, "rhino", "grasshopper")
-# montar_otimizar_cs.py liga _USAR_CS: o Otimizar vem do plugin C# (Otimiza.gha), não do GhPython
+# montar_otimizar_cs.py liga _USAR_CS: o Otimizar vem do plugin C# (Arara.gha), não do GhPython
 USAR_CS = globals().get("_USAR_CS", False)
 GUID_OTIMIZAR_CS = "c3a1f6d2-8b4e-4a0f-9e57-2d6b1f0a7c93"
 SAIDA_GH = os.path.join(PASTA_GH, "otimizar_cs.gh" if USAR_CS else "otimizar.gh")
@@ -129,7 +129,7 @@ def ghpython(gh, doc, arquivo, apelido, entradas, saidas, x, y):
 def componente_cs(gh, doc, x, y):
     comp = gh.Instances.ComponentServer.EmitObject(System.Guid(GUID_OTIMIZAR_CS))
     if comp is None:
-        raise RuntimeError("Componente Otimizar (C#) não encontrado: carregue o Otimiza.gha "
+        raise RuntimeError("Componente Otimizar (C#) não encontrado: carregue o Arara.gha "
                            "(rhino/plugin/LEIAME.md) e reinicie o Rhino.")
     colocar(doc, comp, x, y)
     comp.NickName = "Otimizar"

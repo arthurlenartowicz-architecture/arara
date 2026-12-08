@@ -3,15 +3,15 @@ o ladybug_comfort. Gabarito: scripts/gerar_ref_rc.py → testes/referencias/rc/e
 import pytest
 import torch
 
-import otimiza.modulos.termico  # noqa: F401  (registra o módulo)
-from otimiza.modulos.sol_luz.modulo import NIVEIS
-from otimiza.modulos.termico import conforto_interno as ci
-from otimiza.modulos.termico import rc, zona
-from otimiza.nucleo.cache import Cache
-from otimiza.nucleo.cena import CenaLote
-from otimiza.nucleo.clima import ler_epw
-from otimiza.nucleo.motor import avaliar
-from otimiza.nucleo.prototipos import predio
+import arara.modulos.termico  # noqa: F401  (registra o módulo)
+from arara.modulos.sol_luz.modulo import NIVEIS
+from arara.modulos.termico import conforto_interno as ci
+from arara.modulos.termico import rc, zona
+from arara.nucleo.cache import Cache
+from arara.nucleo.cena import CenaLote
+from arara.nucleo.clima import ler_epw
+from arara.nucleo.motor import avaliar
+from arara.nucleo.prototipos import predio
 from testes.conftest import PASTA_EPW
 from testes.referencias import PASTA, carregar
 

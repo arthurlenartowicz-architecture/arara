@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 import torch
 
-from otimiza.modulos.vento import dominio, visual
+from arara.modulos.vento import dominio, visual
 
 
 # ---------------------------------------------------------------- sem GPU: matemática pura
@@ -80,10 +80,10 @@ cuda = pytest.mark.skipif(not torch.cuda.is_available(), reason="precisa de GPU"
 @pytest.fixture(scope="module")
 def predio():
     """Prédio 10 × 10 × 10 m, campo, 270°: a mesma simulação com e sem o campo 3D."""
-    from otimiza.modulos.vento import modulo as mv, tunel_warp
-    from otimiza.nucleo.prototipos import predio as proto
-    from otimiza.nucleo.cena import CenaLote
-    from otimiza.nucleo.clima import ler_epw
+    from arara.modulos.vento import modulo as mv, tunel_warp
+    from arara.nucleo.prototipos import predio as proto
+    from arara.nucleo.cena import CenaLote
+    from arara.nucleo.clima import ler_epw
     from testes.referencias import PASTA
 
     epw = next((PASTA.parents[1] / "data" / "epw").glob("*.epw"))
@@ -105,7 +105,7 @@ def test_campo3d_nao_muda_as_metricas(predio):
 
 @cuda
 def test_corte_horizontal_a_1_5_m_e_o_k(predio):
-    from otimiza.modulos.vento import modulo as mv
+    from arara.modulos.vento import modulo as mv
     v, t, a, b = predio
     pontos = mv._pontos(v, t.passo)
     f = mv._no_tunel(t, pontos)
@@ -135,7 +135,7 @@ def test_linhas_nao_entram_no_predio_e_respeitam_o_teto(predio):
 
 @pytest.fixture(scope="module", params=[45.0, 200.0])
 def vazio(request):
-    from otimiza.modulos.vento import modulo as mv, tunel_warp
+    from arara.modulos.vento import modulo as mv, tunel_warp
     t = dominio.montar_tunel(np.zeros((0, 3)), np.zeros((0, 3), dtype=np.int64), request.param, "rapido",
                              terreno="campo", altura=10.0)
     total, trans = mv.PASSAGENS["rapido"]
@@ -180,7 +180,7 @@ def test_setas_no_vazio_vao_para_onde_o_vento_vai(vazio):
 
 # ---------------------------------------------------------------- opções e módulo
 def test_opcoes_visuais_validadas():
-    from otimiza.modulos.vento import rosa
+    from arara.modulos.vento import rosa
     assert rosa.opcoes({"visual_direcao": 400, "corte_z": "2,5".replace(",", "."), "instantaneo": True}) == \
         {"visual_direcao": 40.0, "corte_z": 2.5, "instantaneo": True}
     for ruim in ({"visual_direcao": "norte"}, {"corte_z": 0}, {"corte_z": -1}, {"instantaneo": "talvez"}):
@@ -189,7 +189,7 @@ def test_opcoes_visuais_validadas():
 
 
 def test_setor_visual_mais_frequente_e_mais_proximo():
-    from otimiza.modulos.vento import rosa
+    from arara.modulos.vento import rosa
     rs = rosa.Rosa(torch.tensor([0.0, 90.0, 180.0, 270.0]), torch.zeros(4, dtype=torch.long),
                    torch.tensor([0.1, 0.2, 0.5, 0.2], dtype=torch.float64), torch.ones(4))
     assert visual.setor(rs, {}) == 2
@@ -200,11 +200,11 @@ def test_setor_visual_mais_frequente_e_mais_proximo():
 
 @cuda
 def test_modulo_entrega_os_campos_visuais_em_m_s(monkeypatch):
-    from otimiza.modulos.vento import modulo as mv, rosa
-    from otimiza.nucleo.cache import Cache
-    from otimiza.nucleo.cena import CenaLote
-    from otimiza.nucleo.clima import ler_epw
-    from otimiza.nucleo.prototipos import predio as proto
+    from arara.modulos.vento import modulo as mv, rosa
+    from arara.nucleo.cache import Cache
+    from arara.nucleo.cena import CenaLote
+    from arara.nucleo.clima import ler_epw
+    from arara.nucleo.prototipos import predio as proto
     from testes.referencias import PASTA
 
     chamadas = []
@@ -240,7 +240,7 @@ def test_modulo_entrega_os_campos_visuais_em_m_s(monkeypatch):
 
 
 def test_espessura_das_linhas_validada():
-    from otimiza.modulos.vento import rosa
+    from arara.modulos.vento import rosa
     assert rosa.opcoes({"linhas_espessura": "0.4"}) == {"linhas_espessura": 0.4}
     for ruim in ({"linhas_espessura": 0}, {"linhas_espessura": -0.1}, {"linhas_espessura": "fina"}):
         with pytest.raises(ValueError):

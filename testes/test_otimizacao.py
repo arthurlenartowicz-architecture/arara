@@ -10,13 +10,13 @@ import pytest
 from pymoo.problems import get_problem
 from pymoo.util.ref_dirs import get_reference_directions
 
-import otimiza.modulos.estrutura  # noqa: F401  (registra o módulo)
-from otimiza.modulos.estrutura.prototipos import TUBOS, trelica_pratt_de
-from otimiza.nucleo.motor import Problema
-from otimiza.nucleo.parametros import Categorico, Continuo, Espaco, Inteiro, cena_de
-from otimiza.otimizacao import otimizar, otimizar_problema
-from otimiza.otimizacao.otimizador import VIOLACAO_NAN, avaliador_motor
-from otimiza.otimizacao.pareto import (clusters, exportar, hipervolume, igd, nao_dominados)
+import arara.modulos.estrutura  # noqa: F401  (registra o módulo)
+from arara.modulos.estrutura.prototipos import TUBOS, trelica_pratt_de
+from arara.nucleo.motor import Problema
+from arara.nucleo.parametros import Categorico, Continuo, Espaco, Inteiro, cena_de
+from arara.otimizacao import otimizar, otimizar_problema
+from arara.otimizacao.otimizador import VIOLACAO_NAN, avaliador_motor
+from arara.otimizacao.pareto import (clusters, exportar, hipervolume, igd, nao_dominados)
 from testes.conftest import EPWS_REAIS
 
 
@@ -198,9 +198,9 @@ def test_exportar(tmp_path):
 @pytest.mark.skipif(not EPWS_REAIS, reason="nenhum EPW real em data/epw")
 def test_sol_luz_rapido():
     """Sala 6×8 m: janelas norte e sul + rotação, sDA (max) × ASE (min), nível rápido."""
-    import otimiza.modulos.sol_luz  # noqa: F401
-    from otimiza.nucleo.clima import ler_epw
-    from otimiza.nucleo.prototipos import predio_de
+    import arara.modulos.sol_luz  # noqa: F401
+    from arara.nucleo.clima import ler_epw
+    from arara.nucleo.prototipos import predio_de
 
     esp = Espaco([Continuo("janela_N", 0.1, 0.8), Continuo("janela_S", 0.0, 0.6),
                   Continuo("rotacao_graus", -45, 45)])

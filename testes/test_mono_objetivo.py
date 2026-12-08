@@ -7,13 +7,13 @@ borda, e a treliça Pratt com 1 objetivo contra a busca exaustiva.
 import numpy as np
 import pytest
 
-import otimiza.modulos.estrutura  # noqa: F401  (registra o módulo)
-from otimiza.modulos.estrutura.prototipos import trelica_pratt_de
-from otimiza.nucleo.motor import Problema
-from otimiza.nucleo.parametros import Categorico, Continuo, Espaco, Inteiro
-from otimiza.otimizacao import otimizar, otimizar_problema
-from otimiza.otimizacao.otimizador import Sessao, avaliador_motor
-from otimiza.otimizacao.pareto import exportar
+import arara.modulos.estrutura  # noqa: F401  (registra o módulo)
+from arara.modulos.estrutura.prototipos import trelica_pratt_de
+from arara.nucleo.motor import Problema
+from arara.nucleo.parametros import Categorico, Continuo, Espaco, Inteiro
+from arara.otimizacao import otimizar, otimizar_problema
+from arara.otimizacao.otimizador import Sessao, avaliador_motor
+from arara.otimizacao.pareto import exportar
 from testes.test_otimizacao import ESPACO_TRELICA
 
 LIM = 5.12                      # domínio clássico do Rastrigin

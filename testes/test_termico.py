@@ -5,17 +5,17 @@ import math
 import pytest
 import torch
 
-import otimiza.modulos.termico  # noqa: F401  (registra o módulo)
-from otimiza.modulos.termico import conforto_externo as ce
-from otimiza.modulos.termico.envoltoria import envoltoria
-from otimiza.nucleo.cena import CODIGO, CenaLote, Variante
-from otimiza.nucleo.ceu import criar_ceu
-from otimiza.nucleo.clima import ler_epw
-from otimiza.nucleo.geometria import caixa, juntar, retangulo
-from otimiza.nucleo.motor import avaliar
-from otimiza.nucleo.prototipos import predio
-from otimiza.nucleo.raios import Cena
-from otimiza.nucleo.sol import posicao_solar_clima
+import arara.modulos.termico  # noqa: F401  (registra o módulo)
+from arara.modulos.termico import conforto_externo as ce
+from arara.modulos.termico.envoltoria import envoltoria
+from arara.nucleo.cena import CODIGO, CenaLote, Variante
+from arara.nucleo.ceu import criar_ceu
+from arara.nucleo.clima import ler_epw
+from arara.nucleo.geometria import caixa, juntar, retangulo
+from arara.nucleo.motor import avaliar
+from arara.nucleo.prototipos import predio
+from arara.nucleo.raios import Cena
+from arara.nucleo.sol import posicao_solar_clima
 from testes.conftest import PASTA_EPW
 from testes.referencias import PASTA, carregar
 
@@ -179,7 +179,7 @@ def test_exposicao_muro_longo(clima):
 
 
 def ce_altura():
-    from otimiza.modulos.termico.modulo import ALTURA_PESSOA
+    from arara.modulos.termico.modulo import ALTURA_PESSOA
     return ALTURA_PESSOA
 
 

@@ -3,10 +3,10 @@ rhino/grasshopper/exportar_referencias.py. Pulados se não houver casos."""
 import pytest
 import torch
 
-from otimiza.nucleo.ceu import criar_ceu
-from otimiza.nucleo.clima import ler_epw
-from otimiza.nucleo.matriz_ceu import matriz_ceu
-from otimiza.nucleo.sol import posicao_solar
+from arara.nucleo.ceu import criar_ceu
+from arara.nucleo.clima import ler_epw
+from arara.nucleo.matriz_ceu import matriz_ceu
+from arara.nucleo.sol import posicao_solar
 from testes.conftest import PASTA_EPW
 from testes.referencias import carregar, casos_com
 

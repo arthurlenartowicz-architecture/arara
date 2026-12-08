@@ -37,7 +37,7 @@ def conferir(nome, certo, detalhe=""):
 
 def area_normal(v, rotulo):
     import torch
-    from otimiza.nucleo.cena import CODIGO
+    from arara.nucleo.cena import CODIGO
     f = v.faces[v.rotulos == CODIGO[rotulo]]
     p = v.vertices.double()
     c = torch.linalg.cross(p[f[:, 1]] - p[f[:, 0]], p[f[:, 2]] - p[f[:, 0]]) / 2
@@ -55,9 +55,9 @@ def main():
     if not r.get("completo"):
         print("O roteiro do Rhino não terminou:\n" + (r.get("erro") or "(sem mensagem)"))
         return 1
-    from otimiza.servidor import protocolo as pr
-    from otimiza.servidor.geradores import Gerador
-    from otimiza.servidor.servico import Config, Servico
+    from arara.servidor import protocolo as pr
+    from arara.servidor.geradores import Gerador
+    from arara.servidor.servico import Config, Servico
 
     print("1. Geometria do usuário")
     conferir("otimizar no modo nativo não muda nada", r["hash_otimizar"])

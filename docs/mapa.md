@@ -3,7 +3,7 @@
 Onde fica cada coisa. Leia só a parte que interessa à tarefa; os porquês de cada escolha estão em
 `docs/decisoes/` (um arquivo por etapa).
 
-## Python: o motor (`src/otimiza/`)
+## Python: o motor (`src/arara/`)
 | arquivo | o que faz |
 |---|---|
 | `nucleo/contrato.py` | `Metrica`, `Modulo` (nome, depende_de, metricas, `avaliar`, `precisa`, `campos`), registro |
@@ -17,27 +17,27 @@ Onde fica cada coisa. Leia só a parte que interessa à tarefa; os porquês de c
 | `modulos/termico/` | `envoltoria` (compacidade, WWR), `conforto_externo` (UTCI), `rc` + `zona` (modelo RC), `conforto_interno`, `modulo` |
 | `modulos/estrutura/` | `fem` (barras em lote), `prototipos` (treliça Pratt, `TUBOS`), `modulo` |
 | `modulos/carbono_custo/` | `fatores.json` (editável), `fatores.py`, `modulo` |
-| `modulos/vento/` | 5a1: `lbm` (casca do XLB: `Simulacao`, `rodar_isolado`, assinatura de kernels; 5a2: máscaras de sólido, perfil como dado), `casos` (cavidade, Poiseuille, Ghia, MLUPS, túnel vazio, cubo). 5a2: `voxel` (malha → células), `dominio` (giro, passo, margens, perfil), `tunel` (contornos, simulação por direção, média; chão deslizante ou rugoso), `entrada` (turbulência sintética: filtro digital + Lund, força num plano), `aij` (validação contra o AIJ caso A: gabarito, pontos, taxa de acerto; roda com `scripts/validar_vento_aij.py`; gabarito em `testes/referencias/aij/`). Opção B (núcleo próprio em Warp, sem XLB): `nucleo` (D3Q27 FP32 em padrão AA; colisão híbrida RR3 no miolo e BGK nas bordas + Smagorinsky; chão log iMEM, topo por tensão, entrada/saída de túnel, esponja, zona de forçamento; `Simulacao`, `Contornos`), `tunel_warp` (AIJ no núcleo: preparar, túnel vazio, prédio, notas antigo/Gousseau/VDI, recolamento; `k_pedestre`: K a 1,5 m por direção); testes em `testes/test_vento_nucleo.py` (gabarito de Botella & Peyret em `testes/referencias/vento/`). 5a3: `rosa` (setores do EPW, calmaria), `lawson` (velocidade de pedestre, K médio, classes de Lawson), `modulo` (`Vento`, registrado no motor ao importar `otimiza.modulos.vento`: K por setor no núcleo, pontos de pedestre a 1,5 m, 7 métricas: velocidade, K, Lawson, ΔCp das janelas e ventilação cruzada pelo orifício; 6 campos coloridos: pedestre no chão e Cp nos vidros; simulação por variante no `Cache`); 5a5: no servidor (`"vento"` e `detalhes: ["vento"]` = rosa, `rosa.opcoes`/`rosa.resumo`), aba Vento do painel e componente Vento do GH; testes em `testes/test_vento_modulo.py` e `testes/test_vento_servidor.py`; conferência no Rhino `rhino/grasshopper/conferir_vento.py` + `scripts/conferir_vento.py`. 5a6: `visual` (setas, linhas de corrente, cortes de UMA direção a partir do campo médio 3D; `para_mundo`, integrador RK2, tubos; testes em `testes/test_vento_visual.py`). 5a4: `Vento.vento_pessoas` (K nas pessoas do UTCI) → `termico.utci_*_local` (`conforto_externo.utci_coef_vento`/`utci_vento_delta`, `FATOR_10M`); testes em `testes/test_utci_local.py`, gabarito `testes/referencias/curitiba/utci_vento_fixo_ladybug.json` (`scripts/gerar_ref_utci_vento.py`, Python do Ladybug) |
+| `modulos/vento/` | 5a1: `lbm` (casca do XLB: `Simulacao`, `rodar_isolado`, assinatura de kernels; 5a2: máscaras de sólido, perfil como dado), `casos` (cavidade, Poiseuille, Ghia, MLUPS, túnel vazio, cubo). 5a2: `voxel` (malha → células), `dominio` (giro, passo, margens, perfil), `tunel` (contornos, simulação por direção, média; chão deslizante ou rugoso), `entrada` (turbulência sintética: filtro digital + Lund, força num plano), `aij` (validação contra o AIJ caso A: gabarito, pontos, taxa de acerto; roda com `scripts/validar_vento_aij.py`; gabarito em `testes/referencias/aij/`). Opção B (núcleo próprio em Warp, sem XLB): `nucleo` (D3Q27 FP32 em padrão AA; colisão híbrida RR3 no miolo e BGK nas bordas + Smagorinsky; chão log iMEM, topo por tensão, entrada/saída de túnel, esponja, zona de forçamento; `Simulacao`, `Contornos`), `tunel_warp` (AIJ no núcleo: preparar, túnel vazio, prédio, notas antigo/Gousseau/VDI, recolamento; `k_pedestre`: K a 1,5 m por direção); testes em `testes/test_vento_nucleo.py` (gabarito de Botella & Peyret em `testes/referencias/vento/`). 5a3: `rosa` (setores do EPW, calmaria), `lawson` (velocidade de pedestre, K médio, classes de Lawson), `modulo` (`Vento`, registrado no motor ao importar `arara.modulos.vento`: K por setor no núcleo, pontos de pedestre a 1,5 m, 7 métricas: velocidade, K, Lawson, ΔCp das janelas e ventilação cruzada pelo orifício; 6 campos coloridos: pedestre no chão e Cp nos vidros; simulação por variante no `Cache`); 5a5: no servidor (`"vento"` e `detalhes: ["vento"]` = rosa, `rosa.opcoes`/`rosa.resumo`), aba Vento do painel e componente Vento do GH; testes em `testes/test_vento_modulo.py` e `testes/test_vento_servidor.py`; conferência no Rhino `rhino/grasshopper/conferir_vento.py` + `scripts/conferir_vento.py`. 5a6: `visual` (setas, linhas de corrente, cortes de UMA direção a partir do campo médio 3D; `para_mundo`, integrador RK2, tubos; testes em `testes/test_vento_visual.py`). 5a4: `Vento.vento_pessoas` (K nas pessoas do UTCI) → `termico.utci_*_local` (`conforto_externo.utci_coef_vento`/`utci_vento_delta`, `FATOR_10M`); testes em `testes/test_utci_local.py`, gabarito `testes/referencias/curitiba/utci_vento_fixo_ladybug.json` (`scripts/gerar_ref_utci_vento.py`, Python do Ladybug) |
 | `modulos/programa/` | `necessidades.py` (programa.json), `modulo` (índices, adjacências, `detalhes_programa`) |
 | `otimizacao/otimizador.py` | `otimizar`, `Sessao` (ask/tell), GA, CMA-ES, NSGA-II/III, RVEA, `Resultado` |
 | `otimizacao/pareto.py`, `progresso.py` | frente, hipervolume, clusters, `exportar`; progresso por geração |
 | `servidor/` | `protocolo.py` (JSON ↔ objetos, v1), `servico.py` (fila, thread da GPU, `/avaliar`, `/gerar`), `rede.py` (HTTP 127.0.0.1:8765), `geradores.py` (4f5: catálogo e `Gerador` nativo, prédio e treliça) |
 
-Rodar o servidor: `.venv\Scripts\python.exe -m otimiza.servidor` (com `PYTHONPATH=src`; o Rhino sobe sozinho).
+Rodar o servidor: `.venv\Scripts\python.exe -m arara.servidor` (com `PYTHONPATH=src`; o Rhino sobe sozinho).
 
 ## Rhino / Grasshopper (`rhino/`)
 | pasta | o que faz |
 |---|---|
-| `plugin/Otimiza.Cliente/` | C# sem Rhino: protocolo (`Cliente.cs`), `Ciclo.cs` (laço da otimização), `Opcoes`, `Configuracao` (janela 4f2), `Analise`, `Paletas`, `ProgramaJson`, `ConfigPainel` (4f4), `Nativo` (4f5: tabela de parâmetros e pedido nativo) |
-| `plugin/Otimiza.UI/` | janela de Otimização (Eto) |
-| `plugin/Otimiza.Rhino/` | `.rhp`: painel (`Painel.cs`, `Estado.cs`), cena por etiquetas (`Cena.cs`), `Calculo.cs`, `Conduit.cs`, `Comandos.cs`, `Nativo.cs` (4f5: modo nativo, desenho e "Criar no Rhino"), comum (`Geometria.cs`, `Comum.cs`) |
-| `plugin/Otimiza.GH/` | `.gha`: Otimizar, componentes de cena/análise/programa/Cores, genoma |
-| `plugin/Otimiza.Testes/` | console C# que faz o papel do Rhino (rodado por `testes/test_cliente_cs.py`) |
+| `plugin/Arara.Cliente/` | C# sem Rhino: protocolo (`Cliente.cs`), `Ciclo.cs` (laço da otimização), `Opcoes`, `Configuracao` (janela 4f2), `Analise`, `Paletas`, `ProgramaJson`, `ConfigPainel` (4f4), `Nativo` (4f5: tabela de parâmetros e pedido nativo) |
+| `plugin/Arara.UI/` | janela de Otimização (Eto) |
+| `plugin/Arara.Rhino/` | `.rhp`: painel (`Painel.cs`, `Estado.cs`), cena por etiquetas (`Cena.cs`), `Calculo.cs`, `Conduit.cs`, `Comandos.cs`, `Nativo.cs` (4f5: modo nativo, desenho e "Criar no Rhino"), comum (`Geometria.cs`, `Comum.cs`) |
+| `plugin/Arara.GH/` | `.gha`: Otimizar, componentes de cena/análise/programa/Cores, genoma |
+| `plugin/Arara.Testes/` | console C# que faz o papel do Rhino (rodado por `testes/test_cliente_cs.py`) |
 | `plugin/web/` | página do painel (`painel.*`), gráficos da janela (`janela.html`, `graficos.js`), plotly local, maquete |
 | `plugin/LEIAME.md` | compilar, instalar, usar cada componente e o painel |
 | `grasshopper/` | GhPython antigos (`otimizar_gh.py`, `pareto_rhino.py`), montadores de definição, `conferir_*.py` (roteiros no Rhino) |
 
-Compilar (Rhino fechado): `dotnet build rhino\plugin\Otimiza.GH -c Release` → `rhino\plugin\bin\` (`.rhp` + `.gha`).
+Compilar (Rhino fechado): `dotnet build rhino\plugin\Arara.GH -c Release` → `rhino\plugin\bin\` (`.rhp` + `.gha`).
 
 ## Testes, scripts e dados
 - `testes/test_*.py`: um por tema (sol, céu, motores, fem/karamba, otimização, servidor, térmico, rc,
@@ -52,7 +52,7 @@ Compilar (Rhino fechado): `dotnet build rhino\plugin\Otimiza.GH -c Release` → 
 ## Decisões por etapa (`docs/decisoes/`)
 `0-ambiente` · `1-sol-luz` · `2-estrutura` · `3-otimizador-e-gh` · `4ab-termico` · `4c-plugin-csharp` ·
 `4d-carbono-custo` · `4e-programa` · `4f1-4f2-otimizacao` · `4f3-cena-analise` · `4f4-painel` · `4f5-nativos` · `5-vento-ia` ·
-`plano-interface-e-etapas` (o plano original detalhado de cada subetapa).
+`plano-interface-e-etapas` (o plano original detalhado de cada subetapa) · `identidade-arara` (o nome Arara e a renomeação Otimiza → Arara).
 
 ## Índice por etapa (`docs/etapas.md`)
 Para cada subetapa: a conversa do Claude, o arquivo de decisões, o código, os testes, a conferência no

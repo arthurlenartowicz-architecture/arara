@@ -8,7 +8,7 @@
 // parametros_espaco = [{nome, tipo, minimo, maximo, opcoes?}]
 "use strict";
 
-const otimiza = (() => {
+const arara = (() => {
   const CORES = ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd",
                  "#8c564b", "#e377c2", "#7f7f7f", "#bcbd22", "#17becf"];
   const CONFIG = { displaylogo: false, responsive: true,
@@ -27,7 +27,7 @@ const otimiza = (() => {
   function enviar(obj) {
     const txt = JSON.stringify(obj);
     if (window.eto && typeof window.eto.postMessage === "function") window.eto.postMessage(txt);
-    else document.title = "otimiza:" + (++contador) + ":" + txt;   // alternativa (DocumentTitleChanged)
+    else document.title = "arara:" + (++contador) + ":" + txt;   // alternativa (DocumentTitleChanged)
   }
 
   // ---------------------------------------------------------------- formatação
@@ -272,8 +272,8 @@ const otimiza = (() => {
   // o plotly liga o evento de clique no próprio div depois do 1º desenho
   const obs = new MutationObserver(() => {
     const g = $("grafico");
-    if (g && g.on && !g._otimizaClique) {
-      g._otimizaClique = true;
+    if (g && g.on && !g._araraClique) {
+      g._araraClique = true;
       g.on("plotly_click", (ev) => {
         const p = ev.points && ev.points[0];
         if (p && p.customdata !== undefined) selecionar(Number(p.customdata));

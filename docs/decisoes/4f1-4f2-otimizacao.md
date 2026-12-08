@@ -20,10 +20,10 @@ Decisões registradas (texto movido do CLAUDE.md em 2026-12-01, sem mudanças).
   flecha ≤ L/250 (4,8 cm): GA 400 avaliações 143,5 kg × busca exaustiva (735) 143,2 kg (+0,2%).
   Servidor com 1 objetivo = `otimizar_problema` direto (mesma semente; `test_servidor`).
   Conferência no Rhino: `rhino/grasshopper/conferir_1objetivo.py` (monta a definição com
-  Otimiza.gha, `max sol_luz.da`, caso `sala_1obj`, salva em `resultados/`) e
+  Arara.gha, `max sol_luz.da`, caso `sala_1obj`, salva em `resultados/`) e
   `scripts/conferir_1objetivo.py` (lê o resultado.json, reavalia pelo protótipo, compara com a
   busca aleatória e com a otimização de 3 objetivos).
-- Conferido no Rhino 8 (2026-11-27, Otimiza.gha, sala de exemplo, `max sol_luz.da`, rápido,
+- Conferido no Rhino 8 (2026-11-27, Arara.gha, sala de exemplo, `max sol_luz.da`, rápido,
   48 × 20): algoritmo ga, 960 avaliações (937 geradas no GH), 28,3 s; 20 soluções distintas em
   ordem; melhor = todas as janelas 80% (rotação −45°), DA 93,79. Reavaliadas pelo protótipo em
   Python: |dif| máx 0,03 ponto (já com a semente por variante). Busca aleatória com o mesmo
@@ -58,16 +58,16 @@ Decisões registradas (texto movido do CLAUDE.md em 2026-12-01, sem mudanças).
   [?desde=g]` = `/estado` + `parametros_espaco` + histórico + frente (só acrescentado ao v1).
   Testes: `test_progresso.py` (ZDT1: frente = a do Resultado em toda geração, HV igual ao
   calculado à parte; DTLZ2 4 obj.; 1 objetivo; inviáveis/NaN) e `test_servidor` (rota HTTP).
-- 4f2, janela: `rhino/plugin/Otimiza.UI/JanelaOtimizacao.cs` (Eto Form, sem Grasshopper;
-  quem abre implementa `IAnfitriao`) + modelo sem tela em `Otimiza.Cliente/Configuracao.cs`
+- 4f2, janela: `rhino/plugin/Arara.UI/JanelaOtimizacao.cs` (Eto Form, sem Grasshopper;
+  quem abre implementa `IAnfitriao`) + modelo sem tela em `Arara.Cliente/Configuracao.cs`
   (`Catalogo` do `/metricas`, `Configuracao` → problema em texto, JSON salvo no .gh,
   `DeProblema` lê o painel, `DadosGraficos.DeResultadoJson`). Gráficos num WebView (Eto 2.11 do
   Rhino 8 = WebView2) com `rhino/plugin/web/janela.html` + `graficos.js` + plotly.js 2.35.2
   local (versionado, MIT, 4,56 MB, SHA-256 conferido com o do jsdelivr). C# → JS:
-  `ExecuteScriptAsync("otimiza.atualizar(json)")` só quando os dados mudam (consulta a cada
+  `ExecuteScriptAsync("arara.atualizar(json)")` só quando os dados mudam (consulta a cada
   0,5 s; servidor fora do ar: tenta a cada 3 s com timeout de 0,4 s para não travar). JS → C#:
   `window.eto.postMessage` (ou o título da página, `DocumentTitleChanged`). Componente:
-  duplo clique/menu abre a janela; config em `Write/Read` (chave `otimiza.janela`); painel
+  duplo clique/menu abre a janela; config em `Write/Read` (chave `arara.janela`); painel
   `problema` ligado manda; painel `opcoes` sobrescreve nivel/populacao/geracoes/algoritmo
   (linhas da janela entram antes); Iniciar da janela = `pedidoIniciar` + `ExpireSolution`;
   Aplicar = `Genoma.Aplicar` num `ScheduleSolution`. `.gha` passa a referenciar Rhino.UI
@@ -78,7 +78,7 @@ Decisões registradas (texto movido do CLAUDE.md em 2026-12-01, sem mudanças).
   da janela usado na otimização de verdade, ida e volta do JSON, painel → janela, erros,
   painel opcoes manda, `/progresso` e `resultado.json` convertido = mesma frente).
   Conferência no Rhino: `rhino/grasshopper/conferir_janela.py`.
-- Conferido no Rhino 8 (2026-11-27, Otimiza.gha, sala de exemplo sem painel `problema`): a
+- Conferido no Rhino 8 (2026-11-27, Arara.gha, sala de exemplo sem painel `problema`): a
   janela abre no duplo clique, lista as métricas do servidor, e os objetivos marcados nela
   (DA max, ASE min, UDI max) foram os da otimização (auto → NSGA-III, 48 × 20, rápido): 960
   avaliações em 21,5 s (GH 14,7 ms/variante, GPU 1,4 ms). Gráficos no WebView2 do Rhino

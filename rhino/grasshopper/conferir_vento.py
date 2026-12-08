@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """Conferência da 5a5 no Rhino: o vento pelo painel (aba Vento) e pelo componente Vento do Grasshopper.
 
-Pré-requisitos: Otimiza.Rhino.rhp e Otimiza.gha novos (compilados depois da 5a5). Abra um ARQUIVO NOVO
+Pré-requisitos: Arara.Rhino.rhp e Arara.gha novos (compilados depois da 5a5). Abra um ARQUIVO NOVO
 (metros) e digite:
 
     _-RunPythonScript "C:\\Users\\PC\\Documents\\plugin-otimizacao\\rhino\\grasshopper\\conferir_vento.py"
@@ -10,7 +10,7 @@ Usa a mesma geometria de teste da 4f4 (conferir_painel.py: sala 6 x 8 x 3 m com 
 contexto e praça de entorno) e:
   1. hash de TODOS os objetos (vértices, CRC e atributos, sem o UserText);
   2. marca os rótulos e ajusta a aba Vento: rápido, terreno campo, 4 direções;
-  3. calcula o vento pelo painel (-_OtimizaCalcular vento; leva alguns minutos; grava
+  3. calcula o vento pelo painel (-_AraraCalcular vento; leva alguns minutos; grava
      resultados/vento/painel_vento.json), limpa a vista e confere o hash;
   4. monta uma definição do Grasshopper com Clima, Edifício e Entorno REFERENCIANDO os mesmos objetos e o
      componente Vento com as mesmas opções e ao_vivo ligado (grava resultados/vento/analise_vento.json).
@@ -60,9 +60,9 @@ def conferir_rhino():
     C["ajuste_texto"]("vento", "setores", "4")
     rel["etapas"]["marcar"] = C["hashes"]() == h0
     print("Calculando o vento pelo painel (alguns minutos)...")
-    C["comando"]("-_OtimizaCalcular vento")
+    C["comando"]("-_AraraCalcular vento")
     rel["etapas"]["calcular"] = C["hashes"]() == h0
-    C["comando"]("-_OtimizaLimpar")
+    C["comando"]("-_AraraLimpar")
     rel["etapas"]["limpar"] = C["hashes"]() == h0
     rel["diferentes"] = [k for k, v in C["hashes"]().items() if h0.get(k) != v]
     rel["ids"] = dict((r, [str(i) for i in l]) for r, l in ids.items())
@@ -92,7 +92,7 @@ def montar_gh(ids):
     def comp_cs(guid, apelido, x, y):
         c = gh.Instances.ComponentServer.EmitObject(System.Guid(guid))
         if c is None:
-            raise RuntimeError("Componente %s não encontrado: carregue o Otimiza.gha novo." % apelido)
+            raise RuntimeError("Componente %s não encontrado: carregue o Arara.gha novo." % apelido)
         f["colocar"](gdoc, c, x, y)
         c.NickName = apelido
         return c

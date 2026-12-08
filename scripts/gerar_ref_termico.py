@@ -4,7 +4,7 @@ Rodar com o Python do Ladybug Tools (não o da .venv):
     "C:\\Program Files\\ladybug_tools\\python\\python.exe" scripts\\gerar_ref_termico.py
 
 Saídas:
-- src/otimiza/modulos/termico/dados_conforto.json: coeficientes do polinômio do UTCI
+- src/arara/modulos/termico/dados_conforto.json: coeficientes do polinômio do UTCI
   (Bröde et al. 2009, o mesmo do Fortran do utci.org) extraídos exatamente da função
   do ladybug_comfort (passando "variáveis simbólicas" para ela), e o fator de projeção
   do SolarCal (pessoa em pé, sol a 135° = de lado/costas, altitude 1..90°).
@@ -100,7 +100,7 @@ def main():
         "utci_coef": coef,
         "solarcal_proj_135": proj,  # índice = ceil(altitude) - 1
     }
-    destino = os.path.join(RAIZ, "src", "otimiza", "modulos", "termico", "dados_conforto.json")
+    destino = os.path.join(RAIZ, "src", "arara", "modulos", "termico", "dados_conforto.json")
     with open(destino, "w") as f:
         json.dump(dados, f)
     print("termos do UTCI:", len(coef), "->", destino)

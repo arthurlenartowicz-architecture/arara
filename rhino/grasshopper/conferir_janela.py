@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
-"""Conferência da 4f2 no Rhino: janela de Otimização (Otimiza.gha).
+"""Conferência da 4f2 no Rhino: janela de Otimização (Arara.gha).
 
-No Rhino 8, com o Otimiza.gha novo carregado (recompile com o Rhino fechado:
+No Rhino 8, com o Arara.gha novo carregado (recompile com o Rhino fechado:
 rhino/plugin/LEIAME.md), digite:
 
     _-RunPythonScript "C:\\Users\\PC\\Documents\\plugin-otimizacao\\rhino\\grasshopper\\conferir_janela.py"

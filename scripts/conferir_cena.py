@@ -46,7 +46,7 @@ def praca():
 
 
 def media(campo, i, rotulos=None):
-    from otimiza.servidor import protocolo as pr
+    from arara.servidor import protocolo as pr
     v = campo["variantes"][i]
     val = pr.array(v["valores"], "f4", 1)[:, 0].astype(float)
     a = pr.array(v["areas"], "f4", 1)[:, 0].astype(float)
@@ -58,8 +58,8 @@ def media(campo, i, rotulos=None):
 
 def _piso(v):
     """(cantos ordenados, área) do piso de uma Variante."""
-    from otimiza.nucleo.cena import CODIGO
-    from otimiza.nucleo.geometria import normais_e_areas
+    from arara.nucleo.cena import CODIGO
+    from arara.nucleo.geometria import normais_e_areas
     s = v.rotulos == CODIGO["piso"]
     cantos = np.unique(v.vertices[v.faces[s].unique()].numpy().round(4), axis=0)
     return cantos, float(normais_e_areas(v.vertices, v.faces)[1][s].sum())
@@ -68,7 +68,7 @@ def _piso(v):
 def _com_piso(base, outro):
     """`base` com as faces de piso trocadas pelas de `outro` (mesmos materiais por rótulo)."""
     import torch
-    from otimiza.nucleo.cena import CODIGO, Variante
+    from arara.nucleo.cena import CODIGO, Variante
     sb, so = base.rotulos != CODIGO["piso"], outro.rotulos == CODIGO["piso"]
     fo = outro.faces[so]
     usados = torch.unique(fo)
@@ -122,15 +122,15 @@ def main() -> int:
             np.isclose(d["resposta"]["valores"][k][0], vc[k][0], rtol=1e-6, atol=1e-6) for k in comuns))
 
     print("\n3. Sala dos componentes × protótipo em Python (nível validação)")
-    import otimiza.modulos.sol_luz  # noqa: F401
-    import otimiza.modulos.termico  # noqa: F401
-    from otimiza.nucleo.cena import CenaLote
-    from otimiza.nucleo.clima import ler_epw
-    from otimiza.nucleo.geometria import caixa, retangulo
-    from otimiza.nucleo.motor import avaliar
-    from otimiza.nucleo.prototipos import predio_de
-    from otimiza.servidor import protocolo as pr
-    from otimiza.servidor.servico import Servico
+    import arara.modulos.sol_luz  # noqa: F401
+    import arara.modulos.termico  # noqa: F401
+    from arara.nucleo.cena import CenaLote
+    from arara.nucleo.clima import ler_epw
+    from arara.nucleo.geometria import caixa, retangulo
+    from arara.nucleo.motor import avaliar
+    from arara.nucleo.prototipos import predio_de
+    from arara.servidor import protocolo as pr
+    from arara.servidor.servico import Servico
     from testes.test_gh import CHAVES, NIVEL, TOL
     chaves = CHAVES + ["termico.utci_conforto"]
     sv = Servico()

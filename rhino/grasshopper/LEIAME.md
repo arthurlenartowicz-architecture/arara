@@ -145,12 +145,12 @@ o lado do GH).
    | `mostrar` | nao | `sim` redesenha a vista a cada variante (mais lento) |
    | `porta` | 8765 | |
    | `rho_<rótulo>`, `tau_vidro` | os do HB | materiais |
-   | `fatores` | `fatores.json` do módulo | caminho de uma cópia editada da tabela de carbono/custo (`src/otimiza/modulos/carbono_custo/fatores.json`) |
+   | `fatores` | `fatores.json` do módulo | caminho de uma cópia editada da tabela de carbono/custo (`src/arara/modulos/carbono_custo/fatores.json`) |
    | `necessidades` | — | caminho de um `programa.json` (lote, áreas-meta, adjacências; módulo programa). No Otimizar C# os componentes Lote/Programa ligados na entrada `programa` vêm depois e trocam o que repetirem |
    | `apoio`, `forca`, `trelica`, `gravidade` | articulado, 0,0,-10, nao, 9.81 | estrutura (kN) |
 
 5. `avaliar` avalia só a variante atual (confere se a geometria chega certa) e grava
-   `testes/referencias/gh/variante_<caso>.json`. `iniciar` otimiza: o componente sobe o
+   `testes/referencias/gh/variante_<caso>.json`. `iniciar` arara: o componente sobe o
    servidor se preciso (janela de console; a 1ª vez leva ~20 s), e o laço roda num timer
    da interface, em blocos de ~0,25 s (o Rhino continua respondendo; a vista não é
    redesenhada). Progresso na mensagem do componente e na barra de status; **Esc** ou
@@ -191,7 +191,7 @@ eles. No mesmo PC:
 
 ### Protocolo (versão 1)
 
-Servidor: `.venv\Scripts\python.exe -m otimiza.servidor [--porta 8765]` (com
+Servidor: `.venv\Scripts\python.exe -m arara.servidor [--porta 8765]` (com
 `PYTHONPATH=src`; o componente faz isso sozinho). HTTP/1.1 em `127.0.0.1`, corpo e
 resposta em JSON UTF-8. Erro: HTTP 400 (pedido errado) ou 500, com `{"erro": "..."}`.
 Todo pedido pode levar `"versao": 1`. NaN sai como `null`.

@@ -7,8 +7,8 @@ Golden, Colorado, 17/10/2003 12:30:30 (fuso -7), pressão 820 mbar, 11 °C
 """
 import torch
 
-from otimiza.nucleo.clima import ler_epw
-from otimiza.nucleo.sol import posicao_solar, posicao_solar_clima
+from arara.nucleo.clima import ler_epw
+from arara.nucleo.sol import posicao_solar, posicao_solar_clima
 
 TOL_GRAUS = 0.02  # precisão nominal do algoritmo da NOAA: ~0,0167°
 

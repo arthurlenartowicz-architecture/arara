@@ -10,9 +10,9 @@ import numpy as np
 import pytest
 import torch
 
-from otimiza.modulos.vento import casos, dominio, lbm
-from otimiza.modulos.vento.voxel import faces_envoltoria, voxelizar
-from otimiza.nucleo.cena import CODIGO
+from arara.modulos.vento import casos, dominio, lbm
+from arara.modulos.vento.voxel import faces_envoltoria, voxelizar
+from arara.nucleo.cena import CODIGO
 
 pytestmark = pytest.mark.skipif(not torch.cuda.is_available(), reason="precisa de GPU")
 
@@ -219,7 +219,7 @@ def test_atrito_distribuido_exato():
 def test_aij_gabarito_e_pontos_no_ar():
     """O gabarito carrega (66 + 60 + 60 pontos) e, no túnel padrão do caso A (b = 10 m), todo ponto
     e seu espelho em y caem em ar: as 8 células da interpolação nem sólidas nem fantasma."""
-    from otimiza.modulos.vento import aij
+    from arara.modulos.vento import aij
     v, f = aij.predio()
     t = dominio.montar_tunel(v, f, 270.0, "padrao", terreno="campo")
     assert int(t.solido[:, :, 1:].sum()) == 10 * 10 * 20
@@ -231,7 +231,7 @@ def test_aij_gabarito_e_pontos_no_ar():
 
 
 def test_interpolacao_trilinear_exata_num_campo_linear():
-    from otimiza.modulos.vento import aij
+    from arara.modulos.vento import aij
     forma = (12, 10, 9)
     t = dominio.Tunel(0.5, (-3.0, -2.0, 0.0), forma, torch.zeros(forma, dtype=torch.bool), 2.0, 270.0,
                       "campo", "teste", 0.0)
@@ -247,7 +247,7 @@ def test_interpolacao_trilinear_exata_num_campo_linear():
 def test_perfil_e_turbulencia_da_entrada_medida():
     """Com `entrada_dados`, o perfil segue a tabela do AIJ (U(H)/U(topo) = 4,491/6,751) e o gerador
     pede σ e u'w' da tabela, na escala da grade."""
-    from otimiza.modulos.vento import aij, entrada
+    from arara.modulos.vento import aij, entrada
     forma = (10, 8, 141)
     t = dominio.Tunel(1.0, (0, 0, 0), forma, torch.zeros(forma, dtype=torch.bool), 20.0, 270.0, "campo",
                       "teste", 0.0, turbulenta=True, entrada_dados=aij.entrada_medida())
