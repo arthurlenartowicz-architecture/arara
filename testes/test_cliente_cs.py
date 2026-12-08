@@ -266,10 +266,11 @@ def test_cliente_cs_contra_servidor(programa, servidor, tmp_path):
     pv = json.loads(pn["pedido_vento_painel"])
     assert pv == json.loads(pn["pedido_vento_gh"])
     assert pv["vento"] == {"terreno": "campo", "setores": 8, "fracao_operavel": 0.3, "visual_direcao": 200,
-                          "corte_z": 2.5, "instantaneo": True}
+                          "corte_z": 2.5, "instantaneo": True, "linhas_espessura": 0.4}
     assert pv["detalhes"] == ["vento"] and pv["campos"] == ["vento.velocidade_pedestre"] and pv["nivel"] == "rapido"
     assert pn["linhas_vento"] == ["porta = 8765", "caso = x", "terreno = campo", "setores = 8", "fracao_operavel = 0.3",
-                                 "visual_direcao = 200", "corte_z = 2.5", "instantaneo = sim"]
+                                 "visual_direcao = 200", "corte_z = 2.5", "instantaneo = sim",
+                                 "linhas_espessura = 0.4"]
     assert pn["vento_texto"] == {"terreno": "cidade", "setores": "x", "fracao_operavel": 0.25,
                                  "instantaneo": "talvez"}
     assert pn["vento_vazio"]

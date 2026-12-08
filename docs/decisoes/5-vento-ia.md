@@ -1381,3 +1381,8 @@ Fica para depois a 5a4 (UTCI com vento local); a ordem foi escolha do usuário.
     simulação da visualização continua com as passagens do nível, e os cortes seguem iguais ao K.
   - `test_setas_no_vazio_vao_para_onde_o_vento_vai` fica como `xfail` (não estrito), para avisar se um
     dia passar.
+- **Acréscimo pedido pelo usuário (2026-12-08), depois da conferência no Rhino ("deu certo"):** opção
+  `vento.linhas_espessura` (m, diâmetro dos tubos das linhas de corrente, > 0; padrão 0,3 passo). É só
+  desenho: não muda a simulação nem o cache dela. Está no painel (seção Visualização, "Espessura das
+  linhas") e no componente Vento (`linhas_espessura = 0.4`).
+  - Critério 7 (Rhino): o usuário conferiu os campos no painel ("deu certo").

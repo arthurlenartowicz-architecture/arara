@@ -89,6 +89,7 @@ namespace Otimiza.Cliente
                     if (Num(modulo, "visual_direcao") is double vd) Add("visual_direcao", F(vd));
                     if (Num(modulo, "corte_z") is double cz) Add("corte_z", F(cz));
                     if (Sim(modulo, "instantaneo") == true) Add("instantaneo", "sim");
+                    if (Num(modulo, "linhas_espessura") is double le) Add("linhas_espessura", F(le));
                     break;
                 case "programa":
                     Add("necessidades", Texto(modulo, "necessidades"));

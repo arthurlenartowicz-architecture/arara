@@ -331,8 +331,10 @@ def setor(rs, op: dict | None) -> int:
     return int(torch.argmin(dist.abs()))
 
 
-def campo(nome: str, t: dominio.Tunel, sim: dict, v, z_corte: float = Z_PEDESTRE, instantaneo: bool = False):
-    """(triângulos (M, 3, 3) no mundo, valores (M,) = |u| ÷ u_ref) do campo visual `nome`."""
+def campo(nome: str, t: dominio.Tunel, sim: dict, v, z_corte: float = Z_PEDESTRE, instantaneo: bool = False,
+          espessura: float | None = None):
+    """(triângulos (M, 3, 3) no mundo, valores (M,) = |u| ÷ u_ref) do campo visual `nome`. `espessura`: diâmetro
+    dos tubos das linhas (m; padrão 0,3 passo)."""
     um = np.asarray(sim["u"].cpu() if torch.is_tensor(sim["u"]) else sim["u"])
     vp = vertices_projeto(v)
     cx = caixa(t, vp)
@@ -341,7 +343,7 @@ def campo(nome: str, t: dominio.Tunel, sim: dict, v, z_corte: float = Z_PEDESTRE
     if nome == "linhas_corrente":
         linhas, vals = linhas_corrente(t, um, cx)
         mundo = [para_mundo(metros(t, l), t.direcao) for l in linhas]
-        return tubos(mundo, vals, 0.15 * t.passo)
+        return tubos(mundo, vals, (espessura if espessura else 0.3 * t.passo) / 2)
     uc = sim["u_inst"] if instantaneo else sim["u"]
     uc = np.asarray(uc.cpu() if torch.is_tensor(uc) else uc)
     if nome == "corte_horizontal":

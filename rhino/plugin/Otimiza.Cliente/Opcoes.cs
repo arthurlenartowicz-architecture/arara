@@ -90,7 +90,7 @@ namespace Otimiza.Cliente
                 v["fracao_operavel"] = double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out var f)
                     ? (JsonNode)f : t;
             }
-            foreach (var k in new[] { "visual_direcao", "corte_z" })       // 5a6: visualização
+            foreach (var k in new[] { "visual_direcao", "corte_z", "linhas_espessura" })       // 5a6: visualização
                 if (Tem(k) && Texto(k, "") != "")
                 {
                     var t = Texto(k, "").Replace(',', '.');

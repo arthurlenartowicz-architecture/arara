@@ -357,7 +357,7 @@ namespace Otimiza.GH
                    "velocidade_pedestre (padrão), razao_velocidade, lawson_*, cp; de UMA direção: setas, linhas_corrente, " +
                    "corte_horizontal, corte_vertical (uma simulação a mais). Opções: terreno = campo|suburbio|cidade, " +
                    "setores = 4, fracao_operavel = 0.5, visual_direcao = graus (padrão: a mais frequente), corte_z = 1.5, " +
-                   "instantaneo = sim|nao.")
+                   "instantaneo = sim|nao, linhas_espessura = m (diâmetro dos tubos).")
         { }
 
         public override Guid ComponentGuid => new Guid("5f0c2a8e-7b1d-4c39-9e64-2d8a1b7c3e50");

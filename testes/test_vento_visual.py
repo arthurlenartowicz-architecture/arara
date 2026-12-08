@@ -237,3 +237,22 @@ def test_modulo_entrega_os_campos_visuais_em_m_s(monkeypatch):
     r2 = mv.VENTO.campos(cena, c, {"corte_horizontal"}, "rapido")
     np.testing.assert_allclose(r2["corte_horizontal"].valores.numpy(), 2 * 3.0 / 10.0 * escala, rtol=1e-5)
     assert mv.VENTO.campos_info["linhas_corrente"].unidade == "m/s"
+
+
+def test_espessura_das_linhas_validada():
+    from otimiza.modulos.vento import rosa
+    assert rosa.opcoes({"linhas_espessura": "0.4"}) == {"linhas_espessura": 0.4}
+    for ruim in ({"linhas_espessura": 0}, {"linhas_espessura": -0.1}, {"linhas_espessura": "fina"}):
+        with pytest.raises(ValueError):
+            rosa.opcoes(ruim)
+
+
+@cuda
+def test_espessura_muda_o_raio_dos_tubos(predio, monkeypatch):
+    v, t, _, b = predio
+    raios = []
+    original = visual.tubos
+    monkeypatch.setattr(visual, "tubos", lambda l, val, raio, **k: (raios.append(raio), original(l, val, raio, **k))[1])
+    visual.campo("linhas_corrente", t, b, v)
+    visual.campo("linhas_corrente", t, b, v, espessura=0.8)
+    assert raios == [pytest.approx(0.15 * t.passo), pytest.approx(0.4)]   # padrão: 0,3 passo de diâmetro

@@ -145,7 +145,7 @@ Cada avaliação roda uma simulação LBM por direção e leva minutos: `ao_vivo
 Visualização (5a6), de UMA direção: campos `setas` (a 1,5 m), `linhas_corrente` (tubos), `corte_horizontal`
 e `corte_vertical` (no sentido do vento), em m/s. Opções: `visual_direcao = graus` (de onde o vento vem;
 padrão: a mais frequente), `corte_z = 1.5` (m acima do chão), `instantaneo = sim` (cortes do último instante
-em vez da média). No painel: seção **Visualização** da aba Vento. Pedem uma simulação a mais (cache próprio).
+em vez da média), `linhas_espessura = 0.4` (m, diâmetro dos tubos; padrão 0,3 célula). No painel: seção **Visualização** da aba Vento. Pedem uma simulação a mais (cache próprio).
 
 Cores (modificador de cor): o componente **Cores** (aba Otimiza → Análise) escolhe a paleta da
 malha e da legenda. Botão direito → `Paleta` → grupo → paleta (cada uma com uma amostra): a do

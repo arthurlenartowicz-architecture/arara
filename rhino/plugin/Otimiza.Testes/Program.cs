@@ -260,6 +260,7 @@ static class Programa
             cp.Mudar("vento", "visual_direcao", 200);
             cp.Mudar("vento", "corte_z", 2.5);
             cp.Mudar("vento", "instantaneo", true);
+            cp.Mudar("vento", "linhas_espessura", 0.4);
             cp.Mudar("programa", "usos", new JsonArray(
                 new JsonObject { ["nome"] = "sala", ["area"] = 20, ["cor"] = "#2E5EAA", ["x"] = 100, ["y"] = 80 },
                 new JsonObject { ["nome"] = "quarto", ["area"] = 12, ["cor"] = "#E0782F" }));
@@ -285,7 +286,8 @@ static class Programa
             var opEst = volta.Opcoes("estrutura");
             // vento (5a5): aba Vento = componente Vento com 'terreno/setores/fracao_operavel' em opcoes
             var opGhV = Opcoes.De(new[] { "porta = 8765", "caso = x", "terreno = campo", "setores = 8", "fracao_operavel = 0.3",
-                                          "visual_direcao = 200", "corte_z = 2,5", "instantaneo = sim" });
+                                          "visual_direcao = 200", "corte_z = 2,5", "instantaneo = sim",
+                                          "linhas_espessura = 0,4" });
             var pedGhV = Analise.Pedido((JsonObject)geoAn.DeepClone(), Array.Empty<string>(), "rapido", 1.0 / Mm, epw,
                                         (JsonObject)fixasAn.DeepClone(), "velocidade_pedestre", "vento");
             pedGhV["materiais"] = opGhV.Materiais();

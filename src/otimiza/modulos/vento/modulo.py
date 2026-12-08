@@ -285,7 +285,8 @@ class Vento(Modulo):
             for nome in sorted(visuais):
                 sim = self._visual(cache, v, float(rs.centros[s]), nivel, terreno)
                 tri, val = visual.campo(nome, sim["t"], sim, v, z_corte=float(op.get("corte_z", Z_PEDESTRE)),
-                                        instantaneo=bool(op.get("instantaneo", False)))
+                                        instantaneo=bool(op.get("instantaneo", False)),
+                                        espessura=op.get("linhas_espessura"))
                 tri = torch.as_tensor(tri, dtype=torch.float64)
                 n = tri.shape[0]
                 area = 0.5 * torch.linalg.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]).norm(dim=1)

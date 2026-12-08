@@ -307,6 +307,7 @@ const otimiza = (() => {
       h("div", { class: "campos" },
         h("label", {}, "Direção (°)"), campoNum(c.visual_direcao, v => mudar(mod, "visual_direcao", v), { min: 0, max: 360, step: 1, placeholder: "a mais frequente" }),
         h("label", {}, "Altura do corte (m)"), campoNum(c.corte_z, v => mudar(mod, "corte_z", v), { min: 0.1, step: 0.5, placeholder: "1,5" }),
+        h("label", {}, "Espessura das linhas (m)"), campoNum(c.linhas_espessura, v => mudar(mod, "linhas_espessura", v), { min: 0.01, step: 0.05, placeholder: "0,3 célula" }),
         h("label", {}, "Cortes"), segmentado([["media", "Média"], ["instante", "Instante"]], c.instantaneo ? "instante" : "media",
           v => mudar(mod, "instantaneo", v === "instante", true))),
       h("p", { class: "nota" }, "Setas, linhas de corrente e cortes (escolha no Campo) mostram UMA direção, de onde o vento vem: vai para o centro de setor mais próximo. Pedem uma simulação a mais."),
