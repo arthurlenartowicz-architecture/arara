@@ -53,3 +53,7 @@ Compilar (Rhino fechado): `dotnet build rhino\plugin\Otimiza.GH -c Release` → 
 `0-ambiente` · `1-sol-luz` · `2-estrutura` · `3-otimizador-e-gh` · `4ab-termico` · `4c-plugin-csharp` ·
 `4d-carbono-custo` · `4e-programa` · `4f1-4f2-otimizacao` · `4f3-cena-analise` · `4f4-painel` · `4f5-nativos` · `5-vento-ia` ·
 `plano-interface-e-etapas` (o plano original detalhado de cada subetapa).
+
+## Índice por etapa (`docs/etapas.md`)
+Para cada subetapa: a conversa do Claude, o arquivo de decisões, o código, os testes, a conferência no
+Rhino e a etiqueta git (`etapa-1a`, `etapa-4f5`, `etapa-5a6`…) no commit que a fechou.

@@ -10,6 +10,7 @@ experiente: explique o essencial de cada passo, sem exagero.
 - `docs/mapa.md`: onde fica cada coisa (pastas, arquivos principais, testes, comandos).
 - `docs/decisoes/<etapa>.md`: o porquê de cada escolha, validações e números, um arquivo por
   etapa. Leia SÓ o da etapa em que vai mexer (ex.: mexer no térmico → `4ab-termico.md`).
+- `docs/etapas.md`: índice por etapa/subetapa (conversa, código, testes, etiqueta git `etapa-<sub>`).
 - `rhino/plugin/LEIAME.md`: compilar, instalar e usar o plugin C# (componentes e painel).
 
 ## Máquina
