@@ -52,7 +52,7 @@ def preparar(t: dominio.Tunel, ganhos=(1.0, 1.0, 1.0), semente: int = 0, re_h: f
         tau_topo = (-float(alvo["uw"][-1]), 0.0)                 # −u'w' na última camada de ar
     else:                                                        # lei log do terreno (5a3)
         u_est = entrada.u_estrela(t)
-        z0_m = min(dominio.RUGOSIDADE[t.terreno], 0.4 * t.passo)  # iMEM: z0 < 0,5 célula
+        z0_m = dominio.RUGOSIDADE[t.terreno]                     # o mesmo z0 da entrada, em todo nível
         tau_topo = (u_est * u_est, 0.0)
     cont = Contornos(x="tunel", chao="log", z0=z0_m / t.passo, u_estrela_ref=u_est,
                      topo="tensao", tau_topo=tau_topo)
@@ -253,8 +253,8 @@ Z_PEDESTRE = 1.5
 def simular_media(t: dominio.Tunel, passagens: float = 3.0, transiente: float = 1.0, intervalo: int = 10,
                   semente: int = 0) -> dict[str, torch.Tensor]:
     """Médias no tempo de um túnel do módulo vento: "K" (nx, ny) a 1,5 m = |ū horizontal| ÷ velocidade do
-    perfil de entrada a 10 m, e "rho" (nx, ny, nz) ρ médio. Chão log com o z0 do terreno (limitado a
-    0,4 passo), entrada log com turbulência sintética, comprimento de mistura junto ao chão com
+    perfil de entrada a 10 m, e "rho" (nx, ny, nz) ρ médio. Chão log com o z0 do terreno (forma de
+    parede rugosa, ln((z + z0)/z0)), entrada log com turbulência sintética, comprimento de mistura junto ao chão com
     λ = 0,1·z_topo."""
     t.chao = "rugoso"
     sim, _ = preparar(t, (1.0, 1.0, 1.0), semente, mistura=0.1 * t.z_topo / t.passo)

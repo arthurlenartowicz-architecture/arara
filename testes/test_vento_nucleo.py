@@ -195,7 +195,7 @@ def test_chao_log_equilibra_a_tensao_do_topo():
     (H·U_s/2τ ≈ 1e5 passos): um chão errado teria tempo de levar a amostra para longe. Do repouso,
     o canal leva ~600 mil passos para acelerar."""
     tau, z0, nz = np.array([0.6e-6, 0.8e-6]), 0.1, 33
-    esperado = np.sqrt(np.hypot(*tau)) / 0.41 * np.log(1.5 / z0)
+    esperado = np.sqrt(np.hypot(*tau)) / 0.41 * np.log((1.5 + z0) / z0)     # parede rugosa, como a entrada
     z = np.arange(nz) - 0.5
     perfil = esperado + np.hypot(*tau) / _nu(0.8) * (z - 1.5)
     u0 = np.stack([perfil * tau[0] / np.hypot(*tau), perfil * tau[1] / np.hypot(*tau), 0 * z])
@@ -214,9 +214,12 @@ def test_chao_log_sob_beiral_usa_a_camada_1():
     solido = np.zeros(forma, dtype=bool)
     solido[2, :, 2] = True                            # beiral: camada 2 sólida, camada 1 livre
     sim = _canal_log(tau, z0, solido=solido, forma=forma, passos=20_000)
-    u1 = sim.velocidade()[0, 2, :, 1].astype(np.float64).mean()
-    esperado = (0.41 * u1 / np.log(0.5 / z0)) ** 2
-    assert sim.tensao_chao()[2, :, 0].mean() == pytest.approx(esperado, rel=0.01)
+    # a tensão sai da velocidade FILTRADA no tempo da camada 1 (sob o beiral a amostra é ela), na forma
+    # de parede rugosa ln((z + z0)/z0); abs=0: as tensões são ~1e-13 (o abs padrão do approx engoliria tudo)
+    nx = forma[0]
+    fs = sim.filts.numpy().astype(np.float64)[2 + nx * np.arange(forma[1])]
+    esperado = (0.41 * np.linalg.norm(fs, axis=1) / np.log((0.5 + z0) / z0)) ** 2
+    assert sim.tensao_chao()[2, :, 0] == pytest.approx(esperado, rel=1e-4, abs=0)
 
 
 def test_esponja_perfil_de_viscosidade():

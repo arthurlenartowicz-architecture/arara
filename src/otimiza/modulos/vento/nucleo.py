@@ -368,7 +368,8 @@ def _chao_log(A: wp.array2d(dtype=wp.float32), flag: wp.array(dtype=wp.uint8), n
               filt1: wp.array(dtype=wp.vec2), filts: wp.array(dtype=wp.vec2), tau_chao: wp.array(dtype=wp.vec2)):
     """iMEM (Asmuth et al. 2021): uma thread por coluna, depois do passo ímpar. Filtra no tempo a
     velocidade da camada 1 (direção) e a da camada de amostra (2, ou 1 sob um beiral) e impõe
-    τ = u*²·Ū1/|Ū1|, com u* = κ|Ū_s|/ln(z_s/z0) (ρ_w = 1)."""
+    τ = u*²·Ū1/|Ū1|, com u* = κ|Ū_s|/ln((z_s + z0)/z0) (ρ_w = 1; forma de parede rugosa, a mesma da
+    entrada; 5-vento-ia.md, diagnóstico rápido × padrão)."""
     c = wp.tid()
     y = c / nx
     n1 = c + nx * ny
@@ -392,7 +393,7 @@ def _chao_log(A: wp.array2d(dtype=wp.float32), flag: wp.array(dtype=wp.uint8), n
     t = wp.vec2(0.0)
     l1 = wp.length(f1)
     if l1 > 0.0:
-        ue = 0.41 * wp.length(fs) / wp.log(zs / z0)
+        ue = 0.41 * wp.length(fs) / wp.log((zs + z0) / z0)
         t = (ue * ue / l1) * f1
     tau_chao[c] = t
 
@@ -437,7 +438,8 @@ class Simulacao:
                  forca=(0.0, 0.0, 0.0), esponja=None, dispositivo: str = "cuda:0",
                  mistura: float | None = None):
         """`mistura`: λ (células) do comprimento de mistura de Blackadar junto ao chão,
-        l(z) = max(C_s, κz/(1 + κz/λ)); None = Smagorinsky puro (5-vento-ia.md, 5a3)."""
+        l(z) = max(C_s, κ(z + z₀)/(1 + κ(z + z₀)/λ)), z₀ do chão log (0 nos outros); None = Smagorinsky
+        puro (5-vento-ia.md, 5a3 e diagnóstico rápido × padrão)."""
         self.forma = nx, ny, nz = tuple(int(v) for v in forma)
         self.celulas = nx * ny * nz
         self.contornos = c = contornos or Contornos()
@@ -468,7 +470,8 @@ class Simulacao:
         self.cs2c = 18.0 * math.sqrt(2.0) * cs * cs
         l2 = np.full(nz, cs * cs)                  # comprimento do modelo² por camada (células²)
         if mistura is not None:                    # comprimento de mistura de Blackadar junto ao chão
-            kz = KAPPA * (np.arange(nz) - 0.5)
+            z0c = float(c.z0) if c.chao == "log" else 0.0
+            kz = KAPPA * (np.arange(nz) - 0.5 + z0c)
             l2 = np.maximum(l2, (kz / (1.0 + kz / mistura)) ** 2)
             l2[0] = cs * cs
         self.cs2c_z = wp.array((18.0 * math.sqrt(2.0) * l2).astype(np.float32), device=self.disp)
@@ -481,8 +484,8 @@ class Simulacao:
         self.du = wp.zeros(ny * nz, dtype=wp.vec3, device=self.disp)
         self.ganchos: list = []                    # funções chamadas antes de cada par de passos
         if c.chao == "log":
-            if not (0.0 < c.z0 < 0.5 and c.u_estrela_ref > 0.0):
-                raise ValueError("chão log precisa de 0 < z0 < 0,5 célula e u_estrela_ref > 0")
+            if not (c.z0 > 0.0 and c.u_estrela_ref > 0.0):
+                raise ValueError("chão log precisa de z0 > 0 e u_estrela_ref > 0")
             self.eps_filtro = min(1.0, 2.0 * KAPPA * c.u_estrela_ref / 1.5)   # ε = 2/T_f por par
             self.filt1 = wp.zeros(nx * ny, dtype=wp.vec2, device=self.disp)
             self.filts = wp.zeros(nx * ny, dtype=wp.vec2, device=self.disp)

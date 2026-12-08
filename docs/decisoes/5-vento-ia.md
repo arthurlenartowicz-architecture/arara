@@ -1235,3 +1235,63 @@ Fica para depois a 5a4 (UTCI com vento local); a ordem foi escolha do usuário.
       (critério a fixar).
   - **Falta:** a conferência no Rhino (`rhino/grasshopper/conferir_vento.py` + `scripts/conferir_vento.py`),
     que precisa do Rhino aberto pelo usuário. Até lá a 5a5 não está fechada.
+
+### Diagnóstico: K muda ~3× entre rápido e padrão (2026-12-08; correção fixada antes de rodar)
+- **Evidência:**
+  - Túnel vazio, H = 25 m, K a 1,5 m no meio do túnel, contra a lei log da entrada:
+    - campo: 0,636 (rápido) e 0,627 (padrão), lei 0,676.
+    - cidade: **0,068** (rápido) e 0,304 (padrão), entrada 0,382.
+  - O que desaba é só a **1ª camada de ar** (meia célula). Na cidade, no rápido: ū/u_ref 0,015 contra
+    0,338 da entrada. A 2ª camada para cima fica a menos de ~10% da entrada.
+  - O erro cresce com z₀ em células: campo 0,012, subúrbio 0,2, cidade 0,4.
+  - Média 2× mais longa não muda o resultado.
+- **Causa:** a entrada usa a lei log de parede rugosa, u = (u*/κ)·ln((z + z₀)/z₀). O chão e o
+  comprimento de mistura usavam as formas de parede lisa:
+  1. iMEM: u* = κ|Ū_s|/ln(z_s/z₀). A tensão sai maior que a que o perfil sustenta (+39% na cidade, rápido).
+  2. Comprimento de mistura l = κz, sem z₀: a viscosidade turbulenta da 1ª camada fica ~3× pequena
+     (cidade) e não desce a tensão do chão.
+  3. z₀ do chão limitado a 0,4 célula (só por causa do ln(z/z₀)), enquanto a entrada usa o z₀ inteiro.
+     Isso faz rápido e padrão terem chãos diferentes (cidade, H 25 m: 1,0 m e 0,5 m).
+- **Teste das hipóteses** (rápido, diagnóstico; K no meio, cidade / subúrbio / campo):
+  - Hoje: 0,069 / 0,248 / 0,618.
+  - Só a mistura com κ(z + z₀): 0,224 / 0,347 / 0,623.
+  - Só o iMEM com ln((z + z₀)/z₀): 0,127 na cidade.
+  - Os dois juntos: 0,304 / 0,377 / 0,623.
+- **Correção** (forma de parede rugosa em todo lugar; vale para o chão log, inclusive o AIJ):
+  1. iMEM: u* = κ|Ū_s|/ln((z_s + z₀)/z₀).
+  2. l(z) = máx(C_s, κ(z + z₀)/(1 + κ(z + z₀)/λ)), com z₀ do chão em células.
+  3. Sem limite de z₀: o chão usa o z₀ do terreno, o mesmo da entrada. Só exige z₀ > 0.
+  - No AIJ o z₀ é ~1e-3 célula: a mudança lá é desprezível (os testes do núcleo e a suíte conferem).
+- **Critérios** (fixados antes de rodar):
+  1. Túnel vazio, H = 25 m, passagens do módulo:
+     - K a 1,5 m no meio fica a ±15% da lei log da entrada, ln((1,5 + z₀)/z₀)/ln((10 + z₀)/z₀), nos 3
+       terrenos × rápido e padrão.
+     - |K_rápido/K_padrão − 1| ≤ 10% em cada terreno.
+  2. Teste novo na suíte: cidade, rápido, túnel vazio, a mesma faixa de ±15%. Hoje falharia.
+  3. Prédio 10 × 20 × 25 m, cidade, 4 direções nos dois níveis: K médio rápido × padrão.
+     - Só informativo: a esteira muda com a malha.
+  4. A suíte completa passa, com os testes do AIJ e do núcleo.
+- **Resultado da correção (2026-12-08):**
+  - Critério 1, túnel vazio, H = 25 m, K a 1,5 m (rápido / padrão, lei log):
+
+    | terreno | rápido | padrão | rápido ÷ padrão | desvio da lei |
+    |---|---|---|---|---|
+    | campo | 0,641 | 0,631 | +1,6% | −5% / −7% |
+    | subúrbio | 0,390 | 0,392 | −0,5% | −14% / −14% |
+    | cidade | 0,314 | 0,318 | −1,3% | **−18% / −17%** |
+
+    - **Rápido × padrão: passa** nos três (antes, na cidade: 0,068 × 0,304).
+    - **Lei log ±15%: passa** no campo e no subúrbio. **Falha na cidade** (−17 a −18%).
+    - Fica um déficit junto ao chão que cresce com z₀ em células e não depende do nível.
+  - Critério 2: o teste novo da cidade (rápido, 3 passagens) dá 0,318, −16,8%. **Falha.** Fica como
+    `xfail` em `test_k_sem_predio_segue_a_lei_log[cidade]`, à espera da decisão do usuário.
+  - Critério 3 (informativo), prédio 10 × 20 × 25 m, cidade, 4 direções:
+    - Rápido: K 0,296, velocidade 0,288 m/s, ΔCp 0,182, ventilação 4,11 trocas/h; 74 s.
+    - Padrão: K 0,333, velocidade 0,323 m/s, ΔCp 0,178, ventilação 4,07 trocas/h; 1476 s.
+    - Antes da correção: rápido 0,115 × padrão 0,324. A diferença caiu de ~3× para 11%.
+  - Critério 4, a suíte: o teste do canal log (`test_chao_log_equilibra_a_tensao_do_topo`) falhou
+    por 1,1%. Ele esperava a lei antiga ln(z/z₀) na amostra; passou para ln((z + z₀)/z₀).
+    - O teste do beiral (`test_chao_log_sob_beiral_usa_a_camada_1`) era **insensível**, defeito que já
+      existia: com tensões de ~1e-13, o `pytest.approx` aceitava tudo pelo erro absoluto padrão (1e-12).
+      Também comparava a velocidade do instante com uma tensão calculada da velocidade filtrada.
+    - Agora ele usa o filtro do próprio modelo, a forma de parede rugosa e abs = 0 (rel 1e-4).

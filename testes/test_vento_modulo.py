@@ -52,15 +52,17 @@ def test_lawson_contra_conta_a_mao():
     assert lawson.metricas(K2, setor, v10)["lawson_inseguro"] == pytest.approx(100 / 3)
 
 
-def test_k_sem_predio_segue_a_lei_log():
-    """Terreno 'campo' sem prédio, com o comprimento de mistura junto ao chão: K a 1,5 m = ln((1,5 + z0)/z0) / ln((10 + z0)/z0) do perfil de entrada,
+@pytest.mark.parametrize("terreno", ["campo", pytest.param("cidade", marks=pytest.mark.xfail(
+    reason="cidade (z0 = 1 m): K 0,31–0,32 contra 0,382, −17%; critério ±15% falhou (5-vento-ia.md, diagnóstico rápido × padrão)", strict=False))])
+def test_k_sem_predio_segue_a_lei_log(terreno):
+    """Terreno sem prédio, com o comprimento de mistura junto ao chão: K a 1,5 m = ln((1,5 + z0)/z0) / ln((10 + z0)/z0) do perfil de entrada,
     ±15% (o perfil se desenvolve junto ao chão; ver o AIJ vazio)."""
     from otimiza.modulos.vento import dominio, tunel_warp
 
     t = dominio.montar_tunel(np.zeros((0, 3)), np.zeros((0, 3), dtype=np.int64), 0.0, "rapido",
-                             terreno="campo", altura=10.0)
+                             terreno=terreno, altura=10.0 if terreno == "campo" else 25.0)
     k = tunel_warp.k_pedestre(t, passagens=3.0, transiente=1.0).cpu().numpy()
-    z0 = dominio.RUGOSIDADE["campo"]
+    z0 = dominio.RUGOSIDADE[terreno]
     esperado = math.log((1.5 + z0) / z0) / math.log((10 + z0) / z0)
     nx = k.shape[0]
     meio = k[nx // 4: nx // 2].mean()                    # depois da zona de forçamento, antes da esponja
