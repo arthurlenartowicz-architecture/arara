@@ -1438,3 +1438,4 @@ Fica para depois a 5a4 (UTCI com vento local); a ordem foi escolha do usuário.
     por padrão, porque rodam o LBM e levam minutos.
   - No painel, o térmico leva o terreno e as direções da aba Vento quando uma `_local` é pedida (métrica
     ou campo). No GH, o componente Térmico usa `terreno = …` e `setores = …` do próprio painel de opções.
+  - **Rhino (2026-12-08):** o usuário conferiu o UTCI local no painel e no Grasshopper ("deu tudo certo").
