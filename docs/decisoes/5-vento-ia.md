@@ -1219,5 +1219,19 @@ Fica para depois a 5a4 (UTCI com vento local); a ordem foi escolha do usuário.
   - A rosa só aparece no painel, não no componente do GH, que mostra valores, campo e legenda como os
     outros.
   - Suíte completa: 323 testes passam.
+  - **Tempo de uma avaliação** (prédio 10 × 20 × 25 m, janelas N e S, terreno cidade, EPW de Curitiba,
+    uma variante, todas as 7 métricas):
+    - Rápido (4 direções): **71 s**. Os campos depois, na mesma cache: 0,02 s.
+    - Padrão (8 direções): **3300 s (55 min)**. Parte dele dividiu a GPU com a suíte de testes (~11 min).
+      É lento demais para usar no painel; serve para conferir uma solução.
+  - **Achado (só registro, nada ajustado):** K médio 0,115 no rápido contra 0,324 no padrão (velocidade
+    0,11 contra 0,31 m/s; ΔCp 0,18 contra 0,30; ventilação 4,1 contra 9,1 trocas/h). O nível muda o
+    resultado por um fator de ~3 no terreno cidade.
+    - Ordem de grandeza: no perfil log de cidade (z₀ = 1 m) sem prédio, |u| a 1,5 m ÷ a 10 m ≈
+      ln(1,5)/ln(10) ≈ 0,18.
+    - Hipótese: junto ao chão, a malha grossa do rápido (z₀ limitado a 0,4 passo, poucas células abaixo de
+      1,5 m) não resolve a camada de pedestre.
+    - Antes de otimizar com o vento, precisa de um teste de convergência rápido × padrão × validação
+      (critério a fixar).
   - **Falta:** a conferência no Rhino (`rhino/grasshopper/conferir_vento.py` + `scripts/conferir_vento.py`),
     que precisa do Rhino aberto pelo usuário. Até lá a 5a5 não está fechada.
