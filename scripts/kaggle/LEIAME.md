@@ -50,6 +50,25 @@ Da raiz do projeto:
 Com `--esperar` o script fica checando (de 1 em 1 min, depois até de 10 em 10) e baixa no fim; pode
 fechar o terminal e usar `status`/`baixar` depois. A rodada continua no Kaggle mesmo com o PC desligado.
 
+## Rodadas maiores que 12 h: salvar e retomar (b/20)
+
+O b/20 no domínio do AIJ tem ~84 M células (~13 GB numa T4, não cabe folgado nos 12 GB da 5070). Numa T4
+a calibração leva ~6 h e o prédio ~11 h (estimativa pelos 470 MLUPS medidos), mais que uma sessão.
+
+1. `... kaggle_rodar.py enviar --preset b20-calibrar --esperar` (cabe numa sessão).
+2. `... kaggle_rodar.py enviar --preset b20-predio --esperar`. Perto do fim da sessão o script grava um
+   **checkpoint** (populações, médias acumuladas, sorteio da turbulência; ~11 GB) e para; o resumo diz
+   "pausado".
+3. `... kaggle_rodar.py enviar --continuar --esperar`: roda a mesma tarefa num segundo notebook
+   (`arara-vento-b`) que lê a saída do primeiro, pula o que já terminou e continua do checkpoint.
+   Repita se pausar de novo (os dois notebooks se alternam).
+
+Retomar dá exatamente o mesmo resultado que rodar direto (`testes/test_vento_checkpoint.py`). Regras:
+- **Não mude o código do vento entre as partes** (o `enviar` sobe o código do PC de novo se ele mudar).
+- O `baixar` não traz o checkpoint (use `--tudo` se quiser); ele é apagado quando a rodada termina.
+- O mesmo vale no PC: com `ARARA_PRAZO` (hora em segundos desde 1970) o `validar_vento_nucleo_aij.py`
+  para e grava `resultados/vento/nucleo_aij_<etapa>_checkpoint_<sufixo>.pt`; rodar de novo continua dele.
+
 ## Como funciona
 
 - `kaggle_rodar.py enviar` empacota o código **local** (src, scripts, testes, data, pyproject,
@@ -65,7 +84,7 @@ fechar o terminal e usar `status`/`baixar` depois. A rodada continua no Kaggle m
 
 ## Limites
 
-- 12 h por sessão: rodadas mais longas (malha fina) precisariam de checkpoint, que o núcleo ainda não tem.
+- 12 h por sessão: rodadas mais longas usam o checkpoint (acima) e gastam a cota semanal (~30 h).
 - Os arquivos só ficam guardados na pasta de saída de cada versão; o resto some ao fim da sessão.
 - Uma rodada que precise do resultado de outra (ex.: `predio` depois de `calibrar`) vai na mesma fila,
   ou a calibração vem do PC: o envio leva junto os `resultados/vento/nucleo_aij_vazio_*.json`.

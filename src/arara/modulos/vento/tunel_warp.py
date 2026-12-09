@@ -8,7 +8,9 @@ tensão −u'w' do alvo no topo; esponja de 3H antes da saída. Constantes em `d
 from __future__ import annotations
 
 import math
+import os
 import time
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -25,7 +27,52 @@ ESPONJA_H = 3.0                       # comprimento da esponja, em H [sem fonte]
 V_SEM_MEDIA_Y = True                  # tira o modo uniforme em y de v' (5-vento-ia.md, falhas aceitas)
 # entrada sem eco (5-vento-ia.md, "vento mais realista", item 1): ρ_ref com constante de 20 000 passos
 SEM_ECO = 5e-5
-MAX_CELULAS = 60_000_000              # núcleo: 110 B/célula + médias (12 GB na RTX 5070)
+MAX_CELULAS = int(os.environ.get("ARARA_MAX_CELULAS", 60_000_000))
+                                      # núcleo: 110 B/célula + médias (12 GB na RTX 5070); o kernel do
+                                      # Kaggle sobe para 90 M (T4 de 15 GiB: b/20 = 84 M células)
+BLOCO = 2000                          # passos do transiente entre conferências do prazo (checkpoint)
+PAUSOU = 75                           # código de saída dos scripts quando param para retomar depois
+
+
+class Retomada:
+    """Salvar e retomar uma rodada longa (checkpoint), para caber em sessões de 12 h (Kaggle).
+    `arq`: arquivo do checkpoint (se existir, a rodada continua dele); `prazo`: hora (time.time()) em que
+    a rodada para e grava o checkpoint. Retomar dá o mesmo resultado que rodar direto (mesma sequência de
+    passos e de sorteios; teste em test_vento_nucleo.py)."""
+
+    def __init__(self, arq=None, prazo: float | None = None):
+        self.arq = Path(arq) if arq is not None else None
+        self.prazo = prazo
+        if prazo is not None and self.arq is None:
+            raise ValueError("prazo sem arquivo de checkpoint")
+
+    def carregar(self, sim: Simulacao) -> dict | None:
+        if self.arq is None or not self.arq.exists():
+            return None
+        c = torch.load(self.arq, map_location="cpu", mmap=True, weights_only=False)
+        sim.restaurar(c["sim"])
+        sim.gerador.restaurar(c["gerador"])
+        print(f"retomando de {self.arq.name}: passo {sim.passos}", flush=True)
+        return c
+
+    def esgotado(self) -> bool:
+        return self.prazo is not None and time.time() > self.prazo
+
+    def salvar(self, sim: Simulacao, **extra):
+        tmp = self.arq.with_name(self.arq.name + ".tmp")
+        torch.save({"sim": sim.estado(), "gerador": sim.gerador.estado(), **extra}, tmp)
+        os.replace(tmp, self.arq)                  # troca só depois de gravar tudo
+        print(f"checkpoint gravado no passo {sim.passos}: {self.arq}", flush=True)
+
+    def apagar(self):
+        if self.arq is not None and self.arq.exists():
+            self.arq.unlink()
+
+
+def prazo_do_ambiente() -> float | None:
+    """ARARA_PRAZO (segundos desde 1970), que o kernel do Kaggle define antes do fim da sessão."""
+    v = os.environ.get("ARARA_PRAZO")
+    return float(v) if v else None
 
 
 def ajuste_log(d: dict) -> tuple[float, float]:
@@ -85,6 +132,7 @@ def preparar(t: dominio.Tunel, ganhos=(1.0, 1.0, 1.0), semente: int = 0, re_h: f
         vista.copy_(ger.passo() * escala)
 
     sim.ganchos.append(forcar)
+    sim.gerador = ger                                            # para salvar e retomar
     info = {"nu": nu, "tau0": 0.5 + 3 * nu, "u_estrela": u_est, "z0_celulas": z0_m / t.passo,
             "tau_topo": tau_topo, "esponja": (nx - L, L), "ganhos": list(ganhos), "forma": t.forma,
             "passo_m": t.passo}
@@ -115,9 +163,11 @@ def tunel_aij(nivel: str = "padrao", predio: bool = False, passo: float | None =
 
 def tunel_vazio_aij(ganhos=(1.0, 1.0, 1.0), passagens: float = 8.0, transiente: float = 2.0,
                     intervalo: int = 10, nivel: str = "padrao", semente: int = 0,
-                    passo: float | None = None, correcao=None) -> dict:
+                    passo: float | None = None, correcao=None, checkpoint=None,
+                    prazo: float | None = None) -> dict:
     """Média e desvio de u, v, w (sobre y e tempo) na coluna do centro do prédio, nas metades e no total.
-    Velocidades ÷ U_H (a da entrada em z = 2b)."""
+    Velocidades ÷ U_H (a da entrada em z = 2b). `checkpoint`/`prazo`: ver `Retomada`; ao parar, devolve
+    {"interrompido": ...} e grava o checkpoint."""
     b = aij.B_PADRAO
     t = tunel_aij(nivel, passo=passo, correcao=correcao)
     sim, info = preparar(t, ganhos, semente)
@@ -128,11 +178,25 @@ def tunel_vazio_aij(ganhos=(1.0, 1.0, 1.0), passagens: float = 8.0, transiente: 
     n_trans = int(passagem * transiente) // 2 * 2
     n_media = int(passagem * (passagens - transiente)) // intervalo
     intervalo = intervalo // 2 * 2
+    ret = Retomada(checkpoint, prazo)
+    c = ret.carregar(sim)
+    somas = ([s.cuda() for s in c["somas"]] if c else
+             [torch.zeros((2, 3, nz), device="cuda", dtype=torch.float64) for _ in range(2)])
+    cont, k0, seg0 = (list(c["cont"]), int(c["k"]), float(c["segundos"])) if c else ([0, 0], 0, 0.0)
     t0 = time.perf_counter()
-    sim.avancar(n_trans)
-    somas = [torch.zeros((2, 3, nz), device="cuda", dtype=torch.float64) for _ in range(2)]
-    cont = [0, 0]
-    for k in range(n_media):
+
+    def pausar(k):
+        ret.salvar(sim, somas=[s.cpu() for s in somas], cont=cont, k=k,
+                   segundos=seg0 + time.perf_counter() - t0)
+        return {**info, "interrompido": f"{sim.passos} passos", "checkpoint": str(ret.arq)}
+
+    while sim.passos < n_trans:
+        if ret.esgotado():
+            return pausar(0)
+        sim.avancar(min(BLOCO, n_trans - sim.passos))
+    for k in range(k0, n_media):
+        if k > k0 and k % 100 == 0 and ret.esgotado():
+            return pausar(k)
         sim.avancar(intervalo)
         sim._macros()
         uc = wp.to_torch(sim._u).view(nz, ny, nx, 3)[:, :, ix, :].permute(2, 1, 0).double()   # (3, ny, nz)
@@ -143,7 +207,8 @@ def tunel_vazio_aij(ganhos=(1.0, 1.0, 1.0), passagens: float = 8.0, transiente: 
         somas[h][1] += (uc * uc).mean(1)
         cont[h] += 1
     torch.cuda.synchronize()
-    seg = time.perf_counter() - t0
+    seg = seg0 + time.perf_counter() - t0
+    ret.apagar()
     rho = sim.densidade()[:, :, 1:]
     zz = t.z().numpy()
     tab = aij._ler("caso_a_entrada.csv")
@@ -163,10 +228,12 @@ def tunel_vazio_aij(ganhos=(1.0, 1.0, 1.0), passagens: float = 8.0, transiente: 
 
 def tunel_predio_aij(ganhos=(1.0, 1.0, 1.0), passagens: float = 14.0, transiente: float = 2.0,
                      intervalo: int = 10, nivel: str = "padrao", semente: int = 0, salvar=None,
-                     passo: float | None = None, correcao=None) -> dict:
+                     passo: float | None = None, correcao=None, checkpoint=None,
+                     prazo: float | None = None) -> dict:
     """AIJ caso A com o prédio: campo médio no tempo nos pontos medidos (espelhados em y), no total e nas
     duas metades, e U médio no eixo (y = 0) a 0,125b para o recolamento. Velocidades ÷ U_H.
-    `salvar`: arquivo onde gravar os campos médios (nz, ny, nx, 3) antes do pós-processamento."""
+    `salvar`: arquivo onde gravar os campos médios (nz, ny, nx, 3) antes do pós-processamento.
+    `checkpoint`/`prazo`: ver `Retomada`; ao parar, devolve {"interrompido": ...} e grava o checkpoint."""
     b = aij.B_PADRAO
     t = tunel_aij(nivel, predio=True, passo=passo, correcao=correcao)
     pts = aij.pontos()
@@ -181,11 +248,26 @@ def tunel_predio_aij(ganhos=(1.0, 1.0, 1.0), passagens: float = 14.0, transiente
     n_trans = int(passagem * transiente) // 2 * 2
     intervalo = intervalo // 2 * 2
     n_media = int(passagem * (passagens - transiente)) // intervalo
+    ret = Retomada(checkpoint, prazo)
+    c = ret.carregar(sim)
+    somas = ([s.cuda() for s in c["somas"]] if c else
+             [torch.zeros((nz, ny, nx, 3), device="cuda", dtype=torch.float32) for _ in range(2)])
+    cont, k0, seg0 = (list(c["cont"]), int(c["k"]), float(c["segundos"])) if c else ([0, 0], 0, 0.0)
+    del c
     t0 = time.perf_counter()
-    sim.avancar(n_trans)
-    somas = [torch.zeros((nz, ny, nx, 3), device="cuda", dtype=torch.float32) for _ in range(2)]
-    cont = [0, 0]
-    for k in range(n_media):
+
+    def pausar(k):
+        ret.salvar(sim, somas=[s.cpu() for s in somas], cont=cont, k=k,
+                   segundos=seg0 + time.perf_counter() - t0)
+        return {**info, "interrompido": f"{sim.passos} passos", "checkpoint": str(ret.arq)}
+
+    while sim.passos < n_trans:
+        if ret.esgotado():
+            return pausar(0)
+        sim.avancar(min(BLOCO, n_trans - sim.passos))
+    for k in range(k0, n_media):
+        if k > k0 and k % 100 == 0 and ret.esgotado():
+            return pausar(k)
         sim.avancar(intervalo)
         sim._macros()
         u = wp.to_torch(sim._u).view(nz, ny, nx, 3)
@@ -194,13 +276,15 @@ def tunel_predio_aij(ganhos=(1.0, 1.0, 1.0), passagens: float = 14.0, transiente
         somas[0 if k < n_media // 2 else 1] += u
         cont[0 if k < n_media // 2 else 1] += 1
     torch.cuda.synchronize()
-    seg = time.perf_counter() - t0
+    seg = seg0 + time.perf_counter() - t0
     rho = sim.densidade()[:, :, 1:]
-    medias = {"total": (somas[0] + somas[1]) / sum(cont), "metade1": somas[0] / cont[0],
-              "metade2": somas[1] / cont[1]}
+    total = (somas[0] + somas[1]) / sum(cont)
+    medias = {"total": total, "metade1": somas[0].div_(cont[0]),    # metades no lugar: em b/20 (84 M
+              "metade2": somas[1].div_(cont[1])}                    # células) cada campo tem 1 GB
     if salvar is not None:
         torch.save({**{k: v.cpu() for k, v in medias.items()}, "passos": sim.passos, "segundos": seg,
                     "rho": (float(rho.min()), float(rho.max()))}, salvar)
+    ret.apagar()                                     # as médias já estão salvas
     return {**info, "passos": sim.passos, "segundos": seg, "mlups": t.celulas * sim.passos / seg / 1e6,
             "rho_min": float(rho.min()), "rho_max": float(rho.max()), **pos_predio(t, medias)}
 

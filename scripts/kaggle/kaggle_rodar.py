@@ -8,6 +8,8 @@ Rode da raiz do projeto, com o Python do .venv (precisa do pacote `kaggle` e do 
         --gpu0 "scripts/validar_vento_nucleo_aij.py calibrar --passo 0.625" ^
         --gpu0 "scripts/validar_vento_nucleo_aij.py predio --passo 0.625" ^
         --gpu1 "pytest testes/test_vento_nucleo.py -q"
+    .venv\\Scripts\\python.exe scripts\\kaggle\\kaggle_rodar.py enviar --preset b20-predio --esperar
+    .venv\\Scripts\\python.exe scripts\\kaggle\\kaggle_rodar.py enviar --continuar --esperar
     .venv\\Scripts\\python.exe scripts\\kaggle\\kaggle_rodar.py status
     .venv\\Scripts\\python.exe scripts\\kaggle\\kaggle_rodar.py baixar
     .venv\\Scripts\\python.exe scripts\\kaggle\\kaggle_rodar.py cota
@@ -38,21 +40,27 @@ AQUI = Path(__file__).resolve().parent
 TRABALHO = RAIZ / "resultados" / "kaggle"
 ESTADO = TRABALHO / "ultimo_envio.json"
 DATASET = "arara-codigo"
-KERNEL = "arara-vento"
+KERNELS = ("arara-vento", "arara-vento-b")   # alternam: a rodada que continua lê a saída da outra
+ULTIMO = TRABALHO / "ultimo_kernel.json"
 ACELERADOR = "NvidiaTeslaT4"
 INCLUIR = ["src", "scripts", "testes", "data", "pyproject.toml", "constraints.txt",
            "requirements-lock.txt"]
 PULAR = {"__pycache__", ".pytest_cache", "cache"}
 
 PRESETS = {
-    # ~15 min: confere GPU, torch, Warp e os testes do núcleo; mede MLUPS na outra T4.
-    "verificar": [["pytest testes/test_vento_nucleo.py -q"], ["scripts/medir_vento_nucleo.py"]],
+    # ~15 min: confere GPU, torch, Warp, os testes do núcleo e o checkpoint; mede MLUPS na outra T4.
+    "verificar": [["pytest testes/test_vento_nucleo.py testes/test_vento_checkpoint.py -q"],
+                  ["scripts/medir_vento_nucleo.py"]],
     # Medido em 2026-12-09: uma T4 faz ~450-470 MLUPS (a 5070 ~2000), ~4,4x mais lenta.
     # b/16: só o prédio (99 min na 5070 -> ~7,5 h), usando a calibração que já está no PC
     # (resultados/vento/nucleo_aij_vazio_calibrar_b16.json, levada junto com o código).
     "b16-predio": [["scripts/validar_vento_nucleo_aij.py predio --passo 0.625"], []],
     # Calibração b/16 sozinha (56 min na 5070 -> ~4 h). As duas juntas (~11,5 h) não cabem em 12 h.
     "b16-calibrar": [["scripts/validar_vento_nucleo_aij.py calibrar --passo 0.625"], []],
+    # b/20 (84 M células, ~13 GB numa T4): calibrar ~6 h; prédio ~11 h, ou seja 2 sessões: a 1ª para antes
+    # do limite e grava o checkpoint (~11 GB na saída); continue com `enviar --continuar`.
+    "b20-calibrar": [["scripts/validar_vento_nucleo_aij.py calibrar --passo 0.5"], []],
+    "b20-predio": [["scripts/validar_vento_nucleo_aij.py predio --passo 0.5"], []],
 }
 
 
@@ -137,8 +145,23 @@ def subir_codigo(u: str, pasta: Path) -> str:
     return hz
 
 
+def ultimo() -> dict:
+    return json.loads(ULTIMO.read_text(encoding="utf-8")) if ULTIMO.exists() else {}
+
+
 def enviar(a) -> None:
     u = usuario(a.usuario)
+    anterior = ultimo()
+    if a.continuar:
+        if not anterior:
+            sys.exit("Nada para continuar: nenhum envio anterior registrado.")
+        if not (a.preset or a.gpu0 or a.gpu1):
+            a.gpu0, a.gpu1 = anterior["gpus"]                    # a mesma tarefa
+        kernel = KERNELS[1 - KERNELS.index(anterior["kernel"])]
+        fontes = [f"{u}/{anterior['kernel']}"]
+    else:
+        kernel = anterior.get("kernel", KERNELS[0])
+        fontes = []
     if a.preset:
         gpus = [list(f) for f in PRESETS[a.preset]]
     else:
@@ -162,23 +185,32 @@ def enviar(a) -> None:
     (pk / "kernel_arara.py").write_text(
         fonte.replace(linha, "TAREFA = " + json.dumps(tarefa, ensure_ascii=False)), encoding="utf-8")
     (pk / "kernel-metadata.json").write_text(json.dumps({
-        "id": f"{u}/{KERNEL}", "title": "Arara vento", "code_file": "kernel_arara.py",
+        "id": f"{u}/{kernel}", "title": "Arara vento" + (" b" if kernel.endswith("-b") else ""),
+        "code_file": "kernel_arara.py",
         "language": "python", "kernel_type": "script", "is_private": "true",
         "enable_gpu": "true", "enable_internet": "true", "machine_shape": ACELERADOR,
         "dataset_sources": [f"{u}/{DATASET}"], "competition_sources": [],
-        "kernel_sources": [], "model_sources": []}, indent=2), encoding="utf-8")
+        "kernel_sources": fontes, "model_sources": []}, indent=2), encoding="utf-8")
     print("tarefa:", json.dumps(gpus, ensure_ascii=False))
+    if fontes:
+        print("continua da saída de", fontes[0])
     kaggle("kernels", "push", "-p", str(pk), "-t", str(int(a.horas * 3600)), "--accelerator", ACELERADOR)
-    print(f"Enviado. Acompanhe em https://www.kaggle.com/code/{u}/{KERNEL} ou com o comando status.")
+    TRABALHO.mkdir(parents=True, exist_ok=True)
+    ULTIMO.write_text(json.dumps({"kernel": kernel, "gpus": gpus}), encoding="utf-8")
+    print(f"Enviado. Acompanhe em https://www.kaggle.com/code/{u}/{kernel} ou com o comando status.")
     if a.esperar:
         esperar(u)
-        baixar(u)
+        baixar(u, a.tudo)
+
+
+def kernel_atual() -> str:
+    return ultimo().get("kernel", KERNELS[0])
 
 
 def esperar(u: str) -> None:
     pausa = 60
     while True:
-        r = kaggle("kernels", "status", f"{u}/{KERNEL}", checar=False, capturar=True)
+        r = kaggle("kernels", "status", f"{u}/{kernel_atual()}", checar=False, capturar=True)
         s = (r.stdout + r.stderr).strip()
         print(f"{datetime.now():%H:%M} {s}", flush=True)
         if any(p in s.lower() for p in ("complete", "error", "cancel")):
@@ -187,13 +219,16 @@ def esperar(u: str) -> None:
         pausa = min(pausa * 2, 600)
 
 
-def baixar(u: str) -> None:
+def baixar(u: str, tudo: bool = False) -> None:
     destino = TRABALHO / f"{datetime.now():%Y%m%d-%H%M}"
-    kaggle("kernels", "output", f"{u}/{KERNEL}", "-p", str(destino), "-o")
+    filtro = [] if tudo else ["--file-pattern", r"^(?!.*checkpoint).*$"]   # o checkpoint fica lá (~11 GB)
+    kaggle("kernels", "output", f"{u}/{kernel_atual()}", "-p", str(destino), "-o", *filtro)
     resumo = destino / "resumo.json"
     if resumo.exists():
         for c in json.loads(resumo.read_text(encoding="utf-8"))["comandos"]:
             print(f"  GPU {c['gpu']}: {c['comando']} -> {c['situacao']} ({c.get('minutos', '-')} min)")
+            if c["situacao"].startswith("pausado"):
+                print("  -> para continuar: kaggle_rodar.py enviar --continuar --esperar")
     print(f"Resultados em {destino}")
 
 
@@ -206,6 +241,9 @@ def main() -> None:
     ap.add_argument("--horas", type=float, default=11.5, help="limite da sessão (máx. 12)")
     ap.add_argument("--esperar", action="store_true", help="enviar: espera terminar e baixa")
     ap.add_argument("--usuario", help="usuário do Kaggle (padrão: o do login)")
+    ap.add_argument("--continuar", action="store_true",
+                    help="enviar: continua a última rodada do checkpoint dela (mesma tarefa, se não der outra)")
+    ap.add_argument("--tudo", action="store_true", help="baixar: inclui o checkpoint (grande)")
     a = ap.parse_args()
     if a.acao == "enviar":
         enviar(a)
@@ -214,13 +252,13 @@ def main() -> None:
     else:
         u = usuario(a.usuario)
         if a.acao == "status":
-            kaggle("kernels", "status", f"{u}/{KERNEL}")
+            kaggle("kernels", "status", f"{u}/{kernel_atual()}")
         elif a.acao == "esperar":
             esperar(u)
         elif a.acao == "log":
-            kaggle("kernels", "logs", f"{u}/{KERNEL}")
+            kaggle("kernels", "logs", f"{u}/{kernel_atual()}")
         else:
-            baixar(u)
+            baixar(u, a.tudo)
 
 
 if __name__ == "__main__":

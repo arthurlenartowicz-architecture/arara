@@ -613,6 +613,24 @@ class Simulacao:
             anterior = atual
         return self.passos
 
+    # ----- salvar e retomar (checkpoint) -----
+    _ESTADO = ("A", "rho_ref", "tau_chao", "filt1", "filts")   # tudo o que os passos mudam
+
+    def estado(self) -> dict:
+        """Cópia em CPU (tensores torch) do que muda com os passos: populações, ρ_ref da entrada sem eco,
+        filtros e tensão do chão log, contador. A configuração (forma, ν, contornos, zona, entrada) não
+        entra: quem retoma monta a simulação do mesmo jeito e chama `restaurar`."""
+        e = {n: wp.to_torch(getattr(self, n)).cpu() for n in self._ESTADO if hasattr(self, n)}
+        return {**e, "passos": self.passos, "forma": self.forma}
+
+    def restaurar(self, e: dict):
+        if tuple(e["forma"]) != self.forma:
+            raise ValueError(f"checkpoint de outra grade: {tuple(e['forma'])} ≠ {self.forma}")
+        for n in self._ESTADO:
+            if n in e:
+                wp.to_torch(getattr(self, n)).copy_(e[n])
+        self.passos = int(e["passos"])
+
     # ----- saídas -----
     def _macros(self):
         if self.passos % 2:

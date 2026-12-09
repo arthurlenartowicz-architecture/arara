@@ -89,6 +89,14 @@ class Gerador:
         x = F.conv1d(x, self.bz, padding=mz).view(3, self.ny, self.nz)
         return x / self.norma_z
 
+    def estado(self) -> dict:
+        """Para salvar e retomar (checkpoint): o campo filtrado atual e o estado do sorteio."""
+        return {"psi": self.psi.cpu(), "rng": self.rng.get_state()}
+
+    def restaurar(self, e: dict):
+        self.psi = e["psi"].to(self.device)
+        self.rng.set_state(e["rng"])
+
     def passo(self) -> torch.Tensor:
         self.psi = self.decai * self.psi + self.novo * self._filtrado()
         p = self.psi

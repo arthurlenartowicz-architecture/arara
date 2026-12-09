@@ -31,6 +31,9 @@ SAIDA = Path("/kaggle/working")
 CODIGO = Path("/tmp/arara")
 LOGS = SAIDA / "logs"
 MARGEM_S = 15 * 60          # para os comandos 15 min antes do limite, para dar tempo de salvar
+MARGEM_CHECKPOINT_S = 15 * 60   # e avisa os scripts (ARARA_PRAZO) mais 15 min antes, para gravarem o
+                                # checkpoint (b/20: ~11 GB) e saírem sozinhos
+PAUSOU = 75                 # código de saída de um script que gravou o checkpoint (tunel_warp.PAUSOU)
 T0 = time.time()
 
 
@@ -93,12 +96,20 @@ def montar(cmd: str) -> list[str]:
     return partes
 
 
+FEITOS: set = set()        # (gpu, comando) que já terminaram na rodada anterior (--continuar)
+
+
 def fila_da_gpu(gpu: int, comandos: list[str], limite: float, resumo: list) -> None:
     amb = dict(os.environ, CUDA_VISIBLE_DEVICES=str(gpu), PYTHONPATH="src",
-               PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1")
+               PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1",
+               ARARA_PRAZO=str(limite - MARGEM_CHECKPOINT_S),     # salvar e retomar (checkpoint)
+               ARARA_MAX_CELULAS="90000000")                     # T4 de 15 GiB: cabe o b/20
     for k, cmd in enumerate(comandos):
         reg = {"gpu": gpu, "comando": cmd, "log": f"logs/gpu{gpu}_{k}.log"}
         resumo.append(reg)
+        if (gpu, cmd) in FEITOS:
+            reg.update(situacao="ok", log=None, obs="já feito na rodada anterior")
+            continue
         resta = limite - time.time()
         if resta <= 60:
             reg["situacao"] = "não rodou (sem tempo)"
@@ -109,7 +120,8 @@ def fila_da_gpu(gpu: int, comandos: list[str], limite: float, resumo: list) -> N
             p = subprocess.Popen(montar(cmd), cwd=CODIGO, env=amb, stdout=f, stderr=subprocess.STDOUT)
             try:
                 reg["codigo_saida"] = p.wait(timeout=resta)
-                reg["situacao"] = "ok" if reg["codigo_saida"] == 0 else "falhou"
+                reg["situacao"] = {0: "ok", PAUSOU: "pausado (checkpoint salvo; continue com --continuar)"
+                                   }.get(reg["codigo_saida"], "falhou")
             except subprocess.TimeoutExpired:
                 p.kill()
                 p.wait()
@@ -118,7 +130,7 @@ def fila_da_gpu(gpu: int, comandos: list[str], limite: float, resumo: list) -> N
         log(f"GPU {gpu}: '{cmd}' -> {reg['situacao']} em {reg['minutos']} min")
         if reg["situacao"] != "ok":
             for resto in comandos[k + 1:]:
-                resumo.append({"gpu": gpu, "comando": resto, "situacao": "não rodou (anterior falhou)"})
+                resumo.append({"gpu": gpu, "comando": resto, "situacao": "não rodou (anterior não terminou)"})
             return
 
 
@@ -134,6 +146,13 @@ def main() -> None:
     if (CODIGO / "resultados").exists():       # .json levados do PC (ex.: a calibração)
         shutil.copytree(CODIGO / "resultados", SAIDA / "resultados", dirs_exist_ok=True)
         shutil.rmtree(CODIGO / "resultados")
+    for anterior in ENTRADA.rglob("resumo.json"):  # --continuar: saída da rodada anterior (checkpoint)
+        if (anterior.parent / "resultados").is_dir():
+            log(f"continuando: copio {anterior.parent / 'resultados'}")
+            shutil.copytree(anterior.parent / "resultados", SAIDA / "resultados", dirs_exist_ok=True)
+            for c in json.loads(anterior.read_text(encoding="utf-8")).get("comandos", []):
+                if c.get("situacao") == "ok":
+                    FEITOS.add((c["gpu"], c["comando"]))
     (CODIGO / "resultados").symlink_to(SAIDA / "resultados")   # o que os scripts gravam já fica salvo
     instalar()
 
