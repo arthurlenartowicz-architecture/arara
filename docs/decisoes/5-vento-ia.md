@@ -1552,3 +1552,8 @@ desviando até ~7°. Regra: nenhum critério muda; o que é diagnóstico fica ma
 - **Item 3, efeito num prédio** (10 × 20 × 25 m, cidade, rápido, 4 direções; informativo): K médio
   0,300 / 0,327 / 0,344 e velocidade 0,291 / 0,318 / 0,334 m/s com λ = 0,1 / 0,3 / ∞·z_topo.
 - Suíte (2026-12-09): 352 passam, 2 xfail (as setas, 45° e 200°). O teste da cidade passa.
+- **Decisão do usuário (2026-12-09): setas com 8 passagens.** A simulação só da visualização passa a ter
+  8 passagens de média em todo nível (`modulo.PASSAGENS_VISUAL`; transiente igual ao do nível). As métricas
+  não mudam (2 passagens no rápido). Consequência: o corte horizontal a 1,5 m deixa de ser igual ao K do
+  painel (são simulações com médias diferentes). O teste das setas usa essas passagens e passa
+  (45° e 200°); deixou de ser `xfail`. Custo no rápido: ~12 s → ~37 s por direção; no padrão, ~2× o de antes.
