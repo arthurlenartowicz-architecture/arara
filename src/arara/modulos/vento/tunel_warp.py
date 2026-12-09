@@ -19,9 +19,12 @@ from arara.modulos.vento.nucleo import KAPPA, Contornos, Simulacao
 
 RE_H = 1e5
 CS = 0.10
-ZONA_XC, ZONA_SIGMA = 8.0, 2.0        # células [sem fonte]
+ZONA_SIGMA_H, ZONA_SIGMA_MIN = 0.3, 2.0   # σ da zona de força: 0,3H, no mínimo 2 células; centro em 4σ
+                                          # (antes 2 células fixas; mais larga = menos ruído de ρ) [sem fonte]
 ESPONJA_H = 3.0                       # comprimento da esponja, em H [sem fonte]
 V_SEM_MEDIA_Y = True                  # tira o modo uniforme em y de v' (5-vento-ia.md, falhas aceitas)
+# entrada sem eco (5-vento-ia.md, "vento mais realista", item 1): ρ_ref com constante de 20 000 passos
+SEM_ECO = 5e-5
 MAX_CELULAS = 60_000_000              # núcleo: 110 B/célula + médias (12 GB na RTX 5070)
 
 
@@ -35,7 +38,8 @@ def ajuste_log(d: dict) -> tuple[float, float]:
 
 
 def preparar(t: dominio.Tunel, ganhos=(1.0, 1.0, 1.0), semente: int = 0, re_h: float = RE_H,
-             cs: float = CS, mistura: float | None = None) -> tuple[Simulacao, dict]:
+             cs: float = CS, mistura: float | None = None,
+             sem_eco: float | None = None) -> tuple[Simulacao, dict]:
     """Simulação pronta (perfil em todo o túnel, gerador ligado). `ganhos` multiplicam σu, σv, σw do
     alvo (u'w' não muda)."""
     from arara.modulos.vento import entrada
@@ -59,7 +63,8 @@ def preparar(t: dominio.Tunel, ganhos=(1.0, 1.0, 1.0), semente: int = 0, re_h: f
                      topo="tensao", tau_topo=tau_topo)
     L = ESPONJA_H * t.altura / t.passo
     sim = Simulacao(t.forma, nu, solido=t.solido.cpu().numpy(), contornos=cont, cs=cs,
-                    esponja=(nx - L, L), mistura=mistura)
+                    esponja=(nx - L, L), mistura=mistura,
+                    sem_eco=SEM_ECO if sem_eco is None else sem_eco)
     perfil = np.zeros((3, nz), dtype=np.float32)
     perfil[0] = u.numpy()
     sim.impor_entrada(np.broadcast_to(perfil[:, None, :], (3, ny, nz)))
@@ -72,7 +77,8 @@ def preparar(t: dominio.Tunel, ganhos=(1.0, 1.0, 1.0), semente: int = 0, re_h: f
                           alvo["l_yz"], alvo["l_yz"], alvo["janela"].to(dev), semente, dev,
                           v_sem_media_y=V_SEM_MEDIA_Y)
     escala = u.to(dev).view(1, 1, -1)
-    sim.zona_forca(ZONA_XC, ZONA_SIGMA)
+    sigma = max(ZONA_SIGMA_MIN, ZONA_SIGMA_H * t.altura / t.passo)
+    sim.zona_forca(4.0 * sigma, sigma)
     vista = sim.du_torch()
 
     def forcar():

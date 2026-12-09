@@ -98,8 +98,11 @@ def _feq(drho: float, rho: float, u: wp.vec3) -> V27:
 
 @wp.func
 def _colidir(ft: V27, tipo: int, tau0: float, cs2c: float, g: wp.vec3, com_forca: int, uin: wp.vec3,
-             borda: int) -> V27:
-    """Miolo: regularizada recursiva até a 3ª ordem. Borda (algum link para parede/sólido): BGK."""
+             borda: int, nr: float, rref: wp.array(dtype=wp.float32), iyz: int) -> V27:
+    """Miolo: regularizada recursiva até a 3ª ordem. Borda (algum link para parede/sólido): BGK.
+    `nr` > 0: entrada sem eco (característica 1D): u_x = u_in − c_s(ρ − ρ_ref), o que deixa sair a onda
+    acústica que chega à entrada; ρ_ref = média lenta de ρ na célula (filtro com ε = nr por passo), para a
+    vazão média não mudar."""
     fs = V27()
     if tipo == 2:                                     # entrada: u dada, ρ de Zou–He
         s = float(0.0)
@@ -108,8 +111,17 @@ def _colidir(ft: V27, tipo: int, tau0: float, cs2c: float, g: wp.vec3, com_forca
                 s += ft[i]
             elif _CX[i] == -1:
                 s += 2.0 * ft[i]
-        rho = (1.0 + s) / (1.0 - uin[0])
-        fs = _feq(rho - 1.0, rho, uin)
+        ue = uin
+        if nr > 0.0:
+            c = 0.57735026919
+            rr = rref[iyz]
+            bq = 1.0 - uin[0] - c * rr
+            rho = (-bq + wp.sqrt(bq * bq + 4.0 * c * (1.0 + s))) / (2.0 * c)
+            ue = wp.vec3(uin[0] - c * (rho - rr), uin[1], uin[2])
+            rref[iyz] = rr + nr * (rho - rr)
+        else:
+            rho = (1.0 + s) / (1.0 - uin[0])
+        fs = _feq(rho - 1.0, rho, ue)
     elif tipo == 3:                                   # saída: ρ = 1
         s = float(0.0)
         for i in range(27):
@@ -211,7 +223,8 @@ def _passo(A: wp.array2d(dtype=wp.float32), flag: wp.array(dtype=wp.uint8), nx: 
            g: wp.vec3, com_forca: int, chao_tipo: int, u_chao: wp.vec3,
            tau_chao: wp.array(dtype=wp.vec2), topo_tipo: int, u_topo: wp.vec3, tau_topo: wp.vec2,
            u_in: wp.array(dtype=wp.vec3), zona: int, G_x: wp.array(dtype=wp.float32),
-           du: wp.array(dtype=wp.vec3), borda: wp.array(dtype=wp.uint8)):
+           du: wp.array(dtype=wp.vec3), borda: wp.array(dtype=wp.uint8), nr: float,
+           rref: wp.array(dtype=wp.float32)):
     n = wp.tid()
     tipo = int(flag[n])
     if tipo == 1:
@@ -263,7 +276,7 @@ def _passo(A: wp.array2d(dtype=wp.float32), flag: wp.array(dtype=wp.uint8), nx: 
     dU = g
     if zona != 0:
         dU = g + G_x[x] * du[y + ny * z]
-    fs = _colidir(ft, tipo, tau0_x[x], cs2c_z[z], dU, com_forca, uin, int(borda[n]))
+    fs = _colidir(ft, tipo, tau0_x[x], cs2c_z[z], dU, com_forca, uin, int(borda[n]), nr, rref, y + ny * z)
 
     if impar == 0:
         for i in range(27):
@@ -436,10 +449,12 @@ class Simulacao:
 
     def __init__(self, forma, nu: float, solido=None, contornos: Contornos | None = None, cs: float = 0.10,
                  forca=(0.0, 0.0, 0.0), esponja=None, dispositivo: str = "cuda:0",
-                 mistura: float | None = None):
+                 mistura: float | None = None, sem_eco: float = 0.0):
         """`mistura`: λ (células) do comprimento de mistura de Blackadar junto ao chão,
         l(z) = max(C_s, κ(z + z₀)/(1 + κ(z + z₀)/λ)), z₀ do chão log (0 nos outros); None = Smagorinsky
-        puro (5-vento-ia.md, 5a3 e diagnóstico rápido × padrão)."""
+        puro (5-vento-ia.md, 5a3 e diagnóstico rápido × padrão). `sem_eco` > 0: entrada sem eco
+        (ver `_colidir`), com ε = sem_eco por passo no filtro de ρ_ref."""
+        self.sem_eco = float(sem_eco)              # ε do filtro de ρ_ref da entrada sem eco (0 = Zou–He puro)
         self.forma = nx, ny, nz = tuple(int(v) for v in forma)
         self.celulas = nx * ny * nz
         self.contornos = c = contornos or Contornos()
@@ -479,6 +494,7 @@ class Simulacao:
         self.tau_chao = wp.array(np.tile(np.asarray(c.tau_chao, dtype=np.float32), (nx * ny, 1)),
                                  dtype=wp.vec2, device=self.disp)
         self.u_in = wp.zeros(ny * nz, dtype=wp.vec3, device=self.disp)
+        self.rho_ref = wp.array(np.ones(ny * nz, dtype=np.float32), device=self.disp)
         self.zona = 0
         self.G_x = wp.zeros(nx, dtype=wp.float32, device=self.disp)
         self.du = wp.zeros(ny * nz, dtype=wp.vec3, device=self.disp)
@@ -547,7 +563,7 @@ class Simulacao:
         return [self.A, self.flag, nx, ny, nz, impar, int(c.x == "periodico"), self.tau0_x, self.cs2c_z,
                 self.g, int(self.zona != 0 or any(v != 0 for v in self.g)), _TIPOS_CHAO[c.chao], wp.vec3(*c.u_chao),
                 self.tau_chao, _TIPOS_TOPO[c.topo], wp.vec3(*c.u_topo), wp.vec2(*c.tau_topo), self.u_in,
-                self.zona, self.G_x, self.du, self.borda]
+                self.zona, self.G_x, self.du, self.borda, self.sem_eco, self.rho_ref]
 
     def _par(self):
         for impar in (0, 1):

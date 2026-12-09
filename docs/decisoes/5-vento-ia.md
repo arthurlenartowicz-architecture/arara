@@ -1570,3 +1570,51 @@ desviando até ~7°. Regra: nenhum critério muda; o que é diagnóstico fica ma
     sem correção, semente 0).
   - Fica aberto: o ρ (ruído acústico da entrada; ver acima). O b/16 roda `calibrar → incidente → predio`
     (`scripts/rodar_vento_b16_v2.ps1`).
+
+## Vento mais realista (pedido do usuário, 2026-12-09)
+O usuário pediu para diminuir bastante as margens de erro. Plano em 5 frentes, na ordem: (1) entrada sem eco
+acústico, (2) LES WALE, (3) lei de parede nas fachadas, (4) médias longas em b/16, (5) malha mais fina perto do
+prédio. O usuário aprovou começar pelo 1. A rodada b/16 fica para quando o PC estiver livre.
+- **Teto do comprimento de mistura (escolha delegada ao Claude pelo usuário):** sem teto (λ = ∞). É o mais
+  preciso no único caso com referência (K a 1,5 m no túnel vazio: −2 a −5% da lei nos 3 terrenos, contra −9%
+  com λ = 0,3 e −17% com 0,1). Também é o único em equilíbrio com a entrada log (Richards & Hoxey 1993).
+  O AIJ não usa o comprimento de mistura. Com prédio ainda não há referência para o módulo.
+
+### Item 1 — entrada sem eco (diagnóstico e escolha, 2026-12-09)
+Medida: b/10 vazio, ganhos da calibração v2, 2 passagens de transiente e 1 de média; rms de ρ no tempo.
+- **Achado:** o rms de ρ cai da entrada (1,4e-3) até a saída (≈ 0, onde ρ = 1 é imposto). É o modo de um quarto
+  de onda entre a entrada Zou–He (velocidade imposta: reflete tudo) e a saída. No meio do túnel o rms é 6,3e-4,
+  contra 3σu² ≈ 7e-5 da pressão da turbulência (~9×).
+- **Testado** (rms no meio do túnel / extremo instantâneo no campo todo):
+
+  | variante | rms meio | extremo |
+  |---|---|---|
+  | antes | 6,3e-4 | 8,5e-3 |
+  | viscosidade volumétrica ζ = 0,01 / 0,05 no miolo (Dellar 2001) | 5,7e-4 / 4,5e-4 | 7,4e-3 / 6,5e-3 |
+  | entrada sem eco | 2,2e-4 | 8,6e-3 |
+  | entrada sem eco + zona σ = 6 células (centro 24) | 2,2e-4 | 4,4e-3 |
+  | + ζ 0,05 / 0,2 | 2,0e-4 / 1,8e-4 | 4,3e-3 / 4,4e-3 |
+  | + turbulência sem divergência (Kim, Castro & Xie 2013, derivada no tempo do u') | 1,3e-3 | 1,3e-2 |
+
+  - A turbulência sem divergência piorou: o gerador é um processo AR(1), áspero no tempo, e a derivada no
+    tempo do u' vira ruído grande. Foi retirada.
+  - A viscosidade volumétrica quase não muda o extremo. Foi retirada (código não fica).
+- **Adotado:**
+  1. **Entrada sem eco** (característica 1D, `nucleo.Simulacao(sem_eco=ε)`): u_x = u_in − c_s(ρ − ρ_ref),
+     ρ de Zou–He com esse u (raiz da equação de 2º grau). ρ_ref é a média lenta de ρ na célula (ε = 5e-5 por
+     passo, ~20 000 passos), para a vazão média não mudar. Vale para o AIJ e para o módulo.
+  2. **Zona de força mais larga:** σ = 0,3H (mínimo 2 células), centro em 4σ. AIJ b/10: σ 6, centro 24
+     (antes 2 e 8). Rápido com H = 10 m e passo 1 m: σ 3, centro 12. [sem fonte, como o valor antigo]
+- O extremo restante (4,4e-3) fica na zona do forçamento e na entrada (rms 1–1,4e-3 em x ≤ 24). No meio do
+  túnel o rms (2,2e-4) ainda é ~4× a pressão física. O critério do portão (|ρ − 1| ≤ 1e-3 no campo todo, no
+  instante final) **não deve passar** com isto; fica registrado antes de rodar.
+- Testes do núcleo, do módulo e da visualização com as duas mudanças: 54 passam.
+- **Rodada b/10 (fixada antes de rodar):** calibração única, perfil incidente e portão, rótulo `_v3`. Critérios
+  do portão sem mudança.
+- **Resultado b/10 `_v3` (2026-12-09):**
+  - Calibração: razões σ u / v / w 0,78 / 0,68 / 0,48; ganhos 1 / 1,48 / 2,07.
+  - Portão sem a correção (etapa `incidente`): U 9,3% (**passa**), σu 14,5% (**passa**), |ρ − 1| 0,35% (falha).
+    Antes (v2): U 12,2%, σu 31%, ρ 0,71%. A zona mais larga já resolve o excesso junto ao chão.
+  - Portão com a correção (o oficial): U 7,5% (**passa**), σu 21,6% (**passa**), |ρ − 1| 0,49% (falha).
+    O extremo de ρ caiu de 0,78% para 0,49%, e fica na zona do forçamento.
+  - Velocidade 820–1166 MLUPS (o custo da entrada sem eco é desprezível; a variação é a GPU dividida).
