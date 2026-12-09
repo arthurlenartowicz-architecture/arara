@@ -11,11 +11,10 @@ thread "Avaliar Kaggle para rodar o CFD".
 1. **Conta e telefone.** Crie a conta em kaggle.com. Em *Settings → Phone verification*, confirme o
    celular. Sem isso o Kaggle não libera GPU nem internet no notebook (e o notebook precisa de internet
    para instalar o torch).
-2. **CLI do Kaggle no `.venv`** (pacote pequeno), da raiz do projeto:
-   ```
-   .venv\Scripts\python.exe -m pip install kaggle -c constraints.txt
-   ```
-   Se der `No module named 'six'`, rode também `.venv\Scripts\python.exe -m pip install six`.
+2. **CLI do Kaggle no `.venv`** (pacote pequeno): dois cliques em `scripts\kaggle\instalar_kaggle.bat`.
+   Ele roda `.venv\Scripts\python.exe -m pip install kaggle six -c constraints.txt` e confere.
+   Não use `pip install` direto: o `pip.exe` do `.venv` ainda aponta para a pasta antiga
+   (`plugin-otimizacao`) e falha com "Fatal error in launcher"; `python.exe -m pip` funciona.
 3. **Login** (escolha um):
    - **Pelo navegador (mais simples):** `.venv\Scripts\python.exe -m kaggle auth login`. Abre o
      navegador, você autoriza e a credencial fica guardada sozinha.
