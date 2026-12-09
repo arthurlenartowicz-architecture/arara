@@ -1525,3 +1525,30 @@ desviando até ~7°. Regra: nenhum critério muda; o que é diagnóstico fica ma
   em 0,25b), |ρ − 1| 0,71%. Antes: 12,0% / 30,04% / 0,68%. A correção do gerador não mexe no excesso junto
   ao chão, como esperado: a causa registrada (a turbulência de entrada, ~7u*, leva para baixo uma tensão
   de ~10 u*² e o chão liso do ajuste tira ~1 u*²) não depende de v.
+- **Item 1, AIJ b/10 com o prédio** (gerador novo, ganhos 1 / 1,44 / 2,06, 2 + 12 passagens; total, metades 1ª / 2ª):
+
+  | | v2 | metades | b/10 antigo | alvo |
+  |---|---|---|---|---|
+  | antigo U / V / W | 68 / 89 / 81 | 69–67 / 76–92 / 80–81 | 68 / 91 / 86 | vencer 74 / 94 / 88 |
+  | antigo U em 0,125b / esteira | 78 / 53 | 77 / 54–55 | 75 / 54 | vencer 68 / 56–69 |
+  | Gousseau U / V / W | 62 / 48 / 24 | 63 / 22–60 / 20–23 | 63 / 52 / 30 | vencer 67 / 52 / 35 |
+  | VDI U / V / W | 65 / 82 / 70 | | 67 / 83 / 75 | q ≥ 66 |
+  | X_w/b | 2,27 | 2,45 / 2,03 | 2,02 | 1,4–1,9 |
+
+  - O V uniforme em y das metades caiu de até ±0,026 U_H para ≤ 0,006 U_H. Mesmo assim o V segue
+    instável entre as metades (Gousseau V 22 × 60). Leitura: o que sobra é a esteira, não o túnel inteiro.
+    Com 6 passagens por metade, o V perto do prédio não tem média estável: **não resolvido**.
+  - W caiu nas duas metades (30 → 24 no Gousseau) e X_w ficou mais longo. Não se sabe se é o gerador ou a
+    calibração nova (ganho de v 1,44); b/10 está abaixo do mínimo de Han et al. (b/16).
+  - Velocidade 906 MLUPS (jogo na GPU).
+- **Item 2, diagnóstico do perfil incidente** (mudança de método, não aprovada: a regra é uma calibração
+  só): uma correção da entrada, U_in(z) ← U_in(z)·U_tabela/U_medido no prédio, com o chão e os σ do ajuste
+  original. Portão b/10: U 8,3% (**passa**), σu 28% (**passa**), |ρ − 1| 0,78% (falha).
+- **ρ** (b/10 vazio, 1 passagem de média depois de 2): rms de ρ no tempo 6,3e-4 no meio do túnel (máx.
+  2,8e-3 em x = 4, na zona de forçamento), contra 3σu² ≈ 7e-5 da pressão da turbulência. O ruído é ~9×
+  a pressão física: é acústico, nasce na entrada, e não é inevitável no Mach atual. Tirar a média em y
+  também de u e w (diagnóstico) só baixa ~10% (rms 5,8e-4). Extremo instantâneo 0,5–0,85%; |ρ̄ − 1|
+  máx. 1,9e-3. Precisaria de uma entrada não refletora ou de outra forma de forçamento (não feito).
+- **Item 3, efeito num prédio** (10 × 20 × 25 m, cidade, rápido, 4 direções; informativo): K médio
+  0,300 / 0,327 / 0,344 e velocidade 0,291 / 0,318 / 0,334 m/s com λ = 0,1 / 0,3 / ∞·z_topo.
+- Suíte (2026-12-09): 352 passam, 2 xfail (as setas, 45° e 200°). O teste da cidade passa.
