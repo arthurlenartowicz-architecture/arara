@@ -1557,3 +1557,16 @@ desviando até ~7°. Regra: nenhum critério muda; o que é diagnóstico fica ma
   não mudam (2 passagens no rápido). Consequência: o corte horizontal a 1,5 m deixa de ser igual ao K do
   painel (são simulações com médias diferentes). O teste das setas usa essas passagens e passa
   (45° e 200°); deixou de ser `xfail`. Custo no rápido: ~12 s → ~37 s por direção; no padrão, ~2× o de antes.
+- **Decisão do usuário (2026-12-09): o portão aceita a correção pelo perfil incidente.** Etapa nova
+  `validar_vento_nucleo_aij.py incidente`, entre a calibração e o portão (e também antes do prédio):
+  - Com os ganhos da calibração, roda o túnel vazio e grava U_in ← U_tabela·(U_tabela/U_medido no prédio),
+    ponto a ponto da tabela (`correcao` em `nucleo_aij_vazio_incidente*.json`). **Uma iteração só.**
+  - O topo da tabela não muda (é a escala da grade). O chão (u*, z0) e os σ alvo seguem os da tabela original.
+  - `tunel_warp.tunel_aij(correcao=…)`; o portão e o prédio usam a correção se a etapa rodou.
+  - Critérios do portão sem mudança.
+  - **Portão b/10 com a correção (oficial): U 8,3% (passa), σu 28,1% (passa), |ρ − 1| 0,78% (falha).** Igual
+    bit a bit ao diagnóstico. A 1ª metade da janela sozinha daria U 10,6%.
+  - O `incidente_v2` de b/10 foi copiado do portão anterior sem correção, que é a mesma rodada (mesmos ganhos,
+    sem correção, semente 0).
+  - Fica aberto: o ρ (ruído acústico da entrada; ver acima). O b/16 roda `calibrar → incidente → predio`
+    (`scripts/rodar_vento_b16_v2.ps1`).
