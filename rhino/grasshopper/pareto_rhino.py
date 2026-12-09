@@ -29,7 +29,7 @@ import os
 
 import Rhino.Geometry as rg
 
-RAIZ_PADRAO = r"C:\Users\PC\Documents\plugin-otimizacao"
+RAIZ_PADRAO = r"C:\Users\PC\Documents\arara_framework"
 try:
     RAIZ = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 except NameError:

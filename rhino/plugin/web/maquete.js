@@ -3,7 +3,7 @@
 "use strict";
 (() => {
   const cena = {
-    epw: "C:\\Users\\PC\\Documents\\plugin-otimizacao\\data\\epw\\BRA_PR_Curitiba.838420_INMET.epw",
+    epw: "C:\\Users\\PC\\Documents\\arara_framework\\data\\epw\\BRA_PR_Curitiba.838420_INMET.epw",
     local: { cidade: "Curitiba", estado: "PR", pais: "BRA", lat: -25.43, lon: -49.27, fuso: -3, alt: 908 },
     unidades: "m", mostrar: true, selecionados: 0,
     rotulos: { fachada: { n: 4, area: 76.8 }, vidro: { n: 4, area: 7.2 }, cobertura: { n: 1, area: 48 }, piso: { n: 1, area: 48 },

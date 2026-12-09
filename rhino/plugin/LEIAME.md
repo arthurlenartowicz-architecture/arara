@@ -42,12 +42,12 @@ servidor Python):
 > `.3dm` antigos continuam abrindo (ver `docs/decisoes/identidade-arara.md`).
 
 1. No Rhino 8, digite `GrasshopperDeveloperSettings`, clique em **Add Folder** e escolha
-   `C:\Users\PC\Documents\plugin-otimizacao\rhino\plugin\bin`. OK.
+   `C:\Users\PC\Documents\arara_framework\rhino\plugin\bin`. OK.
 2. Reinicie o Rhino e abra o Grasshopper: aparece a aba **Arara**.
 3. Monte a definição de exemplo (sala + sliders + Otimizar C# + Pareto):
 
    ```
-   _-RunPythonScript "C:\Users\PC\Documents\plugin-otimizacao\rhino\grasshopper\montar_otimizar_cs.py"
+   _-RunPythonScript "C:\Users\PC\Documents\arara_framework\rhino\grasshopper\montar_otimizar_cs.py"
    ```
 
    Cria `rhino/grasshopper/otimizar_cs.gh`. Daí em diante é igual ao `otimizar.gh`.

@@ -3,7 +3,7 @@
 
 No Rhino 8, com o Arara.gha novo carregado (rhino/plugin/LEIAME.md), digite:
 
-    _-RunPythonScript "C:\\Users\\PC\\Documents\\plugin-otimizacao\\rhino\\grasshopper\\conferir_programa.py"
+    _-RunPythonScript "C:\\Users\\PC\\Documents\\arara_framework\\rhino\\grasshopper\\conferir_programa.py"
 
 O script fecha o servidor aberto (o próximo sobe com o código novo), monta uma definição nova
 e salva em resultados/programa_gh/conferir_programa.gh (fora do git). Nada no seu modelo do
@@ -29,7 +29,7 @@ import io
 import os
 import time
 
-RAIZ_PADRAO = r"C:\Users\PC\Documents\plugin-otimizacao"
+RAIZ_PADRAO = r"C:\Users\PC\Documents\arara_framework"
 try:
     _pasta = os.path.dirname(os.path.abspath(__file__))
 except NameError:

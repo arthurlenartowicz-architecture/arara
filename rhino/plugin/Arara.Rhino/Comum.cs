@@ -31,7 +31,7 @@ namespace Arara.Plugin
     /// <summary>Pasta do projeto e subida do servidor Python.</summary>
     public static class Servidor
     {
-        public const string RaizPadrao = @"C:\Users\PC\Documents\plugin-otimizacao";
+        public const string RaizPadrao = @"C:\Users\PC\Documents\arara_framework";
 
         /// <summary>'raiz =' nas opções, ou a 1ª pasta acima de algum candidato (arquivo do plugin, do .gh
         /// ou do .3dm) com CLAUDE.md e src/arara; senão a padrão.</summary>

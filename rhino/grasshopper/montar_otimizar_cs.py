@@ -3,12 +3,12 @@
 do plugin C# (Arara.gha) no lugar do GhPython. Precisa do Arara.gha carregado
 (rhino/plugin/LEIAME.md). No Rhino 8:
 
-    _-RunPythonScript "C:\\Users\\PC\\Documents\\plugin-otimizacao\\rhino\\grasshopper\\montar_otimizar_cs.py"
+    _-RunPythonScript "C:\\Users\\PC\\Documents\\arara_framework\\rhino\\grasshopper\\montar_otimizar_cs.py"
 """
 import io
 import os
 
-RAIZ_PADRAO = r"C:\Users\PC\Documents\plugin-otimizacao"
+RAIZ_PADRAO = r"C:\Users\PC\Documents\arara_framework"
 try:
     _pasta = os.path.dirname(os.path.abspath(__file__))
 except NameError:

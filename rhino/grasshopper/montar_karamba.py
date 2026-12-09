@@ -3,7 +3,7 @@
 
 Como usar (uma vez): no Rhino 8, digite na linha de comando
 
-    _-RunPythonScript "C:\\Users\\PC\\Documents\\plugin-otimizacao\\rhino\\grasshopper\\montar_karamba.py"
+    _-RunPythonScript "C:\\Users\\PC\\Documents\\arara_framework\\rhino\\grasshopper\\montar_karamba.py"
 
 Cria um documento novo com UM componente GhPython (que carrega karamba_validar.py
 do disco a cada execução),
@@ -18,7 +18,7 @@ import Rhino
 import System
 import System.Drawing as sd
 
-RAIZ_PADRAO = r"C:\Users\PC\Documents\plugin-otimizacao"
+RAIZ_PADRAO = r"C:\Users\PC\Documents\arara_framework"
 try:
     RAIZ = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 except NameError:

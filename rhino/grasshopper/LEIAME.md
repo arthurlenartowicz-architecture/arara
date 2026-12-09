@@ -9,7 +9,7 @@ os testes do motor compararem.
 Na linha de comando do Rhino 8:
 
 ```
-_-RunPythonScript "C:\Users\PC\Documents\plugin-otimizacao\rhino\grasshopper\montar_definicao.py"
+_-RunPythonScript "C:\Users\PC\Documents\arara_framework\rhino\grasshopper\montar_definicao.py"
 ```
 
 O script abre o Grasshopper, monta a definição inteira (componente GhPython
@@ -42,7 +42,7 @@ e `exportar`.
 Definição separada e pequena (não mexe na do Ladybug/Honeybee). Uma vez, no Rhino 8:
 
 ```
-_-RunPythonScript "C:\Users\PC\Documents\plugin-otimizacao\rhino\grasshopper\montar_karamba.py"
+_-RunPythonScript "C:\Users\PC\Documents\arara_framework\rhino\grasshopper\montar_karamba.py"
 ```
 
 Cria `validar_karamba.gh` com um único componente GhPython ("Validar Karamba",
@@ -75,7 +75,7 @@ Se algo falhar, copie o painel de log (tem o erro completo).
 2. Uma vez, no Rhino 8:
 
    ```
-   _-RunPythonScript "C:\Users\PC\Documents\plugin-otimizacao\rhino\grasshopper\montar_pareto.py"
+   _-RunPythonScript "C:\Users\PC\Documents\arara_framework\rhino\grasshopper\montar_pareto.py"
    ```
 
    Cria `pareto.gh` com um componente GhPython ("Pareto", código de
@@ -98,7 +98,7 @@ o lado do GH).
 1. Uma vez, no Rhino 8:
 
    ```
-   _-RunPythonScript "C:\Users\PC\Documents\plugin-otimizacao\rhino\grasshopper\montar_otimizar.py"
+   _-RunPythonScript "C:\Users\PC\Documents\arara_framework\rhino\grasshopper\montar_otimizar.py"
    ```
 
    Cria `otimizar.gh`: a "Sala exemplo" (sala do protótipo em Breps, `sala_exemplo.py`),

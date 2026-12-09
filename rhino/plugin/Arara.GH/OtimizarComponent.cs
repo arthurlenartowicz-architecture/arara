@@ -22,7 +22,7 @@ namespace Arara.GH
 {
     public class OtimizarComponent : GH_Component, IHospedeiroPainel
     {
-        const string RaizPadrao = @"C:\Users\PC\Documents\plugin-otimizacao";
+        const string RaizPadrao = @"C:\Users\PC\Documents\arara_framework";
         const string ChaveConfig = "arara.janela";
         static readonly string[] Outras = { "barras", "apoios", "cargas", "secao" };
         static List<string>? metricas;     // cache de GET /metricas

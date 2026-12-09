@@ -3,7 +3,7 @@
 
 Como usar (uma vez): no Rhino 8, digite na linha de comando
 
-    _-RunPythonScript "C:\\Users\\PC\\Documents\\plugin-otimizacao\\rhino\\grasshopper\\montar_definicao.py"
+    _-RunPythonScript "C:\\Users\\PC\\Documents\\arara_framework\\rhino\\grasshopper\\montar_definicao.py"
 
 O script abre o Grasshopper, cria um documento novo com:
   - componente GhPython com o código de exportar_referencias.py
@@ -19,7 +19,7 @@ import System
 import System.Drawing as sd
 
 # ---------------------------------------------------------------- caminhos
-RAIZ_PADRAO = r"C:\Users\PC\Documents\plugin-otimizacao"
+RAIZ_PADRAO = r"C:\Users\PC\Documents\arara_framework"
 try:
     RAIZ = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 except NameError:

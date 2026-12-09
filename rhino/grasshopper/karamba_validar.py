@@ -29,7 +29,7 @@ if sys.platform != "cli" or not hasattr(clr, "Reference"):
     raise RuntimeError("karamba_validar.py precisa do IronPython (componente GhPython do Grasshopper, "
                        "ou a 1ª linha '#! python 2' no Rhino). Use a definição validar_karamba.gh.")
 
-RAIZ_PADRAO = r"C:\Users\PC\Documents\plugin-otimizacao"
+RAIZ_PADRAO = r"C:\Users\PC\Documents\arara_framework"
 CASO_CARGA = "LC0"
 POSICOES = [0.0, 0.25, 0.5, 0.75, 1.0]   # pontos ao longo de cada barra (como o nosso FEM)
 

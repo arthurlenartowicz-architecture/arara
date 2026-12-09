@@ -4,7 +4,7 @@
 Pré-requisitos (rhino/plugin/LEIAME.md, seção 4f4): Arara.Rhino.rhp instalado (arraste o .rhp para
 o Rhino uma vez) e o Arara.gha novo. Abra um ARQUIVO NOVO (metros) e digite:
 
-    _-RunPythonScript "C:\\Users\\PC\\Documents\\plugin-otimizacao\\rhino\\grasshopper\\conferir_painel.py"
+    _-RunPythonScript "C:\\Users\\PC\\Documents\\arara_framework\\rhino\\grasshopper\\conferir_painel.py"
 
 O script só cria geometria de teste dele (layer "Arara conferencia": sala 6 x 8 x 3 m com janelas
 N e S, torre de contexto, praça de entorno e uma caixa para o rótulo automático) e faz, com os
@@ -38,7 +38,7 @@ import rhinoscriptsyntax as rs
 import scriptcontext as sc
 import System
 
-RAIZ_PADRAO = r"C:\Users\PC\Documents\plugin-otimizacao"
+RAIZ_PADRAO = r"C:\Users\PC\Documents\arara_framework"
 try:
     _pasta = os.path.dirname(os.path.abspath(__file__))
 except NameError:

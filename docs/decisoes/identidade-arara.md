@@ -8,7 +8,7 @@
   > evolutionary optimization framework for performance-driven architectural design, integrated into
   > Rhino and Grasshopper
 - Repositório: `github.com/arthurlenartowicz-architecture/arara` (o endereço antigo `plugin-otimizacao`
-  redireciona). A pasta local continua `C:\Users\PC\Documents\plugin-otimizacao` (os caminhos `RAIZ_PADRAO`
+  redireciona). A pasta local passou a ser `C:\Users\PC\Documents\arara_framework` (os caminhos `RAIZ_PADRAO`
   dos roteiros e do C# apontam para ela).
 
 ## Renomeação no código (tudo "Otimiza" → "Arara")

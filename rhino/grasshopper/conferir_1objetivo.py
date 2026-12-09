@@ -3,7 +3,7 @@
 
 No Rhino 8, com o Arara.gha carregado (rhino/plugin/LEIAME.md), digite:
 
-    _-RunPythonScript "C:\\Users\\PC\\Documents\\plugin-otimizacao\\rhino\\grasshopper\\conferir_1objetivo.py"
+    _-RunPythonScript "C:\\Users\\PC\\Documents\\arara_framework\\rhino\\grasshopper\\conferir_1objetivo.py"
 
 O script:
   1. fecha o servidor que estiver aberto (para o próximo subir com o código novo);
@@ -23,7 +23,7 @@ import io
 import os
 import time
 
-RAIZ_PADRAO = r"C:\Users\PC\Documents\plugin-otimizacao"
+RAIZ_PADRAO = r"C:\Users\PC\Documents\arara_framework"
 try:
     _pasta = os.path.dirname(os.path.abspath(__file__))
 except NameError:

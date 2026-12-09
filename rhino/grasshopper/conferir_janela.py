@@ -4,7 +4,7 @@
 No Rhino 8, com o Arara.gha novo carregado (recompile com o Rhino fechado:
 rhino/plugin/LEIAME.md), digite:
 
-    _-RunPythonScript "C:\\Users\\PC\\Documents\\plugin-otimizacao\\rhino\\grasshopper\\conferir_janela.py"
+    _-RunPythonScript "C:\\Users\\PC\\Documents\\arara_framework\\rhino\\grasshopper\\conferir_janela.py"
 
 O script fecha o servidor aberto e monta a sala de exemplo com o Otimizar C# SEM o painel
 'problema' (quem manda é a janela) e com um painel 'opcoes' só com caso/lote/malha
@@ -25,7 +25,7 @@ import io
 import os
 import time
 
-RAIZ_PADRAO = r"C:\Users\PC\Documents\plugin-otimizacao"
+RAIZ_PADRAO = r"C:\Users\PC\Documents\arara_framework"
 try:
     _pasta = os.path.dirname(os.path.abspath(__file__))
 except NameError:

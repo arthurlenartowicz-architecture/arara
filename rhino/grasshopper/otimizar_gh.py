@@ -44,7 +44,7 @@ import System
 import Grasshopper as gh
 from Grasshopper.Kernel.Special import GH_NumberSlider, GH_ValueList
 
-RAIZ_PADRAO = r"C:\Users\PC\Documents\plugin-otimizacao"
+RAIZ_PADRAO = r"C:\Users\PC\Documents\arara_framework"
 try:
     RAIZ = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 except NameError:

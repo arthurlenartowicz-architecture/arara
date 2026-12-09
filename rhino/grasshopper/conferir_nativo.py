@@ -4,7 +4,7 @@
 Pré-requisitos (rhino/plugin/LEIAME.md): Arara.Rhino.rhp e Arara.gha novos (compilados depois da
 4f5). Abra um ARQUIVO NOVO (metros) e digite:
 
-    _-RunPythonScript "C:\\Users\\PC\\Documents\\plugin-otimizacao\\rhino\\grasshopper\\conferir_nativo.py"
+    _-RunPythonScript "C:\\Users\\PC\\Documents\\arara_framework\\rhino\\grasshopper\\conferir_nativo.py"
 
 O script só cria geometria dele (layer "Arara conferencia nativo": a torre vizinha da sala de exemplo,
 marcada como contexto, e uma caixa marcada como fachada, que o modo nativo deve ignorar) e faz:
@@ -36,7 +36,7 @@ import rhinoscriptsyntax as rs
 import scriptcontext as sc
 import System
 
-RAIZ_PADRAO = r"C:\Users\PC\Documents\plugin-otimizacao"
+RAIZ_PADRAO = r"C:\Users\PC\Documents\arara_framework"
 try:
     _pasta = os.path.dirname(os.path.abspath(__file__))
 except NameError:
