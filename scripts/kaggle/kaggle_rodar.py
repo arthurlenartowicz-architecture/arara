@@ -3,7 +3,7 @@
 Rode da raiz do projeto, com o Python do .venv (precisa do pacote `kaggle` e do login; ver LEIAME.md):
 
     .venv\\Scripts\\python.exe scripts\\kaggle\\kaggle_rodar.py enviar --preset verificar --esperar
-    .venv\\Scripts\\python.exe scripts\\kaggle\\kaggle_rodar.py enviar --preset b16 --esperar
+    .venv\\Scripts\\python.exe scripts\\kaggle\\kaggle_rodar.py enviar --preset b16-predio --esperar
     .venv\\Scripts\\python.exe scripts\\kaggle\\kaggle_rodar.py enviar ^
         --gpu0 "scripts/validar_vento_nucleo_aij.py calibrar --passo 0.625" ^
         --gpu0 "scripts/validar_vento_nucleo_aij.py predio --passo 0.625" ^
@@ -47,9 +47,12 @@ PULAR = {"__pycache__", ".pytest_cache", "cache"}
 PRESETS = {
     # ~15 min: confere GPU, torch, Warp e os testes do núcleo; mede MLUPS na outra T4.
     "verificar": [["pytest testes/test_vento_nucleo.py -q"], ["scripts/medir_vento_nucleo.py"]],
-    # b/16 inteiro (o mesmo do rodar_vento_b16.ps1): ~2,6 h na 5070, estimado ~5-6 h numa T4.
-    "b16": [["scripts/validar_vento_nucleo_aij.py calibrar --passo 0.625",
-             "scripts/validar_vento_nucleo_aij.py predio --passo 0.625"], []],
+    # Medido em 2026-12-09: uma T4 faz ~450-470 MLUPS (a 5070 ~2000), ~4,4x mais lenta.
+    # b/16: só o prédio (99 min na 5070 -> ~7,5 h), usando a calibração que já está no PC
+    # (resultados/vento/nucleo_aij_vazio_calibrar_b16.json, levada junto com o código).
+    "b16-predio": [["scripts/validar_vento_nucleo_aij.py predio --passo 0.625"], []],
+    # Calibração b/16 sozinha (56 min na 5070 -> ~4 h). As duas juntas (~11,5 h) não cabem em 12 h.
+    "b16-calibrar": [["scripts/validar_vento_nucleo_aij.py calibrar --passo 0.625"], []],
 }
 
 
@@ -89,6 +92,8 @@ def empacotar(destino: Path) -> str:
             arquivos += [f for f in sorted(p.rglob("*"))
                          if f.is_file() and not PULAR & set(f.relative_to(RAIZ).parts)
                          and f.suffix not in (".pyc", ".pt")]
+    # resultados pequenos de que os scripts dependem (calibrações do túnel vazio)
+    arquivos += sorted((RAIZ / "resultados" / "vento").glob("nucleo_aij_vazio_*.json"))
     with zipfile.ZipFile(arq, "w", zipfile.ZIP_DEFLATED) as z:
         for f in arquivos:
             rel = f.relative_to(RAIZ).as_posix()

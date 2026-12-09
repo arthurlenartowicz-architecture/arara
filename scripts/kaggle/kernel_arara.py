@@ -71,7 +71,9 @@ def instalar() -> None:
         raise SystemExit("Falhou a instalação do warp-lang/numpy/scipy/pytest")
     # XLB como no PC (5.0): sem checar dependências, porque ele pede warp < 1.20. Só os testes
     # antigos (lbm.py, casos.py) usam; o núcleo próprio não precisa dele.
+    # O pacote xlb importa jax, matplotlib (já na imagem), nvtx, trimesh e pyvista logo no import.
     rodar(pip + ["--no-deps", "xlb==0.3.2"])
+    rodar(pip + restr + ["nvtx", "trimesh", "pyvista"])
     rodar([sys.executable, "-c",
            "import torch, warp as wp; wp.init(); "
            "print('torch', torch.__version__, '| cuda', torch.version.cuda, '|', "
@@ -129,7 +131,8 @@ def main() -> None:
     origem = achar_codigo()
     log(f"código de {origem} em {CODIGO}")
     (SAIDA / "resultados").mkdir(exist_ok=True)
-    if (CODIGO / "resultados").exists():
+    if (CODIGO / "resultados").exists():       # .json levados do PC (ex.: a calibração)
+        shutil.copytree(CODIGO / "resultados", SAIDA / "resultados", dirs_exist_ok=True)
         shutil.rmtree(CODIGO / "resultados")
     (CODIGO / "resultados").symlink_to(SAIDA / "resultados")   # o que os scripts gravam já fica salvo
     instalar()

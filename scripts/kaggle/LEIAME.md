@@ -1,8 +1,9 @@
 # Rodar o vento na GPU grátis do Kaggle
 
 O Kaggle empresta **2 × T4 (16 GB cada)** por até **12 h por sessão** e **~30 h por semana** (a cota
-reinicia no sábado, 00:00 UTC = sexta 21 h em Brasília). Cada T4 é ~2× mais lenta que a RTX 5070 no
-LBM (estimativa pela banda de memória: 320 contra 670 GB/s), mas são duas, e o seu PC fica livre.
+reinicia no sábado, 00:00 UTC = sexta 21 h em Brasília). Medido em 2026-12-09 (`--preset verificar`):
+cada T4 faz **~450-470 MLUPS** no núcleo (a RTX 5070 ~2000), ou seja **~4,4× mais lenta**. Compensa
+para testes e rodadas de até ~2,5 h no PC (≈ 11 h lá); o PC fica livre e as duas T4 rodam juntas.
 Avaliação completa (dez/2026): limites, compatibilidade e alternativas pagas estão na conversa da
 thread "Avaliar Kaggle para rodar o CFD".
 
@@ -38,7 +39,8 @@ Da raiz do projeto:
 | comando | o que faz |
 |---|---|
 | `... kaggle_rodar.py enviar --preset verificar --esperar` | **Faça este primeiro** (~15 min): testes do núcleo numa T4 e MLUPS na outra. Mostra se torch e Warp funcionam lá e a velocidade real. |
-| `... kaggle_rodar.py enviar --preset b16 --esperar` | o b/16 inteiro (calibrar + prédio), como o `rodar_vento_b16.ps1`. |
+| `... kaggle_rodar.py enviar --preset b16-predio --esperar` | o prédio em b/16 (~7,5 h lá) com a calibração b/16 que já está no PC. |
+| `... kaggle_rodar.py enviar --preset b16-calibrar` | só a calibração b/16 (~4 h lá). Calibrar + prédio juntos (~11,5 h) não cabem. |
 | `... kaggle_rodar.py enviar --gpu0 "CMD" --gpu1 "CMD"` | comandos à escolha; repita `--gpu0` para enfileirar na mesma T4. |
 | `... kaggle_rodar.py status` / `log` / `esperar` | situação, saída do notebook, esperar terminar. |
 | `... kaggle_rodar.py baixar` | traz `resultados/`, `logs/` e `resumo.json` para `resultados\kaggle\<data-hora>\`. |
@@ -65,5 +67,6 @@ fechar o terminal e usar `status`/`baixar` depois. A rodada continua no Kaggle m
 
 - 12 h por sessão: rodadas mais longas (malha fina) precisariam de checkpoint, que o núcleo ainda não tem.
 - Os arquivos só ficam guardados na pasta de saída de cada versão; o resto some ao fim da sessão.
-- Uma rodada que precise do resultado de outra (ex.: `predio` depois de `calibrar`) vai na mesma fila.
+- Uma rodada que precise do resultado de outra (ex.: `predio` depois de `calibrar`) vai na mesma fila,
+  ou a calibração vem do PC: o envio leva junto os `resultados/vento/nucleo_aij_vazio_*.json`.
 - Os resultados baixados ficam em `resultados/` (fora do git), como os do PC.
