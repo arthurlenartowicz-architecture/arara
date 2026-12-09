@@ -51,11 +51,13 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("etapa", choices=["calibrar", "portao", "predio"])
     ap.add_argument("--passo", type=float, default=None, help="m por célula (padrão: o do nível; 0.625 = b/16)")
+    ap.add_argument("--rotulo", default="", help="sufixo extra dos arquivos (ex.: _v2), para não sobrescrever rodadas antigas")
+    ap.add_argument("--passagens", type=float, default=None, help="predio: passagens no total (padrão 14 = 2 + 12)")
     ap.add_argument("--de-novo-das-medias", action="store_true", help="predio: só refaz o pós-processamento")
     a = ap.parse_args()
     etapa = a.etapa
     sys.stdout.reconfigure(encoding="utf-8")
-    suf = "" if a.passo is None else f"_b{round(10.0 / a.passo)}"          # b = 10 m
+    suf = ("" if a.passo is None else f"_b{round(10.0 / a.passo)}") + a.rotulo     # b = 10 m
     SAIDA.mkdir(parents=True, exist_ok=True)
     if etapa == "calibrar":
         r = tunel_warp.tunel_vazio_aij((1.0, 1.0, 1.0), passo=a.passo)
@@ -77,7 +79,8 @@ if __name__ == "__main__":
                  "rho_min": m.get("rho", (float("nan"),) * 2)[0], "rho_max": m.pop("rho", (float("nan"),) * 2)[1],
                  **tunel_warp.pos_predio(tunel_warp.tunel_aij(predio=True, passo=a.passo), m)}
         else:
-            r = tunel_warp.tunel_predio_aij(tuple(cal["ganhos_novos"]), salvar=arq, passo=a.passo)
+            extra = {} if a.passagens is None else {"passagens": a.passagens}
+            r = tunel_warp.tunel_predio_aij(tuple(cal["ganhos_novos"]), salvar=arq, passo=a.passo, **extra)
         if "divergiu" not in r:
             r["notas"] = {h: tunel_warp.notas(r["pontos"], h) for h in ("total", "metade1", "metade2")}
             r["X_w_b"] = {h: tunel_warp.recolamento(np.asarray(r["eixo_x_b"]), np.asarray(r["eixo_U"][h]))

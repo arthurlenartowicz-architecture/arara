@@ -52,8 +52,7 @@ def test_lawson_contra_conta_a_mao():
     assert lawson.metricas(K2, setor, v10)["lawson_inseguro"] == pytest.approx(100 / 3)
 
 
-@pytest.mark.parametrize("terreno", ["campo", pytest.param("cidade", marks=pytest.mark.xfail(
-    reason="cidade (z0 = 1 m): K 0,31–0,32 contra 0,382, −17%; critério ±15% falhou; aceito pelo usuário em 2026-12-08 (5-vento-ia.md, diagnóstico rápido × padrão)", strict=False))])
+@pytest.mark.parametrize("terreno", ["campo", "cidade"])
 def test_k_sem_predio_segue_a_lei_log(terreno):
     """Terreno sem prédio, com o comprimento de mistura junto ao chão: K a 1,5 m = ln((1,5 + z0)/z0) / ln((10 + z0)/z0) do perfil de entrada,
     ±15% (o perfil se desenvolve junto ao chão; ver o AIJ vazio)."""

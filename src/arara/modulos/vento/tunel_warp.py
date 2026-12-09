@@ -21,6 +21,7 @@ RE_H = 1e5
 CS = 0.10
 ZONA_XC, ZONA_SIGMA = 8.0, 2.0        # células [sem fonte]
 ESPONJA_H = 3.0                       # comprimento da esponja, em H [sem fonte]
+V_SEM_MEDIA_Y = True                  # tira o modo uniforme em y de v' (5-vento-ia.md, falhas aceitas)
 MAX_CELULAS = 60_000_000              # núcleo: 110 B/célula + médias (12 GB na RTX 5070)
 
 
@@ -68,7 +69,8 @@ def preparar(t: dominio.Tunel, ganhos=(1.0, 1.0, 1.0), semente: int = 0, re_h: f
     sig = [torch.as_tensor(s, dtype=torch.float32).to(dev) * g for s, g in zip(alvo["sig"], ganhos)]
     uw = torch.as_tensor(alvo["uw"], dtype=torch.float32).to(dev)
     ger = entrada.Gerador(ny, nz, sig, uw, alvo["T"].to(dev) / 2.0,   # atualiza por par
-                          alvo["l_yz"], alvo["l_yz"], alvo["janela"].to(dev), semente, dev)
+                          alvo["l_yz"], alvo["l_yz"], alvo["janela"].to(dev), semente, dev,
+                          v_sem_media_y=V_SEM_MEDIA_Y)
     escala = u.to(dev).view(1, 1, -1)
     sim.zona_forca(ZONA_XC, ZONA_SIGMA)
     vista = sim.du_torch()
@@ -248,17 +250,21 @@ def notas(pontos: dict, nome: str = "total") -> dict:
 
 
 Z_PEDESTRE = 1.5
+# λ do comprimento de mistura do módulo, em z_topo. Era 0,1 (Blackadar, ~0,6H). Sem teto, l = κ(z + z0) é o
+# único compatível com a entrada log de tensão constante (Richards & Hoxey 1993): com o teto o perfil não
+# fica em equilíbrio e a cidade perdia 17% do K a 1,5 m (5-vento-ia.md, correções das falhas aceitas).
+MISTURA_LAMBDA = math.inf
 
 
 def simular_media(t: dominio.Tunel, passagens: float = 3.0, transiente: float = 1.0, intervalo: int = 10,
                   semente: int = 0, campo3d: bool = False) -> dict[str, torch.Tensor]:
     """Médias no tempo de um túnel do módulo vento: "K" (nx, ny) a 1,5 m = |ū horizontal| ÷ velocidade do
     perfil de entrada a 10 m, e "rho" (nx, ny, nz) ρ médio. Chão log com o z0 do terreno (forma de
-    parede rugosa, ln((z + z0)/z0)), entrada log com turbulência sintética, comprimento de mistura junto ao chão com
-    λ = 0,1·z_topo. Com `campo3d` (5a6, visualização) também "u" (nx, ny, nz, 3) ū ÷ u_ref e "u_inst" (o
+    parede rugosa, ln((z + z0)/z0)), entrada log com turbulência sintética, comprimento de mistura
+    l = κ(z + z0) sem o teto de Blackadar (`MISTURA_LAMBDA`). Com `campo3d` (5a6, visualização) também "u" (nx, ny, nz, 3) ū ÷ u_ref e "u_inst" (o
     último instante ÷ u_ref), em float32; a simulação e as outras saídas não mudam."""
     t.chao = "rugoso"
-    sim, _ = preparar(t, (1.0, 1.0, 1.0), semente, mistura=0.1 * t.z_topo / t.passo)
+    sim, _ = preparar(t, (1.0, 1.0, 1.0), semente, mistura=MISTURA_LAMBDA * t.z_topo / t.passo)
     nx, ny, nz = t.forma
     passagem = int(math.ceil(nx / float(t.perfil(t.altura))))
     sim.avancar(int(passagem * transiente) // 2 * 2)

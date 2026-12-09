@@ -1449,3 +1449,79 @@ Fica para depois a 5a4 (UTCI com vento local); a ordem foi escolha do usuário.
   - Correção em `Arara.Rhino/Estado.cs`: a página recebe o catálogo assim que ele existir, venha de onde
     vier. Sem teste automático (é o laço da interface do Rhino); compilado sem erros.
   - Contorno sem recompilar: fechar e reabrir o painel.
+
+## Correção das 4 falhas aceitas (pedido do usuário, 2026-12-09; fixado antes das rodadas de validação)
+Falhas aceitas em 08/12: (1) AIJ caso A, V instável, X_w/b 1,98 e q_U < 0,85; (2) portão do perfil
+junto ao chão no túnel vazio (marco 3); (3) K a 1,5 m na cidade sem prédio −17%; (4) setas do rápido
+desviando até ~7°. Regra: nenhum critério muda; o que é diagnóstico fica marcado como diagnóstico.
+
+### Diagnóstico (2026-12-09; só diagnóstico, antes de mudar código)
+- **Modo uniforme em y do gerador (itens 1 e 4).**
+  - Nas médias do b/16 (`nucleo_aij_predio_medias_b16.pt`), o V médio em todo o y, longe do prédio, é
+    −0,008 a −0,021 U_H na 1ª metade e +0,010 a +0,017 na 2ª, igual a montante, na esteira e nas faixas
+    laterais. O escoamento inteiro escorrega de lado e troca de sentido entre as metades.
+  - O gerador sozinho (sem LBM): a média em y de v' de cada camada tem rms de 0,44–0,49 σv, com tempo de
+    correlação de 200–500 pares de passos. O túnel é periódico em y e nada freia um v uniforme em y, a
+    não ser o chão. A força o injeta e ele se acumula.
+  - Setas no rápido (campo, túnel vazio, 45°, 2 passagens): desvio médio entre ¼ e ½ do túnel −3,7°
+    (semente 0) e −4,8° (semente 1).
+- **Cidade sem prédio (item 3).** Rápido, H = 25 m, entre ¼ e ½ do túnel: a 1ª camada fica a 0,84 da lei
+  log e a 2ª a 0,98; a tensão do chão é 0,97 u*². No padrão o perfil inteiro fica 4–8% abaixo, e a
+  1ª camada 21% abaixo. A tensão resolvida junto ao chão é < 0,3 u*²: quem leva a tensão é o comprimento
+  de mistura. Com o teto de Blackadar (λ = 0,1·z_topo), ν_t = l²|S| fica menor que κu*(z + z₀) acima de
+  poucos metros, e a entrada log (tensão constante) não é equilíbrio do modelo (Richards & Hoxey 1993;
+  Blocken et al. 2007): o perfil se desenvolve ao longo do túnel.
+  - A interpolação linear da própria lei log entre as camadas 1 e 2 dá 0,369 contra 0,382 (−3,4%): é parte
+    do erro, e não muda (é a regra do K).
+
+### Mudanças (fixadas antes de rodar)
+1. **Gerador** (`entrada.Gerador`, opção `v_sem_media_y`, ligada no `tunel_warp`): tira de v' a média em y
+   de cada camada e multiplica por 1/√(1 − (Σb)²/ny), o que mantém σv (b = filtro em y). Só v: u e w
+   ficam como estavam (o modo uniforme deles não se acumula: u sai pela saída, w é barrado pelo chão e
+   pelo topo). Vale para o AIJ e para o módulo. O caminho antigo do XLB não muda.
+2. **Módulo vento:** comprimento de mistura sem o teto de Blackadar, l = κ(z + z₀) (λ = ∞), o único
+   compatível com a entrada log. O AIJ não usa o comprimento de mistura e não muda. **Atenção:** este
+   valor foi escolhido depois de uma varredura de λ no rápido/cidade (diagnóstico abaixo), e só depois
+   conferido nos 3 terrenos × 2 níveis; não foi fixado antes de rodar. O λ = 0,1·z_topo era do plano
+   aprovado na 5a3: a troca é decisão do usuário (proposta no PR). Os números de K, UTCI local e
+   ventilação registrados antes desta data são com λ = 0,1·z_topo.
+3. AIJ: a calibração única é refeita (o gerador mudou), pela mesma regra. Motivo: mudança numérica, não
+   ajuste de nota.
+
+### Resultados (2026-12-09)
+- **Item 4, setas** (rápido, campo, túnel vazio, 45°; 200° dá os mesmos números; máximo e média dos 25 pontos
+  da caixa do teste, sementes 0 / 1 / 2):
+
+  | média no tempo | sem a correção | com a correção |
+  |---|---|---|
+  | 2 passagens (o nível) | 7,3 / 6,6 / 4,2° | 4,3 / 1,5 / 3,7° |
+  | 4 passagens | — | 1,3 / 0,7 / 2,9° |
+  | 8 passagens | 2,5° (5a6) | 0,3 / 1,1 / 1,2° |
+  | 16 passagens | — | 0,2 / 0,7 / 1,2° |
+
+  - O desvio médio entre ¼ e ½ do túnel cai de −3,7 / −4,8 / +0,4° para +0,25 / +0,09 / −0,14°.
+  - O que sobra com 2 passagens é amostragem: σv/U a 1,5 m ≈ 0,2 (≈ 11°), e 2 passagens dão ~4–5
+    amostras independentes nessa altura, então ~5° de rms. A correção tira o viés; com 2 passagens o
+    critério de 2° segue fora de alcance. Com 8 passagens passa nas 3 sementes.
+  - O teste segue `xfail` até o usuário decidir as passagens da simulação da visualização (custo:
+    ~12 s → ~37 s por direção no rápido).
+- **Item 3, K sem prédio** (H = 25 m, 3 passagens, com as duas mudanças; K a 1,5 m no meio do túnel × lei log):
+
+  | terreno | rápido | padrão | lei | desvio (rápido / padrão) | rápido ÷ padrão |
+  |---|---|---|---|---|---|
+  | campo | 0,660 | 0,665 | 0,676 | −2,4 / −1,6% | −0,8% |
+  | subúrbio | 0,431 | 0,439 | 0,455 | −5,3 / −3,5% | −1,8% |
+  | cidade | 0,366 | 0,371 | 0,382 | −4,2 / −2,9% | −1,3% |
+
+  - Antes: cidade −18 / −17%. Agora os 3 terrenos passam ±15% nos 2 níveis, e rápido × padrão fica ≤ 10%.
+  - Diagnóstico de λ (rápido, cidade): λ = 0,1 / 0,3 / 1 / ∞·z_topo → K 0,318 / 0,348 / 0,361 / 0,366.
+  - Efeito colateral: acima da 2ª camada o perfil fica 2–6% acima da lei (antes 1–2%, no rápido).
+  - O teste da cidade deixa de ser `xfail`.
+- **AIJ b/10, calibração única refeita** (gerador novo): razões σ u / v / w = 0,78 / 0,69 / 0,48; ganhos
+  1 / 1,44 / 2,06 (antes 1 / 1,26 / 2,13). O σv medido cai porque o modo uniforme não conta mais.
+  - Velocidade: 851 MLUPS na calibração e 662 no portão. Não é comparável às rodadas antigas: um jogo
+    dividia a GPU nessa hora.
+- **Item 2, portão b/10 com o gerador novo: falha igual.** U 12,2% (+12% em 0,25b e 0,5b), σu 31% (1,31
+  em 0,25b), |ρ − 1| 0,71%. Antes: 12,0% / 30,04% / 0,68%. A correção do gerador não mexe no excesso junto
+  ao chão, como esperado: a causa registrada (a turbulência de entrada, ~7u*, leva para baixo uma tensão
+  de ~10 u*² e o chão liso do ajuste tira ~1 u*²) não depende de v.
