@@ -197,6 +197,28 @@ def test_gerador_de_turbulencia():
     assert r["corr_y"] == pytest.approx(math.exp(-math.pi / 4), abs=0.03)
 
 
+def test_gerador_sem_o_modo_uniforme_de_v():
+    """`v_sem_media_y`: a média em y de v' é zero em cada camada e cada passo; σv, σu, σw e u'w' continuam
+    os pedidos (±5%). Túnel estreito (128 células, escala 16: o modo uniforme leva ~25% da variância)."""
+    from arara.modulos.vento.entrada import Gerador
+
+    ny, nz = 128, 24
+    g = Gerador(ny, nz, (2.0, 1.5, 1.0), -1.0, 20, 16.0, 4.0, 1.0, semente=5, device="cpu", v_sem_media_y=True)
+    soma = torch.zeros(4, dtype=torch.float64)
+    n = 0
+    for k in range(8000):
+        u = g.passo().double()
+        assert float(u[1].mean(0).abs().max()) < 1e-5
+        if k % 10 == 0:
+            soma += torch.stack([u[0].square().mean(), u[1].square().mean(), u[2].square().mean(),
+                                 (u[0] * u[2]).mean()])
+            n += 1
+    var_u, var_v, var_w, uw = (soma / n).tolist()
+    assert var_v == pytest.approx(2.25, rel=0.05)
+    assert var_u == pytest.approx(4.0, rel=0.05) and var_w == pytest.approx(1.0, rel=0.05)
+    assert uw == pytest.approx(-1.0, rel=0.05)
+
+
 def test_forca_da_turbulencia_exata():
     """A força da turbulência no plano: ρ igual e quantidade de movimento + ρ·U·u' exata; nada na
     camada fantasma nem no topo (a média de u' no tempo é zero: teste do gerador)."""

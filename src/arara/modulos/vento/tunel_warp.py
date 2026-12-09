@@ -19,8 +19,12 @@ from arara.modulos.vento.nucleo import KAPPA, Contornos, Simulacao
 
 RE_H = 1e5
 CS = 0.10
-ZONA_XC, ZONA_SIGMA = 8.0, 2.0        # células [sem fonte]
+ZONA_SIGMA_H, ZONA_SIGMA_MIN = 0.3, 2.0   # σ da zona de força: 0,3H, no mínimo 2 células; centro em 4σ
+                                          # (antes 2 células fixas; mais larga = menos ruído de ρ) [sem fonte]
 ESPONJA_H = 3.0                       # comprimento da esponja, em H [sem fonte]
+V_SEM_MEDIA_Y = True                  # tira o modo uniforme em y de v' (5-vento-ia.md, falhas aceitas)
+# entrada sem eco (5-vento-ia.md, "vento mais realista", item 1): ρ_ref com constante de 20 000 passos
+SEM_ECO = 5e-5
 MAX_CELULAS = 60_000_000              # núcleo: 110 B/célula + médias (12 GB na RTX 5070)
 
 
@@ -34,7 +38,8 @@ def ajuste_log(d: dict) -> tuple[float, float]:
 
 
 def preparar(t: dominio.Tunel, ganhos=(1.0, 1.0, 1.0), semente: int = 0, re_h: float = RE_H,
-             cs: float = CS, mistura: float | None = None) -> tuple[Simulacao, dict]:
+             cs: float = CS, mistura: float | None = None,
+             sem_eco: float | None = None) -> tuple[Simulacao, dict]:
     """Simulação pronta (perfil em todo o túnel, gerador ligado). `ganhos` multiplicam σu, σv, σw do
     alvo (u'w' não muda)."""
     from arara.modulos.vento import entrada
@@ -47,7 +52,7 @@ def preparar(t: dominio.Tunel, ganhos=(1.0, 1.0, 1.0), semente: int = 0, re_h: f
     alvo = entrada.alvo(t)
     if d is not None:                                            # perfil medido (AIJ)
         esc = dominio.U_TOPO / float(d["U"][-1])                 # m/s do túnel → grade
-        u_est, z0_m = ajuste_log(d)
+        u_est, z0_m = d["chao"] if "chao" in d else ajuste_log(d)   # o chão é sempre o da tabela
         u_est *= esc
         tau_topo = (-float(alvo["uw"][-1]), 0.0)                 # −u'w' na última camada de ar
     else:                                                        # lei log do terreno (5a3)
@@ -58,7 +63,8 @@ def preparar(t: dominio.Tunel, ganhos=(1.0, 1.0, 1.0), semente: int = 0, re_h: f
                      topo="tensao", tau_topo=tau_topo)
     L = ESPONJA_H * t.altura / t.passo
     sim = Simulacao(t.forma, nu, solido=t.solido.cpu().numpy(), contornos=cont, cs=cs,
-                    esponja=(nx - L, L), mistura=mistura)
+                    esponja=(nx - L, L), mistura=mistura,
+                    sem_eco=SEM_ECO if sem_eco is None else sem_eco)
     perfil = np.zeros((3, nz), dtype=np.float32)
     perfil[0] = u.numpy()
     sim.impor_entrada(np.broadcast_to(perfil[:, None, :], (3, ny, nz)))
@@ -68,9 +74,11 @@ def preparar(t: dominio.Tunel, ganhos=(1.0, 1.0, 1.0), semente: int = 0, re_h: f
     sig = [torch.as_tensor(s, dtype=torch.float32).to(dev) * g for s, g in zip(alvo["sig"], ganhos)]
     uw = torch.as_tensor(alvo["uw"], dtype=torch.float32).to(dev)
     ger = entrada.Gerador(ny, nz, sig, uw, alvo["T"].to(dev) / 2.0,   # atualiza por par
-                          alvo["l_yz"], alvo["l_yz"], alvo["janela"].to(dev), semente, dev)
+                          alvo["l_yz"], alvo["l_yz"], alvo["janela"].to(dev), semente, dev,
+                          v_sem_media_y=V_SEM_MEDIA_Y)
     escala = u.to(dev).view(1, 1, -1)
-    sim.zona_forca(ZONA_XC, ZONA_SIGMA)
+    sigma = max(ZONA_SIGMA_MIN, ZONA_SIGMA_H * t.altura / t.passo)
+    sim.zona_forca(4.0 * sigma, sigma)
     vista = sim.du_torch()
 
     def forcar():
@@ -83,14 +91,23 @@ def preparar(t: dominio.Tunel, ganhos=(1.0, 1.0, 1.0), semente: int = 0, re_h: f
     return sim, info
 
 
-def tunel_aij(nivel: str = "padrao", predio: bool = False, passo: float | None = None) -> dominio.Tunel:
+def tunel_aij(nivel: str = "padrao", predio: bool = False, passo: float | None = None,
+              correcao=None) -> dominio.Tunel:
     """Túnel do AIJ caso A; vazio por padrão (o mesmo domínio do caso com o prédio). `passo` em m
-    (None = o do nível; 0,625 = b/16)."""
+    (None = o do nível; 0,625 = b/16). `correcao` (um fator por ponto da tabela): perfil de ENTRADA
+    U_in = U_tabela·correcao, para o perfil INCIDENTE no prédio bater com a tabela; o topo e o chão (u*, z0
+    do ajuste log da tabela) não mudam (5-vento-ia.md, correção pelo perfil incidente)."""
     b = aij.B_PADRAO
     v, f = aij.predio(b)
     t = dominio.montar_tunel(v, f, 270.0, nivel, terreno="campo", passo=passo,
                              max_celulas=MAX_CELULAS)
-    t.entrada_dados = aij.entrada_medida(b)
+    d = aij.entrada_medida(b)
+    if correcao is not None:
+        d["chao"] = ajuste_log(d)
+        c = np.asarray(correcao, dtype=np.float64)
+        d["U"] = d["U"].copy()
+        d["U"][:-1] = d["U"][:-1] * c[:-1]
+    t.entrada_dados = d
     if not predio:
         t.solido = torch.zeros_like(t.solido)
     return t
@@ -98,11 +115,11 @@ def tunel_aij(nivel: str = "padrao", predio: bool = False, passo: float | None =
 
 def tunel_vazio_aij(ganhos=(1.0, 1.0, 1.0), passagens: float = 8.0, transiente: float = 2.0,
                     intervalo: int = 10, nivel: str = "padrao", semente: int = 0,
-                    passo: float | None = None) -> dict:
+                    passo: float | None = None, correcao=None) -> dict:
     """Média e desvio de u, v, w (sobre y e tempo) na coluna do centro do prédio, nas metades e no total.
     Velocidades ÷ U_H (a da entrada em z = 2b)."""
     b = aij.B_PADRAO
-    t = tunel_aij(nivel, passo=passo)
+    t = tunel_aij(nivel, passo=passo, correcao=correcao)
     sim, info = preparar(t, ganhos, semente)
     nx, ny, nz = t.forma
     ix = int(round((0.0 - t.origem[0]) / t.passo - 0.5))
@@ -146,12 +163,12 @@ def tunel_vazio_aij(ganhos=(1.0, 1.0, 1.0), passagens: float = 8.0, transiente: 
 
 def tunel_predio_aij(ganhos=(1.0, 1.0, 1.0), passagens: float = 14.0, transiente: float = 2.0,
                      intervalo: int = 10, nivel: str = "padrao", semente: int = 0, salvar=None,
-                     passo: float | None = None) -> dict:
+                     passo: float | None = None, correcao=None) -> dict:
     """AIJ caso A com o prédio: campo médio no tempo nos pontos medidos (espelhados em y), no total e nas
     duas metades, e U médio no eixo (y = 0) a 0,125b para o recolamento. Velocidades ÷ U_H.
     `salvar`: arquivo onde gravar os campos médios (nz, ny, nx, 3) antes do pós-processamento."""
     b = aij.B_PADRAO
-    t = tunel_aij(nivel, predio=True, passo=passo)
+    t = tunel_aij(nivel, predio=True, passo=passo, correcao=correcao)
     pts = aij.pontos()
     xyz = {k: np.stack([p["x_b"] * b, p["y_b"] * b, p["z_b"] * b], 1) for k, p in pts.items()}
     for k, x in xyz.items():
@@ -248,17 +265,21 @@ def notas(pontos: dict, nome: str = "total") -> dict:
 
 
 Z_PEDESTRE = 1.5
+# λ do comprimento de mistura do módulo, em z_topo. Era 0,1 (Blackadar, ~0,6H). Sem teto, l = κ(z + z0) é o
+# único compatível com a entrada log de tensão constante (Richards & Hoxey 1993): com o teto o perfil não
+# fica em equilíbrio e a cidade perdia 17% do K a 1,5 m (5-vento-ia.md, correções das falhas aceitas).
+MISTURA_LAMBDA = math.inf
 
 
 def simular_media(t: dominio.Tunel, passagens: float = 3.0, transiente: float = 1.0, intervalo: int = 10,
                   semente: int = 0, campo3d: bool = False) -> dict[str, torch.Tensor]:
     """Médias no tempo de um túnel do módulo vento: "K" (nx, ny) a 1,5 m = |ū horizontal| ÷ velocidade do
     perfil de entrada a 10 m, e "rho" (nx, ny, nz) ρ médio. Chão log com o z0 do terreno (forma de
-    parede rugosa, ln((z + z0)/z0)), entrada log com turbulência sintética, comprimento de mistura junto ao chão com
-    λ = 0,1·z_topo. Com `campo3d` (5a6, visualização) também "u" (nx, ny, nz, 3) ū ÷ u_ref e "u_inst" (o
+    parede rugosa, ln((z + z0)/z0)), entrada log com turbulência sintética, comprimento de mistura
+    l = κ(z + z0) sem o teto de Blackadar (`MISTURA_LAMBDA`). Com `campo3d` (5a6, visualização) também "u" (nx, ny, nz, 3) ū ÷ u_ref e "u_inst" (o
     último instante ÷ u_ref), em float32; a simulação e as outras saídas não mudam."""
     t.chao = "rugoso"
-    sim, _ = preparar(t, (1.0, 1.0, 1.0), semente, mistura=0.1 * t.z_topo / t.passo)
+    sim, _ = preparar(t, (1.0, 1.0, 1.0), semente, mistura=MISTURA_LAMBDA * t.z_topo / t.passo)
     nx, ny, nz = t.forma
     passagem = int(math.ceil(nx / float(t.perfil(t.altura))))
     sim.avancar(int(passagem * transiente) // 2 * 2)
