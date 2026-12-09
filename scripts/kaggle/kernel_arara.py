@@ -1,0 +1,158 @@
+"""Roda tarefas do Arara numa sessão do Kaggle (GPU T4 x2). Este arquivo é o "notebook" enviado.
+
+Não rode este arquivo no seu PC: quem o usa é o `scripts/kaggle/kaggle_rodar.py`, que troca a linha
+`TAREFA = None` pela tarefa escolhida e envia tudo ao Kaggle.
+
+O que ele faz, em ordem:
+1. mostra as GPUs (nvidia-smi);
+2. acha o código do Arara no dataset privado (`arara_codigo.zip`) e o extrai em /tmp/arara;
+3. instala torch 2.15 cu132 e warp-lang 1.20 com o `constraints.txt` do projeto;
+4. roda as listas de comandos, uma lista por GPU, as duas GPUs ao mesmo tempo
+   (cada lista vê só a sua GPU, como `cuda:0`);
+5. grava tudo em /kaggle/working: `resultados/` (o que os scripts gravam), `logs/` e `resumo.json`.
+   O Kaggle guarda essa pasta com a versão; o `kaggle_rodar.py baixar` traz para o seu PC.
+"""
+import hashlib
+import json
+import os
+import shlex
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import zipfile
+from pathlib import Path
+
+TAREFA = None  # <<TAREFA>> (o kaggle_rodar.py troca esta linha)
+
+ENTRADA = Path("/kaggle/input")
+SAIDA = Path("/kaggle/working")
+CODIGO = Path("/tmp/arara")
+LOGS = SAIDA / "logs"
+MARGEM_S = 15 * 60          # para os comandos 15 min antes do limite, para dar tempo de salvar
+T0 = time.time()
+
+
+def log(msg: str) -> None:
+    print(f"[{time.time() - T0:7.0f} s] {msg}", flush=True)
+
+
+def rodar(cmd: list[str], **kw) -> int:
+    log("$ " + " ".join(cmd))
+    return subprocess.call(cmd, **kw)
+
+
+def achar_codigo() -> Path:
+    """Extrai o zip do dataset (ou copia a pasta, se o Kaggle já o descompactou)."""
+    zips = sorted(ENTRADA.rglob("arara_codigo.zip"))
+    if zips:
+        dados = zips[0].read_bytes()
+        h = hashlib.sha256(dados).hexdigest()[:16]
+        if TAREFA.get("hash") and h != TAREFA["hash"]:
+            log(f"AVISO: o código do dataset ({h}) não é o do envio ({TAREFA['hash']}); "
+                "o Kaggle pode ter montado uma versão antiga do dataset.")
+        with zipfile.ZipFile(zips[0]) as z:
+            z.extractall(CODIGO)
+        return zips[0]
+    for p in ENTRADA.rglob("pyproject.toml"):
+        if (p.parent / "src" / "arara").is_dir():
+            shutil.copytree(p.parent, CODIGO, dirs_exist_ok=True)
+            return p.parent
+    raise SystemExit("Não achei o código do Arara em /kaggle/input (dataset arara-codigo anexado?)")
+
+
+def instalar() -> None:
+    pip = [sys.executable, "-m", "pip", "install", "-q", "--disable-pip-version-check"]
+    restr = ["-c", str(CODIGO / "constraints.txt")]
+    if rodar(pip + ["torch==2.15.0+cu132", "--index-url", "https://download.pytorch.org/whl/cu132"]):
+        raise SystemExit("Falhou a instalação do torch (internet ligada? telefone verificado?)")
+    if rodar(pip + restr + ["warp-lang", "numpy", "scipy", "pytest", "pymoo"]):
+        raise SystemExit("Falhou a instalação do warp-lang/numpy/scipy/pytest")
+    # XLB como no PC (5.0): sem checar dependências, porque ele pede warp < 1.20. Só os testes
+    # antigos (lbm.py, casos.py) usam; o núcleo próprio não precisa dele.
+    rodar(pip + ["--no-deps", "xlb==0.3.2"])
+    rodar([sys.executable, "-c",
+           "import torch, warp as wp; wp.init(); "
+           "print('torch', torch.__version__, '| cuda', torch.version.cuda, '|', "
+           "[torch.cuda.get_device_name(i) for i in range(torch.cuda.device_count())]); "
+           "print('warp', wp.config.version)"], cwd=CODIGO)
+
+
+def montar(cmd: str) -> list[str]:
+    """'scripts/x.py a b' -> python scripts/x.py a b; 'pytest ...' -> python -m pytest ...."""
+    partes = shlex.split(cmd)
+    if partes[0].endswith(".py"):
+        return [sys.executable, "-u"] + partes
+    if partes[0] in ("pytest", "pip"):
+        return [sys.executable, "-m"] + partes
+    if partes[0] == "python":
+        return [sys.executable] + partes[1:]
+    return partes
+
+
+def fila_da_gpu(gpu: int, comandos: list[str], limite: float, resumo: list) -> None:
+    amb = dict(os.environ, CUDA_VISIBLE_DEVICES=str(gpu), PYTHONPATH="src",
+               PYTHONIOENCODING="utf-8", PYTHONUNBUFFERED="1")
+    for k, cmd in enumerate(comandos):
+        reg = {"gpu": gpu, "comando": cmd, "log": f"logs/gpu{gpu}_{k}.log"}
+        resumo.append(reg)
+        resta = limite - time.time()
+        if resta <= 60:
+            reg["situacao"] = "não rodou (sem tempo)"
+            continue
+        t = time.time()
+        log(f"GPU {gpu}: começa '{cmd}' (restam {resta / 3600:.1f} h)")
+        with open(SAIDA / reg["log"], "w", encoding="utf-8") as f:
+            p = subprocess.Popen(montar(cmd), cwd=CODIGO, env=amb, stdout=f, stderr=subprocess.STDOUT)
+            try:
+                reg["codigo_saida"] = p.wait(timeout=resta)
+                reg["situacao"] = "ok" if reg["codigo_saida"] == 0 else "falhou"
+            except subprocess.TimeoutExpired:
+                p.kill()
+                p.wait()
+                reg["situacao"] = "interrompido (limite de tempo)"
+        reg["minutos"] = round((time.time() - t) / 60, 1)
+        log(f"GPU {gpu}: '{cmd}' -> {reg['situacao']} em {reg['minutos']} min")
+        if reg["situacao"] != "ok":
+            for resto in comandos[k + 1:]:
+                resumo.append({"gpu": gpu, "comando": resto, "situacao": "não rodou (anterior falhou)"})
+            return
+
+
+def main() -> None:
+    if TAREFA is None:
+        raise SystemExit("Este arquivo é enviado pelo scripts/kaggle/kaggle_rodar.py; não rode direto.")
+    LOGS.mkdir(parents=True, exist_ok=True)
+    limite = T0 + TAREFA["horas"] * 3600 - MARGEM_S
+    rodar(["nvidia-smi"])
+    origem = achar_codigo()
+    log(f"código de {origem} em {CODIGO}")
+    (SAIDA / "resultados").mkdir(exist_ok=True)
+    if (CODIGO / "resultados").exists():
+        shutil.rmtree(CODIGO / "resultados")
+    (CODIGO / "resultados").symlink_to(SAIDA / "resultados")   # o que os scripts gravam já fica salvo
+    instalar()
+
+    uso = open(LOGS / "gpu_uso.csv", "w")
+    monitor = subprocess.Popen(
+        ["nvidia-smi", "--query-gpu=timestamp,index,utilization.gpu,memory.used,temperature.gpu,"
+         "clocks.sm,power.draw", "--format=csv", "-l", "300"], stdout=uso, stderr=subprocess.DEVNULL)
+
+    resumo: list = []
+    filas = [threading.Thread(target=fila_da_gpu, args=(g, cmds, limite, resumo))
+             for g, cmds in enumerate(TAREFA["gpus"]) if cmds]
+    for f in filas:
+        f.start()
+    for f in filas:
+        f.join()
+    monitor.terminate()
+    uso.close()
+
+    final = {"tarefa": TAREFA, "comandos": resumo, "horas_total": round((time.time() - T0) / 3600, 2)}
+    (SAIDA / "resumo.json").write_text(json.dumps(final, indent=2, ensure_ascii=False), encoding="utf-8")
+    log("resumo: " + "; ".join(f"GPU {r['gpu']} {r['comando']} -> {r['situacao']}" for r in resumo))
+
+
+if __name__ == "__main__":
+    main()
