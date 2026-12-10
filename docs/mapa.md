@@ -45,7 +45,7 @@ Compilar (Rhino fechado): `dotnet build rhino\plugin\Arara.GH -c Release` → `r
   Tudo: `.venv\Scripts\python.exe -m pytest` (~70 s).
 - `scripts/`: `conferir_*.py` (comparam o que o Rhino gravou com a conta em Python), `gerar_ref_*.py`
   (gabaritos com o Ladybug Tools/EnergyPlus), `otimizar_exemplo.py`, `medir_nativo.py` (4f5: sala 48 × 20 nativa),
-  `check_gpu.py`; vento no núcleo: `validar_vento_nucleo_aij.py` (calibrar | portao | predio, `--passo 0.625` = b/16), `rodar_vento_b16.ps1` (b/16 inteiro, ~3 h), `medir_vento_nucleo.py` (MLUPS e memória).
+  `check_gpu.py`; `nuvem/` (validação final do vento em b/32 numa GPU alugada: `empacotar.py` no PC, `preparar.sh` e `rodar.sh` na máquina, `validar_vento_nuvem.py` retomável com relatório aprovado/reprovado; ver `nuvem/LEIAME.md`); vento no núcleo: `validar_vento_nucleo_aij.py` (calibrar | portao | predio, `--passo 0.625` = b/16), `rodar_vento_b16.ps1` (b/16 inteiro, ~3 h), `medir_vento_nucleo.py` (MLUPS e memória).
 - `constraints.txt`: versões travadas (torch, Warp, numpy); toda instalação usa `pip install -c constraints.txt`.
 - `data/epw/`: arquivo climático de Curitiba. `resultados/`: saídas (fora do git).
 
