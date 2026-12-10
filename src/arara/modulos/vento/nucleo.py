@@ -252,6 +252,46 @@ def _nut_wale(ug: wp.array(dtype=wp.vec3), flag: wp.array(dtype=wp.uint8), n: in
 
 
 @wp.func
+def _dir_fachada(cod: int) -> wp.vec3:
+    """Normal da fachada, apontando para o sólido: 1 −x, 2 +x, 3 −y, 4 +y, 5 −z, 6 +z."""
+    d = wp.vec3(0.0)
+    if cod == 1:
+        d = wp.vec3(-1.0, 0.0, 0.0)
+    elif cod == 2:
+        d = wp.vec3(1.0, 0.0, 0.0)
+    elif cod == 3:
+        d = wp.vec3(0.0, -1.0, 0.0)
+    elif cod == 4:
+        d = wp.vec3(0.0, 1.0, 0.0)
+    elif cod == 5:
+        d = wp.vec3(0.0, 0.0, -1.0)
+    elif cod == 6:
+        d = wp.vec3(0.0, 0.0, 1.0)
+    return d
+
+
+@wp.func
+def _cd(i: int, d: wp.vec3) -> float:
+    return float(_CX[i]) * d[0] + float(_CY[i]) * d[1] + float(_CZ[i]) * d[2]
+
+
+@wp.func
+def _reichardt_utau(U: float, y: float, nu: float) -> float:
+    """u_τ da lei de Reichardt (1951), parede lisa: U/u_τ = ln(1 + κy⁺)/κ + 7,8(1 − e^{−y⁺/11} − (y⁺/11)e^{−y⁺/3}).
+    Newton a partir do limite viscoso (u_τ = √(νU/y), por baixo)."""
+    ut = wp.sqrt(nu * U / y)
+    for _ in range(12):
+        yp = y * ut / nu
+        e11 = wp.exp(-yp / 11.0)
+        e3 = wp.exp(-yp / 3.0)
+        up = wp.log(1.0 + 0.41 * yp) / 0.41 + 7.8 * (1.0 - e11 - (yp / 11.0) * e3)
+        dup = 1.0 / (1.0 + 0.41 * yp) + 7.8 * (e11 / 11.0 - e3 / 11.0 + (yp / 33.0) * e3)
+        ut = ut - (ut * up - U) / (up + yp * dup)
+        ut = wp.max(ut, 1.0e-12)
+    return ut
+
+
+@wp.func
 def _uc(i: int, u: wp.vec3) -> float:
     return 6.0 * _W[i] * (float(_CX[i]) * u[0] + float(_CY[i]) * u[1] + float(_CZ[i]) * u[2])
 
@@ -264,7 +304,8 @@ def _passo(A: wp.array2d(dtype=wp.float32), flag: wp.array(dtype=wp.uint8), nx: 
            u_in: wp.array(dtype=wp.vec3), zona: int, G_x: wp.array(dtype=wp.float32),
            du: wp.array(dtype=wp.vec3), borda: wp.array(dtype=wp.uint8), nr: float,
            rref: wp.array(dtype=wp.float32), wale: int, cw2: float, ug_le: wp.array(dtype=wp.vec3),
-           ug_es: wp.array(dtype=wp.vec3)):
+           ug_es: wp.array(dtype=wp.vec3), fachada: int, fcod: wp.array(dtype=wp.uint8),
+           tauf: wp.array(dtype=wp.vec3)):
     n = wp.tid()
     tipo = int(flag[n])
     if tipo == 1:
@@ -299,6 +340,19 @@ def _passo(A: wp.array2d(dtype=wp.float32), flag: wp.array(dtype=wp.uint8), nx: 
                     fx -= 2.0 * a * float(_CX[i])
                     fy -= 2.0 * a * float(_CY[i])
             uwt = wp.vec3(3.0 * (fx + tau_topo[0]), 3.0 * (fy + tau_topo[1]), 0.0)
+        cod = int(0)
+        dfa = wp.vec3(0.0)
+        uwf = wp.vec3(0.0)
+        if fachada != 0:
+            cod = int(fcod[n])
+            if cod != 0:                              # lei de parede na fachada: parede móvel que impõe τ
+                dfa = _dir_fachada(cod)
+                F = wp.vec3(0.0)
+                for i in range(27):
+                    if _cd(i, dfa) == -1.0:
+                        F -= 2.0 * _ler(A, i, n) * wp.vec3(float(_CX[i]), float(_CY[i]), float(_CZ[i]))
+                F = F - wp.dot(F, dfa) * dfa
+                uwf = 3.0 * (F - tauf[n])
         for i in range(27):
             m = _vizinho(flag, x, y, z, -_CX[i], -_CY[i], -_CZ[i], nx, ny, nz, periodico_x)
             if m >= 0:
@@ -307,6 +361,8 @@ def _passo(A: wp.array2d(dtype=wp.float32), flag: wp.array(dtype=wp.uint8), nx: 
                 ft[i] = _ler(A, i, n) + _uc(i, uwc)
             elif m == -3:
                 ft[i] = _ler(A, i, n) + _uc(i, uwt)
+            elif m == -4 and cod != 0 and _cd(i, dfa) == -1.0:
+                ft[i] = _ler(A, i, n) + _uc(i, uwf)
             else:
                 ft[i] = _ler(A, i, n)
 
@@ -350,6 +406,13 @@ def _passo(A: wp.array2d(dtype=wp.float32), flag: wp.array(dtype=wp.uint8), nx: 
                     fx += 2.0 * fs[i] * float(_CX[i])
                     fy += 2.0 * fs[i] * float(_CY[i])
             uwt = wp.vec3(3.0 * (fx + tau_topo[0]), 3.0 * (fy + tau_topo[1]), 0.0)
+        if cod != 0:
+            F = wp.vec3(0.0)
+            for i in range(27):
+                if _cd(i, dfa) == 1.0:
+                    F += 2.0 * fs[i] * wp.vec3(float(_CX[i]), float(_CY[i]), float(_CZ[i]))
+            F = F - wp.dot(F, dfa) * dfa
+            uwf = 3.0 * (F - tauf[n])
         for i in range(27):
             m = _vizinho(flag, x, y, z, _CX[i], _CY[i], _CZ[i], nx, ny, nz, periodico_x)
             if m >= 0:
@@ -359,7 +422,10 @@ def _passo(A: wp.array2d(dtype=wp.float32), flag: wp.array(dtype=wp.uint8), nx: 
             elif m == -3:
                 _gravar(A, _OP[i], n, fs[i] - _uc(i, uwt))
             elif m == -4:
-                _gravar(A, _OP[i], n, fs[i])
+                if cod != 0 and _cd(i, dfa) == 1.0:
+                    _gravar(A, _OP[i], n, fs[i] - _uc(i, uwf))
+                else:
+                    _gravar(A, _OP[i], n, fs[i])
 
 
 @wp.kernel
@@ -462,6 +528,38 @@ def _chao_log(A: wp.array2d(dtype=wp.float32), flag: wp.array(dtype=wp.uint8), n
 
 
 @wp.kernel
+def _fachada_lei(A: wp.array2d(dtype=wp.float32), flag: wp.array(dtype=wp.uint8), nx: int, ny: int,
+                 g: wp.vec3, u_in: wp.array(dtype=wp.vec3), nu: float, fcod: wp.array(dtype=wp.uint8),
+                 tauf: wp.array(dtype=wp.vec3)):
+    """Depois do passo ímpar: τ = u_τ²·û_t1 em cada célula de fachada, u_τ da lei de Reichardt com a
+    velocidade tangencial instantânea da 2ª célula (y = 1,5) e a direção da 1ª (y = 0,5)."""
+    n = wp.tid()
+    cod = int(fcod[n])
+    if cod == 0:
+        return
+    d = _dir_fachada(cod)
+    yz = (n / nx) % ny + ny * (n / (nx * ny))
+    m1 = _macro_no(A, n, int(flag[n]), u_in[yz], g)
+    u1 = wp.vec3(m1[1], m1[2], m1[3])
+    u1 = u1 - wp.dot(u1, d) * d
+    ns = n - (int(d[0]) + nx * (int(d[1]) + ny * int(d[2])))      # um passo para longe da parede
+    us = u1
+    ys = float(0.5)
+    if ns >= 0 and ns < flag.shape[0] and int(flag[ns]) == 0:
+        ms = _macro_no(A, ns, 0, u_in[yz], g)
+        us = wp.vec3(ms[1], ms[2], ms[3])
+        us = us - wp.dot(us, d) * d
+        ys = 1.5
+    t = wp.vec3(0.0)
+    l1 = wp.length(u1)
+    ls = wp.length(us)
+    if l1 > 0.0 and ls > 0.0:
+        ut = _reichardt_utau(ls, ys, nu)
+        t = (ut * ut / l1) * u1
+    tauf[n] = t
+
+
+@wp.kernel
 def _iniciar(A: wp.array2d(dtype=wp.float32), flag: wp.array(dtype=wp.uint8), nxy: int,
              u_z: wp.array(dtype=wp.vec3), drho: float):
     n = wp.tid()
@@ -500,7 +598,7 @@ class Simulacao:
     def __init__(self, forma, nu: float, solido=None, contornos: Contornos | None = None, cs: float = 0.10,
                  forca=(0.0, 0.0, 0.0), esponja=None, dispositivo: str = "cuda:0",
                  mistura: float | None = None, sem_eco: float = 0.0, sgs: str = "smagorinsky",
-                 cw: float = 0.325):
+                 cw: float = 0.325, fachada: bool = False):
         """`mistura`: λ (células) do comprimento de mistura de Blackadar junto ao chão,
         l(z) = max(C_s, κ(z + z₀)/(1 + κ(z + z₀)/λ)), z₀ do chão log (0 nos outros); None = Smagorinsky
         puro (5-vento-ia.md, 5a3 e diagnóstico rápido × padrão). `sem_eco` > 0: entrada sem eco
@@ -528,6 +626,30 @@ class Simulacao:
         elif c.x != "periodico":
             raise ValueError(f"x: {c.x}")
         self._bandeira = bandeira
+        # lei de parede nas fachadas (item 3): só nas células cujos 9 vizinhos do lado da parede são sólido
+        # (a face plana); quinas, beirais e a fileira junto ao chão ficam com o bounce-back de sempre
+        self.fachada = bool(fachada)
+        self.nu = float(nu)
+        cod = np.zeros((nx, ny, nz), dtype=np.uint8)
+        if self.fachada:
+            sol = bandeira == SOLIDO
+            sol[:, :, 0] = False                    # o chão fantasma é do chão, não da fachada
+            flu = bandeira == 0
+            for k, (eixo, s_) in enumerate(((0, -1), (0, 1), (1, -1), (1, 1), (2, -1), (2, 1)), start=1):
+                viz = np.roll(sol, -s_, axis=eixo)  # sólido na célula vizinha na direção s_
+                plano = np.ones_like(sol)
+                outros = [e for e in (0, 1, 2) if e != eixo]
+                for a_ in (-1, 0, 1):
+                    for b_ in (-1, 0, 1):
+                        plano &= np.roll(np.roll(viz, -a_, axis=outros[0]), -b_, axis=outros[1])
+                cod[flu & plano & (cod == 0)] = k
+            if c.x == "tunel":
+                cod[0], cod[-1] = 0, 0
+        self.n_fachada = int((cod != 0).sum())
+        ncf = self.celulas if self.fachada else 1
+        self.fcod = wp.array(cod.ravel(order="F") if self.fachada else np.zeros(1, np.uint8), dtype=wp.uint8,
+                             device=self.disp)
+        self.tauf = wp.zeros(ncf, dtype=wp.vec3, device=self.disp)
         self.flag = wp.array(bandeira.ravel(order="F"), dtype=wp.uint8, device=self.disp)
         self.borda = wp.zeros(self.celulas, dtype=wp.uint8, device=self.disp)
         wp.launch(_marcar_borda, dim=self.celulas, inputs=[self.flag, nx, ny, nz, int(c.x == "periodico"), self.borda],
@@ -587,6 +709,13 @@ class Simulacao:
         self.passos = 0
         if self.contornos.chao == "log":
             self._chao_log(1.0)                    # filtros partem do estado inicial
+        if self.fachada:
+            self._fachada_lei()
+
+    def _fachada_lei(self):
+        nx, ny, _ = self.forma
+        wp.launch(_fachada_lei, dim=self.celulas, inputs=[self.A, self.flag, nx, ny, self.g, self.u_in, self.nu,
+                                                         self.fcod, self.tauf], device=self.disp)
 
     def _chao_log(self, eps: float):
         nx, ny, nz = self.forma
@@ -626,13 +755,16 @@ class Simulacao:
                 self.g, int(self.zona != 0 or any(v != 0 for v in self.g)), _TIPOS_CHAO[c.chao], wp.vec3(*c.u_chao),
                 self.tau_chao, _TIPOS_TOPO[c.topo], wp.vec3(*c.u_topo), wp.vec2(*c.tau_topo), self.u_in,
                 self.zona, self.G_x, self.du, self.borda, self.sem_eco, self.rho_ref,
-                int(self.sgs == "wale"), self.cw2, (self.ug0, self.ug1)[1 - impar], (self.ug0, self.ug1)[impar]]
+                int(self.sgs == "wale"), self.cw2, (self.ug0, self.ug1)[1 - impar], (self.ug0, self.ug1)[impar],
+                int(self.fachada), self.fcod, self.tauf]
 
     def _par(self):
         for impar in (0, 1):
             wp.launch(_passo, dim=self.celulas, inputs=self._argumentos(impar), device=self.disp)
         if self.contornos.chao == "log":
             self._chao_log(self.eps_filtro)        # a tensão nova vale a partir do próximo passo ímpar
+        if self.fachada:
+            self._fachada_lei()
 
     def _grafo(self, pares: int):
         if pares not in self._grafos:
@@ -661,8 +793,8 @@ class Simulacao:
             for _ in range(pares):
                 self._par()
         if sobra:
-            if self.contornos.chao == "log":
-                raise ValueError("chão log: avance um número par de passos")
+            if self.contornos.chao == "log" or self.fachada:
+                raise ValueError("chão log ou lei de parede nas fachadas: avance um número par de passos")
             wp.launch(_passo, dim=self.celulas, inputs=self._argumentos(self.passos % 2), device=self.disp)
         self.passos += int(passos)
 
@@ -677,7 +809,7 @@ class Simulacao:
         return self.passos
 
     # ----- salvar e retomar (checkpoint) -----
-    _ESTADO = ("A", "rho_ref", "tau_chao", "filt1", "filts", "ug0", "ug1")   # tudo o que os passos mudam
+    _ESTADO = ("A", "rho_ref", "tau_chao", "filt1", "filts", "ug0", "ug1", "tauf")   # tudo o que os passos mudam
 
     def estado(self) -> dict:
         """Cópia em CPU (tensores torch) do que muda com os passos: populações, ρ_ref da entrada sem eco,

@@ -372,3 +372,80 @@ def test_wale_formula_contra_numpy():
         ss, sd = (S * S).sum(), (Sd * Sd).sum()
         ref = 0.325 ** 2 * sd ** 1.5 / (ss ** 2.5 + sd ** 1.25)
         assert saida.numpy()[0] == pytest.approx(ref, rel=1e-3)
+
+
+def _reichardt(yp: float) -> float:
+    import math
+    return math.log(1 + 0.41 * yp) / 0.41 + 7.8 * (1 - math.exp(-yp / 11) - yp / 11 * math.exp(-yp / 3))
+
+
+def test_fachada_canal_com_piso_mascara_segue_a_lei():
+    """Lei de parede nas fachadas (item 3): canal entre piso e teto-máscara (faces normais a z), puxado por g.
+    No regime permanente a tensão em cada parede é g·L/2 (balanço exato) e a velocidade da 2ª célula tem de
+    cair na lei de Reichardt com esse u_τ (y = 1,5 célula)."""
+    import math
+    nu, g, nz = 1e-3, 2.25e-6, 12
+    sol = np.zeros((4, 4, nz), bool)
+    sol[:, :, 1] = sol[:, :, -1] = True
+    sim = Simulacao((4, 4, nz), nu, solido=sol, contornos=Contornos(), cs=0.0, forca=(g, 0.0, 0.0), fachada=True)
+    assert sim.n_fachada == 2 * 16
+    sim.iniciar()
+    sim.avancar(400_000)
+    u = sim.velocidade()[0, 2, 2, :]
+    tw = g * (nz - 3) / 2
+    ut = math.sqrt(tw)
+    assert u[3] == pytest.approx(ut * _reichardt(1.5 * ut / nu), rel=0.01)
+    assert u[-3] == pytest.approx(u[3], rel=1e-3)                     # simétrico
+    assert np.abs(sim.tauf.numpy()).max() == pytest.approx(tw, rel=0.01)
+
+
+@pytest.mark.parametrize("eixo", ["x", "y"])
+def test_fachada_vertical_tensao_pela_lei_e_simetria(eixo):
+    """Faces normais a x e a y: a tensão imposta numa célula do meio é a da lei de Reichardt com a velocidade
+    tangencial da 2ª célula e vai no sentido do escoamento; x e y dão o mesmo (só gira)."""
+    import math
+    nu, g = 1e-3, 2.25e-6
+    forma = (4, 10, 24) if eixo == "y" else (10, 4, 24)
+    sol = np.zeros(forma, bool)
+    if eixo == "y":
+        sol[:, 0] = sol[:, -1] = True
+    else:
+        sol[0] = sol[-1] = True
+    f = (g, 0.0, 0.0) if eixo == "y" else (0.0, g, 0.0)
+    sim = Simulacao(forma, nu, solido=sol, contornos=Contornos(chao="tensao", topo="tensao"), cs=0.0, forca=f,
+                    fachada=True)
+    sim.iniciar()
+    sim.avancar(100_000)
+    c = 0 if eixo == "y" else 1
+    u = sim.velocidade()
+    us = u[c, 2, 2, 12] if eixo == "y" else u[c, 2, 2, 12]           # 2ª célula a partir da parede em 0
+    nx, ny, _ = forma
+    tau = sim.tauf.numpy().reshape(24, ny, nx, 3)[12, 1, 2] if eixo == "y" else \
+        sim.tauf.numpy().reshape(24, ny, nx, 3)[12, 2, 1]
+    ut = math.sqrt(tau[c])
+    assert tau[c] > 0 and abs(tau[1 - c]) < 1e-3 * tau[c] and abs(tau[2]) < 1e-3 * tau[c]
+    assert us == pytest.approx(ut * _reichardt(1.5 * ut / nu), rel=1e-3)
+    test_fachada_vertical_tensao_pela_lei_e_simetria.res = getattr(test_fachada_vertical_tensao_pela_lei_e_simetria,
+                                                                  "res", {}) | {eixo: float(tau[c])}
+    if len(test_fachada_vertical_tensao_pela_lei_e_simetria.res) == 2:
+        r = test_fachada_vertical_tensao_pela_lei_e_simetria.res
+        assert r["x"] == pytest.approx(r["y"], rel=1e-4)
+
+
+def test_fachada_desligada_nao_muda_nada():
+    """Sem `fachada` o passo é o de antes: um prédio no túnel dá o mesmo campo com e sem os campos novos."""
+    forma = (24, 12, 12)
+    sol = np.zeros(forma, bool)
+    sol[8:12, 4:8, 1:6] = True
+    r = []
+    for fach in (False, True):
+        sim = Simulacao(forma, 1e-3, solido=sol, contornos=Contornos(), cs=0.1, forca=(1e-6, 0, 0), fachada=fach)
+        sim.iniciar(u=(0.02, 0, 0))
+        sim.avancar(200)
+        r.append(sim.velocidade())
+    assert np.isfinite(r[1]).all()
+    assert not np.array_equal(r[0], r[1])                               # ligada muda as faces
+    sim = Simulacao(forma, 1e-3, solido=sol, contornos=Contornos(), cs=0.1, forca=(1e-6, 0, 0))
+    sim.iniciar(u=(0.02, 0, 0))
+    sim.avancar(200)
+    assert np.array_equal(sim.velocidade(), r[0])

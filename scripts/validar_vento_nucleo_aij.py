@@ -67,11 +67,13 @@ if __name__ == "__main__":
     ap.add_argument("--rotulo", default="", help="sufixo extra dos arquivos (ex.: _v2), para não sobrescrever rodadas antigas")
     ap.add_argument("--passagens", type=float, default=None, help="predio: passagens no total (padrão 14 = 2 + 12)")
     ap.add_argument("--semente", type=int, default=0, help="predio: semente da turbulência de entrada (ruído entre rodadas)")
+    ap.add_argument("--fachada", action="store_true", help="lei de parede nas fachadas e no teto do prédio")
     ap.add_argument("--sgs", choices=["smagorinsky", "wale"], default=None, help="modelo de submalha do túnel")
     ap.add_argument("--de-novo-das-medias", action="store_true", help="predio: só refaz o pós-processamento")
     a = ap.parse_args()
     if a.sgs is not None:
         tunel_warp.SGS = a.sgs
+    tunel_warp.FACHADA = a.fachada
     etapa = a.etapa
     sys.stdout.reconfigure(encoding="utf-8")
     suf = ("" if a.passo is None else f"_b{round(10.0 / a.passo)}") + a.rotulo     # b = 10 m

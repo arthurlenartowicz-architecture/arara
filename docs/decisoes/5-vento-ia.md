@@ -1672,3 +1672,23 @@ a rodada do Kaggle empacota (pedido do usuário).
   X_w/b 1,92 × 2,10. U fica estável (±1); V e W do Gousseau variam 11–14 pontos e X_w/b ~0,2 só pela
   semente. Com 12 passagens de média, diferenças menores que isso não são ganho. O WALE (−1/0/−1 pontos)
   fica dentro do ruído. Para julgar V e W é preciso média mais longa (item 4) ou várias sementes.
+
+### Item 3 — lei de parede nas fachadas (fixado antes de rodar, 2026-12-10)
+- **Diagnóstico:** nas médias do prédio b/10 (`_v3`) a 1ª célula das faces tem y⁺ ≈ 5–27 (camada de
+  transição). Pela média, o bounce-back com o ν_t de borda dá uma tensão ~5–7× a da lei log. É uma conta
+  grosseira (usa a média, e o teto e as laterais estão em recirculação), mas indica atrito demais nas faces.
+- **Modelo:** parede lisa (o modelo do AIJ é liso), lei de Reichardt (1951) para cobrir y⁺ de 1 a 100+. u_τ por
+  Newton com a velocidade tangencial **instantânea** da 2ª célula (y = 1,5); direção da tensão = a da
+  velocidade tangencial da 1ª célula. Sem filtro no tempo.
+- **Mecanismo:** o mesmo do chão log. Os links que batem na face recebem a correção de parede móvel que
+  impõe a tensão τ (a soma da troca de quantidade de movimento dá exatamente τ).
+- **Onde:** só nas células de fluido cujos 9 vizinhos do lado da face são sólido (o miolo das faces planas:
+  4 fachadas e teto). Quinas, a fileira junto ao chão, a do topo do domínio e beirais ficam com o bounce-back
+  de sempre. Opcional (`fachada=True`, `--fachada`); desligado não muda nada. O ν_t das células de borda
+  continua o de antes, por estabilidade.
+- **Testes:** canal entre piso e teto-máscara puxado por g: tensão = gL/2 e velocidade da 2ª célula na lei de
+  Reichardt (1%). Faces normais a x e a y: τ = lei(u da 2ª célula), no sentido do escoamento; x = y. Desligado:
+  campo igual ao de antes, bit a bit. Retomada do checkpoint exata (`tauf` no estado).
+- **Rodadas (depois da b/16, GPU livre):** prédio b/10 com a calibração `_v3` e `--fachada`, sementes 0 e 1
+  (rótulos `_fach`, `_fachs1`). Comparar com a média das duas sementes do `_v3`. Ganho só se passar do ruído
+  medido (V e W do Gousseau ±11–14 pontos).

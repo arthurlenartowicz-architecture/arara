@@ -58,7 +58,7 @@ def test_retomar_igual_a_rodar_direto(tmp_path, sgs):
     b.avancar(200)
 
     e1, e2 = _tudo(direto), _tudo(b)
-    assert set(e1) == {"A", "rho_ref", "tau_chao", "filt1", "filts", "ug0", "ug1"}
+    assert set(e1) == {"A", "rho_ref", "tau_chao", "filt1", "filts", "ug0", "ug1", "tauf"}
     for n in e1:
         assert np.array_equal(e1[n], e2[n]), n
     assert np.isfinite(e1["A"]).all()
