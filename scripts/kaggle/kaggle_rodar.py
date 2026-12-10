@@ -108,41 +108,54 @@ def empacotar(destino: Path) -> str:
             z.write(f, rel)
             h.update(rel.encode())
             h.update(f.read_bytes())
+        conteudo = h.hexdigest()[:16]
+        z.writestr("arara_envio.json", json.dumps({"conteudo": conteudo}))   # o kernel confere a versão
     print(f"código: {len(arquivos)} arquivos, {arq.stat().st_size / 1e6:.1f} MB")
-    return h.hexdigest()[:16]
+    return conteudo
 
 
-def hash_do_zip(arq: Path) -> str:
-    return hashlib.sha256(arq.read_bytes()).hexdigest()[:16]
+def versao_dataset(u: str) -> tuple[str, int]:
+    r = kaggle("datasets", "status", f"{u}/{DATASET}", "--format", "json(status,current_version_number)",
+               checar=False, capturar=True)
+    try:
+        d = json.loads(r.stdout)
+        return str(d.get("status", "")).lower(), int(d.get("current_version_number") or 0)
+    except (ValueError, TypeError):
+        return "", 0
 
 
 def subir_codigo(u: str, pasta: Path) -> str:
+    """Sobe o código (se mudou) e espera o Kaggle terminar de processar a versão NOVA. Devolve o hash do
+    conteúdo, que o kernel confere (em 2026-12-10 o Kaggle montou a versão antiga: o status já dizia
+    "ready" antes de a nova existir)."""
     conteudo = empacotar(pasta)
     estado = json.loads(ESTADO.read_text(encoding="utf-8")) if ESTADO.exists() else {}
-    hz = hash_do_zip(pasta / "arara_codigo.zip")
     (pasta / "dataset-metadata.json").write_text(json.dumps(
         {"title": "Arara codigo", "id": f"{u}/{DATASET}", "licenses": [{"name": "unknown"}]}),
         encoding="utf-8")
     existe = kaggle("datasets", "status", f"{u}/{DATASET}", checar=False, capturar=True).returncode == 0
     if existe and estado.get("conteudo") == conteudo:
         print("o código não mudou desde o último envio: uso o dataset que já está lá")
-        return estado["zip"]
+        return conteudo
+    _, antes = versao_dataset(u) if existe else ("", 0)
     if existe:
         kaggle("datasets", "version", "-p", str(pasta), "-m",
                f"envio {datetime.now():%Y-%m-%d %H:%M}", "-r", "skip", "-q")
     else:
         kaggle("datasets", "create", "-p", str(pasta), "-r", "skip", "-q")   # privado por padrão
-    for _ in range(60):                                                       # até ~10 min
-        r = kaggle("datasets", "status", f"{u}/{DATASET}", checar=False, capturar=True)
-        if "ready" in r.stdout.lower():
+    for _ in range(90):                                                       # até ~15 min
+        situacao, versao = versao_dataset(u)
+        if versao > antes and "ready" in situacao:
+            print(f"dataset pronto: versão {versao}")
             break
-        print("  dataset ainda processando...", r.stdout.strip())
+        print(f"  dataset processando... (versão {versao}, {situacao or '?'})")
         time.sleep(10)
     else:
-        sys.exit("O dataset não ficou pronto em 10 min; rode o enviar de novo daqui a pouco.")
+        sys.exit("A versão nova do dataset não ficou pronta em 15 min; rode o enviar de novo daqui a pouco.")
+    time.sleep(30)                                     # folga para a versão nova chegar aos notebooks
     TRABALHO.mkdir(parents=True, exist_ok=True)
-    ESTADO.write_text(json.dumps({"conteudo": conteudo, "zip": hz}), encoding="utf-8")
-    return hz
+    ESTADO.write_text(json.dumps({"conteudo": conteudo}), encoding="utf-8")
+    return conteudo
 
 
 def ultimo() -> dict:
@@ -174,11 +187,11 @@ def enviar(a) -> None:
         sys.exit("O Kaggle limita a sessão de GPU a 12 h.")
 
     envio = TRABALHO / "envio"
-    hz = subir_codigo(u, envio / "dataset")
+    conteudo = subir_codigo(u, envio / "dataset")
 
     pk = envio / "kernel"
     pk.mkdir(parents=True, exist_ok=True)
-    tarefa = {"gpus": gpus, "horas": a.horas, "hash": hz, "enviado": f"{datetime.now():%Y-%m-%d %H:%M}"}
+    tarefa = {"gpus": gpus, "horas": a.horas, "conteudo": conteudo, "enviado": f"{datetime.now():%Y-%m-%d %H:%M}"}
     fonte = (AQUI / "kernel_arara.py").read_text(encoding="utf-8")
     linha = "TAREFA = None  # <<TAREFA>> (o kaggle_rodar.py troca esta linha)"
     assert linha in fonte
