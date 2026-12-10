@@ -1642,3 +1642,22 @@ a rodada do Kaggle empacota (pedido do usuário).
   parede, τ fica perto de ½ e o BGK da borda fica instável. Correção (estabilidade, não ajuste de meta): nas
   células de borda (parede, chão, sólido) τ = máx(τ_WALE, τ_Smagorinsky); no miolo, WALE puro. Com isso 20 000
   passos sem divergir. Testes refeitos antes de rodar de novo.
+- **Resultado b/10 (2026-12-10):**
+  - Portão com WALE (calibração própria, ganhos 1 / 1,47 / 2,07): U 8,7% e σu 21,0% passam, ρ 0,48% falha;
+    sem a correção U 9,4%, σu 13,8%. Praticamente igual ao Smagorinsky `_v3` (7,5% / 21,6% / 0,49%).
+  - Prédio, notas do total (antigo U/V/W · Gousseau U/V/W · VDI U/V/W · X_w/b):
+
+    | rodada | antigo | Gousseau | VDI | X_w/b |
+    |---|---|---|---|---|
+    | Smagorinsky v2 (entrada antiga) | 68 / 89 / 81 | 62 / 48 / 24 | 65 / 82 / 70 | 2,27 |
+    | Smagorinsky v3 (entrada sem eco) | 68 / 90 / 86 | 62 / 51 / 30 | 66 / 84 / 72 | 1,92 |
+    | WALE | 68 / 90 / 84 | 61 / 51 / 29 | 66 / 83 / 73 | 2,02 |
+
+  - Metades (V Gousseau): v3 28 / 59, WALE 28 / 58; X_w/b por metade v3 0,05 / 1,84, WALE 2,12 / 1,90. O V
+    continua instável entre metades nas duas.
+  - **Leitura:** em b/10 o modelo de submalha quase não muda nada (diferenças de 1–2 pontos, dentro da
+    variação entre metades). Com C_s = 0,10 o Smagorinsky já é fraco; o erro vem da resolução (10 células
+    na largura do prédio) e da parede das fachadas, não do ν_t. A entrada sem eco (item 1) ajudou mais:
+    W e o Gousseau V e W subiram, X_w/b de 2,27 para 1,92.
+  - **Não adotado como padrão:** o WALE custa ~20–25% a mais sem ganho medido em b/10. Fica como opção
+    (`--sgs wale`). Pode valer em b/16 ou mais fino, onde o filtro é menor; não testado.
