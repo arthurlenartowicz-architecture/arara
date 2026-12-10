@@ -1720,3 +1720,10 @@ a rodada do Kaggle empacota (pedido do usuário).
   continua como antes, até ter uma referência com prédio para ele. Testes do módulo e do túnel: 41 passam.
 - **Prédio b/16 com a lei nas fachadas (fixado antes de rodar):** calibração e correção do `_v3` b/16 (a
   fachada não muda o túnel vazio), 26 passagens (2 + 24), rótulo `_fach`, semente 0.
+- **Resultado do prédio b/16 com a lei nas fachadas (`_b16_fach`, 26 passagens, 3,6 h, 2026-12-10):**
+  - Total: antigo U/V/W 80/90/91 (U_0125 83, U_esteira 69); Gousseau 75/47/41; VDI 78/81/84; X_w/b 1,83.
+  - Metades: Gousseau V 47 / 46, W 50 / 45; X_w/b 1,84 / 1,83. **As metades agora concordam:** a
+    instabilidade do V entre metades (antes 22/60 ou 28/59) some com 12 passagens de média por metade em b/16.
+  - Contra o b/10 com a lei (média das 2 sementes): U antigo 74 → 80, Gousseau U 70 → 75, VDI U 72 → 78,
+    U_esteira 64 → 69, U_0125 74 → 83. A malha mais fina ajuda U de forma clara.
+  - Metas: X_w/b ≤ 1,9 atingida. q_U ≥ 0,85 (U antigo 80) ainda não. Gousseau V e W (47/41) seguem baixos.
