@@ -55,6 +55,23 @@ def test_poiseuille_viscosidade():
     assert rms < 1e-3
 
 
+def test_wale_repouso_e_cisalhamento_puro():
+    """WALE (Nicoud & Ducros 1999): ν_t = 0 em repouso e em cisalhamento puro (o tensor Sd some). Logo o
+    Poiseuille com WALE dá a viscosidade molecular, com a mesma tolerância do teste sem modelo."""
+    sim = Simulacao((8, 4, 8), 0.05, contornos=Contornos(), cs=0.10, sgs="wale")
+    sim.iniciar()
+    sim.avancar(100)
+    assert np.abs(sim.velocidade()).max() < 1e-7
+    g, tau = 1e-6, 0.8
+    sim = Simulacao((4, 1, 33), _nu(tau), contornos=Contornos(chao="parede", topo="parede"), cs=0.10,
+                    forca=(g, 0.0, 0.0), sgs="wale")
+    sim.iniciar()
+    sim.avancar(60_000)
+    curv, rms = _parabola(sim.velocidade()[0, 2, 0, :].astype(np.float64), slice(5, 30))
+    assert curv == pytest.approx(g / _nu(tau), rel=0.015)
+    assert rms < 1e-3
+
+
 def test_paredes_por_mascara_iguais_as_do_dominio():
     a = _canal("parede", "parede", 1e-6, nz=33, passos=4000)
     b = _canal("parede", "parede", 1e-6, nz=34, passos=4000, solido_topo=True)
@@ -326,3 +343,32 @@ def test_notas_perfeitas_e_regras_de_cada_protocolo():
     n = notas(pts)
     assert n["gousseau"]["V"] == 1.0 and n["gousseau"]["W"] == 1.0
     assert n["vdi"]["V"] < 1.0 and n["vdi"]["W"] < 1.0
+
+
+def test_wale_formula_contra_numpy():
+    """ν_t do kernel num campo linear u = G·x (diferença central exata) contra a fórmula de Nicoud & Ducros
+    (1999) escrita em numpy, para gradientes sorteados."""
+    import warp as wp
+
+    from arara.modulos.vento import nucleo
+
+    @wp.kernel
+    def _k(ug: wp.array(dtype=wp.vec3), flag: wp.array(dtype=wp.uint8), saida: wp.array(dtype=wp.float32)):
+        saida[0] = nucleo._nut_wale(ug, flag, 2 + 5 * (2 + 5 * 2), 2, 2, 2, 5, 5, 5, 0, 0.325 * 0.325)
+
+    rng = np.random.default_rng(1)
+    x, y, z = np.meshgrid(np.arange(5), np.arange(5), np.arange(5), indexing="ij")
+    pos = np.stack([x, y, z], -1).astype(np.float64)
+    for _ in range(5):
+        G = rng.normal(size=(3, 3)) * 1e-3
+        u = np.einsum("ij,xyzj->xyzi", G, pos)
+        ug = wp.array(u.transpose(2, 1, 0, 3).reshape(-1, 3).astype(np.float32), dtype=wp.vec3, device="cuda")
+        flag = wp.zeros(125, dtype=wp.uint8, device="cuda")
+        saida = wp.zeros(1, dtype=wp.float32, device="cuda")
+        wp.launch(_k, dim=1, inputs=[ug, flag, saida], device="cuda")
+        S = 0.5 * (G + G.T)
+        g2 = G @ G
+        Sd = 0.5 * (g2 + g2.T) - np.trace(g2) / 3 * np.eye(3)
+        ss, sd = (S * S).sum(), (Sd * Sd).sum()
+        ref = 0.325 ** 2 * sd ** 1.5 / (ss ** 2.5 + sd ** 1.25)
+        assert saida.numpy()[0] == pytest.approx(ref, rel=1e-3)

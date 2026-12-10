@@ -2,13 +2,14 @@
 rodar direto (mesma sequência de passos e de sorteios). Serve para rodadas maiores que uma sessão de 12 h
 no Kaggle (b/20). Ver `scripts/kaggle/LEIAME.md`."""
 import numpy as np
+import pytest
 import torch
 
 from arara.modulos.vento import entrada, tunel_warp
 from arara.modulos.vento.nucleo import Contornos, Simulacao
 
 
-def _sim(semente: int = 0):
+def _sim(semente: int = 0, sgs: str = "smagorinsky"):
     """Túnel pequeno com tudo o que guarda estado: chão log (filtros), entrada sem eco (ρ_ref), zona de força
     alimentada por um gerador de turbulência (sorteio)."""
     forma = (48, 16, 20)
@@ -16,7 +17,8 @@ def _sim(semente: int = 0):
     c = Contornos(x="tunel", chao="log", z0=0.05, u_estrela_ref=0.004, topo="tensao", tau_topo=(1e-5, 0.0))
     solido = np.zeros(forma, dtype=bool)
     solido[20:26, 6:10, 1:8] = True                          # um prédio
-    sim = Simulacao(forma, 2e-4, solido=solido, contornos=c, cs=0.10, esponja=(36, 12), sem_eco=5e-5)
+    sim = Simulacao(forma, 2e-4, solido=solido, contornos=c, cs=0.10, esponja=(36, 12), sem_eco=5e-5,
+                     sgs=sgs)
     perfil = np.zeros((3, nz), dtype=np.float32)
     perfil[0] = np.linspace(0.02, 0.06, nz)
     sim.impor_entrada(np.broadcast_to(perfil[:, None, :], (3, ny, nz)))
@@ -40,22 +42,23 @@ def _tudo(sim) -> dict:
     return {n: v.numpy().copy() for n, v in sim.estado().items() if hasattr(v, "numpy")}
 
 
-def test_retomar_igual_a_rodar_direto(tmp_path):
-    direto = _sim()
+@pytest.mark.parametrize("sgs", ["smagorinsky", "wale"])
+def test_retomar_igual_a_rodar_direto(tmp_path, sgs):
+    direto = _sim(sgs=sgs)
     direto.avancar(400)
 
-    a = _sim()
+    a = _sim(sgs=sgs)
     a.avancar(200)
     ret = tunel_warp.Retomada(tmp_path / "ck.pt")
     ret.salvar(a)
     del a
-    b = _sim()                                               # simulação nova, montada do mesmo jeito
+    b = _sim(sgs=sgs)                                        # simulação nova, montada do mesmo jeito
     assert ret.carregar(b) is not None
     assert b.passos == 200
     b.avancar(200)
 
     e1, e2 = _tudo(direto), _tudo(b)
-    assert set(e1) == {"A", "rho_ref", "tau_chao", "filt1", "filts"}
+    assert set(e1) == {"A", "rho_ref", "tau_chao", "filt1", "filts", "ug0", "ug1"}
     for n in e1:
         assert np.array_equal(e1[n], e2[n]), n
     assert np.isfinite(e1["A"]).all()

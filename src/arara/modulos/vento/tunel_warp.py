@@ -27,6 +27,9 @@ ESPONJA_H = 3.0                       # comprimento da esponja, em H [sem fonte]
 V_SEM_MEDIA_Y = True                  # tira o modo uniforme em y de v' (5-vento-ia.md, falhas aceitas)
 # entrada sem eco (5-vento-ia.md, "vento mais realista", item 1): ρ_ref com constante de 20 000 passos
 SEM_ECO = 5e-5
+# modelo de submalha do túnel (item 2, "vento mais realista"): "smagorinsky" | "wale". Com o comprimento de
+# mistura (módulo) fica sempre o Smagorinsky.
+SGS = "smagorinsky"
 MAX_CELULAS = int(os.environ.get("ARARA_MAX_CELULAS", 60_000_000))
                                       # núcleo: 110 B/célula + médias (12 GB na RTX 5070); o kernel do
                                       # Kaggle sobe para 90 M (T4 de 15 GiB: b/20 = 84 M células)
@@ -110,7 +113,7 @@ def preparar(t: dominio.Tunel, ganhos=(1.0, 1.0, 1.0), semente: int = 0, re_h: f
                      topo="tensao", tau_topo=tau_topo)
     L = ESPONJA_H * t.altura / t.passo
     sim = Simulacao(t.forma, nu, solido=t.solido.cpu().numpy(), contornos=cont, cs=cs,
-                    esponja=(nx - L, L), mistura=mistura,
+                    esponja=(nx - L, L), mistura=mistura, sgs="smagorinsky" if mistura is not None else SGS,
                     sem_eco=SEM_ECO if sem_eco is None else sem_eco)
     perfil = np.zeros((3, nz), dtype=np.float32)
     perfil[0] = u.numpy()

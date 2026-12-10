@@ -98,7 +98,8 @@ def _feq(drho: float, rho: float, u: wp.vec3) -> V27:
 
 @wp.func
 def _colidir(ft: V27, tipo: int, tau0: float, cs2c: float, g: wp.vec3, com_forca: int, uin: wp.vec3,
-             borda: int, nr: float, rref: wp.array(dtype=wp.float32), iyz: int) -> V27:
+             borda: int, nr: float, rref: wp.array(dtype=wp.float32), iyz: int,
+             nut: float) -> V27:
     """Miolo: regularizada recursiva até a 3ª ordem. Borda (algum link para parede/sólido): BGK.
     `nr` > 0: entrada sem eco (característica 1D): u_x = u_in − c_s(ρ − ρ_ref), o que deixa sair a onda
     acústica que chega à entrada; ρ_ref = média lenta de ρ na célula (filtro com ε = nr por passo), para a
@@ -157,7 +158,9 @@ def _colidir(ft: V27, tipo: int, tau0: float, cs2c: float, g: wp.vec3, com_forca
             pxz += cx * cz * d
             pyz += cy * cz * d
         tau = tau0
-        if cs2c > 0.0:
+        if nut >= 0.0:                                # ν_t explícito (WALE), τ = τ0 + 3ν_t
+            tau = tau0 + 3.0 * nut
+        elif cs2c > 0.0:
             q = wp.sqrt(pxx * pxx + pyy * pyy + pzz * pzz + 2.0 * (pxy * pxy + pxz * pxz + pyz * pyz))
             tau = 0.5 * (tau0 + wp.sqrt(tau0 * tau0 + cs2c * q / rho))
         # regularizada recursiva (Malaspinas 2015): f1 reconstruído de Π_neq e dos a1 de 3ª ordem
@@ -213,6 +216,42 @@ def _vizinho(flag: wp.array(dtype=wp.uint8), x: int, y: int, z: int, dx: int, dy
 
 
 @wp.func
+def _du(ug: wp.array(dtype=wp.vec3), flag: wp.array(dtype=wp.uint8), x: int, y: int, z: int, dx: int, dy: int,
+        dz: int, nx: int, ny: int, nz: int, periodico_x: int, u0: wp.vec3) -> wp.vec3:
+    """∂u/∂x_j por diferença central (unilateral junto a parede, sólido ou fora do túnel; 0 se os dois lados
+    faltam)."""
+    p = _vizinho(flag, x, y, z, dx, dy, dz, nx, ny, nz, periodico_x)
+    m = _vizinho(flag, x, y, z, -dx, -dy, -dz, nx, ny, nz, periodico_x)
+    r = wp.vec3(0.0)
+    if p >= 0 and m >= 0:
+        r = 0.5 * (ug[p] - ug[m])
+    elif p >= 0:
+        r = ug[p] - u0
+    elif m >= 0:
+        r = u0 - ug[m]
+    return r
+
+
+@wp.func
+def _nut_wale(ug: wp.array(dtype=wp.vec3), flag: wp.array(dtype=wp.uint8), n: int, x: int, y: int, z: int,
+              nx: int, ny: int, nz: int, periodico_x: int, cw2: float) -> float:
+    """WALE (Nicoud & Ducros 1999): ν_t = (C_wΔ)²(Sd:Sd)^{3/2}/((S:S)^{5/2} + (Sd:Sd)^{5/4}), Δ = 1 célula,
+    gradiente pelas diferenças finitas da velocidade do passo anterior."""
+    u0 = ug[n]
+    a = _du(ug, flag, x, y, z, 1, 0, 0, nx, ny, nz, periodico_x, u0)
+    b = _du(ug, flag, x, y, z, 0, 1, 0, nx, ny, nz, periodico_x, u0)
+    c = _du(ug, flag, x, y, z, 0, 0, 1, nx, ny, nz, periodico_x, u0)
+    g = wp.mat33(a[0], b[0], c[0], a[1], b[1], c[1], a[2], b[2], c[2])     # g_ij = ∂u_i/∂x_j
+    S = 0.5 * (g + wp.transpose(g))
+    g2 = g * g
+    tr = (g2[0, 0] + g2[1, 1] + g2[2, 2]) / 3.0
+    Sd = 0.5 * (g2 + wp.transpose(g2)) - wp.mat33(tr, 0.0, 0.0, 0.0, tr, 0.0, 0.0, 0.0, tr)
+    ss = wp.ddot(S, S)
+    sd = wp.ddot(Sd, Sd)
+    return cw2 * wp.pow(sd, 1.5) / (wp.pow(ss, 2.5) + wp.pow(sd, 1.25) + 1.0e-30)
+
+
+@wp.func
 def _uc(i: int, u: wp.vec3) -> float:
     return 6.0 * _W[i] * (float(_CX[i]) * u[0] + float(_CY[i]) * u[1] + float(_CZ[i]) * u[2])
 
@@ -224,7 +263,8 @@ def _passo(A: wp.array2d(dtype=wp.float32), flag: wp.array(dtype=wp.uint8), nx: 
            tau_chao: wp.array(dtype=wp.vec2), topo_tipo: int, u_topo: wp.vec3, tau_topo: wp.vec2,
            u_in: wp.array(dtype=wp.vec3), zona: int, G_x: wp.array(dtype=wp.float32),
            du: wp.array(dtype=wp.vec3), borda: wp.array(dtype=wp.uint8), nr: float,
-           rref: wp.array(dtype=wp.float32)):
+           rref: wp.array(dtype=wp.float32), wale: int, cw2: float, ug_le: wp.array(dtype=wp.vec3),
+           ug_es: wp.array(dtype=wp.vec3)):
     n = wp.tid()
     tipo = int(flag[n])
     if tipo == 1:
@@ -276,7 +316,17 @@ def _passo(A: wp.array2d(dtype=wp.float32), flag: wp.array(dtype=wp.uint8), nx: 
     dU = g
     if zona != 0:
         dU = g + G_x[x] * du[y + ny * z]
-    fs = _colidir(ft, tipo, tau0_x[x], cs2c_z[z], dU, com_forca, uin, int(borda[n]), nr, rref, y + ny * z)
+    nut = float(-1.0)
+    if wale != 0:
+        rr = float(1.0)
+        jj = wp.vec3(0.0)
+        for i in range(27):
+            rr += ft[i]
+            jj += ft[i] * wp.vec3(float(_CX[i]), float(_CY[i]), float(_CZ[i]))
+        ug_es[n] = jj / rr                            # velocidade deste passo, para o gradiente do próximo
+        if tipo == 0:
+            nut = _nut_wale(ug_le, flag, n, x, y, z, nx, ny, nz, periodico_x, cw2)
+    fs = _colidir(ft, tipo, tau0_x[x], cs2c_z[z], dU, com_forca, uin, int(borda[n]), nr, rref, y + ny * z, nut)
 
     if impar == 0:
         for i in range(27):
@@ -449,12 +499,20 @@ class Simulacao:
 
     def __init__(self, forma, nu: float, solido=None, contornos: Contornos | None = None, cs: float = 0.10,
                  forca=(0.0, 0.0, 0.0), esponja=None, dispositivo: str = "cuda:0",
-                 mistura: float | None = None, sem_eco: float = 0.0):
+                 mistura: float | None = None, sem_eco: float = 0.0, sgs: str = "smagorinsky",
+                 cw: float = 0.325):
         """`mistura`: λ (células) do comprimento de mistura de Blackadar junto ao chão,
         l(z) = max(C_s, κ(z + z₀)/(1 + κ(z + z₀)/λ)), z₀ do chão log (0 nos outros); None = Smagorinsky
         puro (5-vento-ia.md, 5a3 e diagnóstico rápido × padrão). `sem_eco` > 0: entrada sem eco
         (ver `_colidir`), com ε = sem_eco por passo no filtro de ρ_ref."""
-        self.sem_eco = float(sem_eco)              # ε do filtro de ρ_ref da entrada sem eco (0 = Zou–He puro)
+        self.sem_eco = float(sem_eco)
+        # modelo de submalha: "smagorinsky" (C_s, ou o comprimento de mistura) | "wale" (C_w; C_w² ≈ 10,6·C_s²,
+        # 0,325 para C_s = 0,10). O WALE pede o gradiente inteiro da velocidade: dois campos a mais (24 B/célula)
+        if sgs not in ("smagorinsky", "wale"):
+            raise ValueError(f"sgs: {sgs}")
+        if sgs == "wale" and mistura is not None:
+            raise ValueError("WALE e comprimento de mistura juntos ainda não foram implementados")
+        self.sgs, self.cw2 = sgs, float(cw) ** 2              # ε do filtro de ρ_ref da entrada sem eco (0 = Zou–He puro)
         self.forma = nx, ny, nz = tuple(int(v) for v in forma)
         self.celulas = nx * ny * nz
         self.contornos = c = contornos or Contornos()
@@ -507,12 +565,16 @@ class Simulacao:
             self.filts = wp.zeros(nx * ny, dtype=wp.vec2, device=self.disp)
         self._rho = wp.zeros(self.celulas, dtype=wp.float32, device=self.disp)
         self._u = wp.zeros(self.celulas, dtype=wp.vec3, device=self.disp)
+        nug = self.celulas if self.sgs == "wale" else 1                 # velocidades do passo anterior (WALE)
+        self.ug0 = wp.zeros(nug, dtype=wp.vec3, device=self.disp)
+        self.ug1 = wp.zeros(nug, dtype=wp.vec3, device=self.disp)
         self.passos = 0
         self._grafos: dict[int, Any] = {}
 
     # ----- estado -----
     def bytes_por_celula(self) -> float:
-        return (self.A.capacity + self.flag.capacity + self.borda.capacity) / self.celulas
+        return (self.A.capacity + self.flag.capacity + self.borda.capacity + self.ug0.capacity
+                + self.ug1.capacity) / self.celulas
 
     def iniciar(self, u=(0.0, 0.0, 0.0), rho: float = 1.0):
         """Equilíbrio com velocidade u: (3,) uniforme ou (3, nz) por camada."""
@@ -563,7 +625,8 @@ class Simulacao:
         return [self.A, self.flag, nx, ny, nz, impar, int(c.x == "periodico"), self.tau0_x, self.cs2c_z,
                 self.g, int(self.zona != 0 or any(v != 0 for v in self.g)), _TIPOS_CHAO[c.chao], wp.vec3(*c.u_chao),
                 self.tau_chao, _TIPOS_TOPO[c.topo], wp.vec3(*c.u_topo), wp.vec2(*c.tau_topo), self.u_in,
-                self.zona, self.G_x, self.du, self.borda, self.sem_eco, self.rho_ref]
+                self.zona, self.G_x, self.du, self.borda, self.sem_eco, self.rho_ref,
+                int(self.sgs == "wale"), self.cw2, (self.ug0, self.ug1)[1 - impar], (self.ug0, self.ug1)[impar]]
 
     def _par(self):
         for impar in (0, 1):
@@ -614,7 +677,7 @@ class Simulacao:
         return self.passos
 
     # ----- salvar e retomar (checkpoint) -----
-    _ESTADO = ("A", "rho_ref", "tau_chao", "filt1", "filts")   # tudo o que os passos mudam
+    _ESTADO = ("A", "rho_ref", "tau_chao", "filt1", "filts", "ug0", "ug1")   # tudo o que os passos mudam
 
     def estado(self) -> dict:
         """Cópia em CPU (tensores torch) do que muda com os passos: populações, ρ_ref da entrada sem eco,

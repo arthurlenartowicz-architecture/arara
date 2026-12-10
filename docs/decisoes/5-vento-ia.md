@@ -1618,3 +1618,22 @@ Medida: b/10 vazio, ganhos da calibração v2, 2 passagens de transiente e 1 de 
   - Portão com a correção (o oficial): U 7,5% (**passa**), σu 21,6% (**passa**), |ρ − 1| 0,49% (falha).
     O extremo de ρ caiu de 0,78% para 0,49%, e fica na zona do forçamento.
   - Velocidade 820–1166 MLUPS (o custo da entrada sem eco é desprezível; a variação é a GPU dividida).
+
+### Item 2 — LES WALE (fixado antes de rodar, 2026-12-10)
+Feito numa cópia separada (`.wale\`, branch `claude/project-thread-rb6fet-wale`) para não mexer no código que
+a rodada do Kaggle empacota (pedido do usuário).
+- **Modelo:** WALE (Nicoud & Ducros 1999), ν_t = (C_wΔ)²(Sd:Sd)^{3/2}/((S:S)^{5/2} + (Sd:Sd)^{5/4}), τ = τ0 + 3ν_t.
+  C_w = 0,325 (C_w² ≈ 10,6·C_s², o mesmo nível do C_s = 0,10 de antes), Δ = 1 célula. Sem ajuste de C_w
+  contra o AIJ.
+- **Gradiente:** diferença central da velocidade do passo anterior (unilateral junto a parede, sólido ou
+  fim do túnel). Pede dois campos a mais (24 B/célula, ~25% mais lento: 1497 → 1118 MLUPS em 128³).
+- **Onde:** só no túnel do AIJ (`tunel_warp.SGS`, `--sgs wale`). O módulo, com o comprimento de mistura,
+  continua com o Smagorinsky. Critérios do portão e notas do prédio sem mudança.
+- **Por quê:** no cisalhamento puro (perto do chão, nas camadas cisalhantes do prédio) o Smagorinsky
+  liga ν_t e amortece a turbulência; o WALE dá ν_t = 0 ali e só age onde há rotação e deformação juntas.
+- **Testes:** ν_t = 0 em repouso e no Poiseuille (viscosidade exata, como sem modelo); a fórmula do kernel
+  contra a de numpy em gradientes sorteados; retomada do checkpoint exata com WALE. Checkpoints antigos
+  (sem os campos do WALE) continuam carregando.
+- **Rodadas b/10 (ordem fixa):** (1) calibração, perfil incidente e portão com WALE (rótulo `_wale`); se U ou
+  σu deixarem de passar, paro e registro antes do prédio. (2) Prédio com Smagorinsky e a entrada nova
+  (calibração `_v3`, rótulo `_v3`), que faltava para comparar. (3) Prédio com WALE (`_wale`).
