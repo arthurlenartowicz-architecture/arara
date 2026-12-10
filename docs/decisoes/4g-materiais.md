@@ -1,6 +1,6 @@
-# Etapa 4g — biblioteca de materiais e construções (PLANO, aguardando aprovação)
+# Etapa 4g — biblioteca de materiais e construções
 
-Plano de 2026-12-10. Nada implementado ainda. Objetivo: o usuário troca o material de fachadas,
+Plano aprovado em 2026-12-10 (ordem das metas e nome 4g). 4g1 pronta (seção 7). Objetivo: o usuário troca o material de fachadas,
 paredes, vidros, pisos, forros e coberturas, e todos os módulos (sol e luz, térmico, UTCI,
 carbono/custo, otimizador) passam a responder a essa troca.
 
@@ -75,7 +75,7 @@ conferência, os nossos saem de fontes abertas e citáveis no TCC (mesma regra d
    atraso φ e fator de decremento (ISO 13786), massa por m², carbono por m².
 4. **Vidro** (construção própria): U, FS (SHGC), τ visível, ρ visível; opcional τ solar.
 
-Arquivos: `src/arara/dados/materiais.json` versionado e editável (como o `fatores.json`), com
+Arquivos: `src/arara/nucleo/materiais.json` versionado e editável (como o `fatores.json`), com
 "fonte" em cada linha; o usuário pode apontar o seu próprio arquivo.
 
 Atribuição, do mais simples ao mais fino:
@@ -114,3 +114,41 @@ Ordem sugerida: 4g1 → 4g2 → 4g5 (já dá para otimizar material no TCC) → 
   EnergyPlus passam a pedi-las explicitamente, então a validação já feita continua valendo.
   Os gabaritos e as conferências no Rhino que usam o padrão serão refeitos.
 - Nenhum pacote novo: é cálculo em PyTorch sobre o RC que já existe.
+
+## 7. 4g1 feita (2026-12-10): biblioteca e cálculo
+
+- `nucleo/materiais.json`: 36 materiais (NBR 15220-2:2005 Tab. B.3), 20 acabamentos (α e ε da
+  Tab. B.2), 20 construções (17 brasileiras + 4 genéricas do Honeybee iguais às do `rc.py`),
+  6 vidros, câmaras de ar (Tab. B.1) e Rsi/Rse (Tab. A.1). Cada linha tem `fonte`; `a_conferir`
+  marca o que não deu para conferir na fonte (vidro incolor 6 mm e duplo incolor: valores
+  típicos; pintura "alumínio"; vidro do Honeybee). Sem pacote novo, só a biblioteca padrão.
+- Padrões (decisão do Arthur): parede de bloco cerâmico 9 cm rebocado (P8 do LabEEE, U 2,59,
+  CT 145), cobertura de telha cerâmica + câmara + laje 10 cm (C4, U 2,05, CT 238), piso no solo
+  e piso interno de laje com contrapiso e cerâmica, vidro simples incolor 6 mm.
+- `nucleo/materiais.py`: `Biblioteca.carregar()`, `construcao(id)`, `vidro(id)`, `padrao(el)`.
+  `Construcao`: `transmitancia()`, `capacidade_termica()`, `atraso_nbr()` (expressões 10–15),
+  `fator_solar_opaco()`, `iso13786()` (decremento, atraso, admitância e κ1 interna),
+  `camadas_homogeneas()` (o que o RC vai usar na 4g2), `resumo()`.
+- Três formas de construção: `camadas`; `secoes` (método das seções da NBR; R e CT por média
+  harmônica ponderada pela área, como no Anexo C); `equivalente` (U e CT do catálogo →
+  revestimentos reais + duas faces do material do bloco com a capacidade que falta + câmara
+  com a resistência que falta, método de Weber et al. 2017). As seções viram camadas
+  homogêneas multiplicando λ e ρ·c por fatores únicos (mantém Rt, CT e a ordem).
+- Convenções: U de parede com fluxo horizontal (Rsi 0,13), de cobertura e piso com fluxo
+  descendente (0,17, verão, como o catálogo); Rse 0,04. A camada externa das expressões 13–15
+  é a 1ª camada com massa da seção de maior área (assim batem C.1 e C.2).
+- Pegadinhas da norma lida (cópia OCR): a expressão 11 é φ = 0,7284·√(Rt·CT) (igual à 10); a
+  Tab. B.1 veio com linhas e colunas trocadas (conferida pelo catálogo do LabEEE e pelos
+  exemplos); no C.2 a área Aa impressa (0,0038) está corrompida: 0,0057 reproduz o Rt e o CT
+  impressos, que concordam entre si. O C.3 (tijolo de 6 furos) ficou de fora: as áreas
+  impressas não fecham.
+- Validação (`testes/test_materiais.py`, 21 testes, < 1 s, gabaritos em
+  `testes/referencias/materiais/gabaritos.json`): NBR 15220-2 Anexo C.1 e C.2 (Rt, RT, U, CT,
+  B0, B1, B2, φ: todos dentro do arredondamento impresso; C.1 U 3,338 × 3,34, φ 3,29 × 3,3;
+  C.2 U 3,319 × 3,32, φ 1,80 × 1,8); 5 coberturas do catálogo do LabEEE (U ≤ 0,6%, CT ≤ 0,1%);
+  modelo equivalente de Weber (U 2,66 × 2,68); ISO 13786 contra diferenças finitas independentes
+  (1 mm × 60 s): transmitância periódica ≤ 0,3% e atraso ≤ 0,01 h em 4 construções (concreto
+  10 cm 2,80 h, telha + laje 4,74 h, bloco cerâmico 2,65 h, parede do Honeybee 7,51 h).
+- Pendências: conferir os valores `a_conferir` (catálogo de vidros com vidros comuns, NBR
+  15220-2 vigente de 2022); absortância medida da Dornelles (2008) por cor; ρ visível dos
+  acabamentos (4g4).

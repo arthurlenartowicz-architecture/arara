@@ -13,6 +13,7 @@ Onde fica cada coisa. Leia só a parte que interessa à tarefa; os porquês de c
 | `nucleo/geometria.py`, `raios.py` | sensores por sub-triângulo, BVH e raios no Warp (`Cena`) |
 | `nucleo/parametros.py`, `prototipos.py` | `Continuo/Inteiro/Categorico/Espaco`; prédio paramétrico `predio_de` |
 | `nucleo/cache.py` | sol e matrizes de céu por clima |
+| `nucleo/materiais.py`, `materiais.json` | 4g: biblioteca de materiais, acabamentos, construções e vidros; U, CT, atraso (NBR 15220-2) e ISO 13786; testes em `testes/test_materiais.py` |
 | `modulos/sol_luz/` | `motor_a` (radiação, horas de sol, FV), `motor_b` (DA, sDA, UDI, ASE, DF, m-EDI), `motor_c` (DGP/GA), `modulo` |
 | `modulos/termico/` | `envoltoria` (compacidade, WWR), `conforto_externo` (UTCI), `rc` + `zona` (modelo RC), `conforto_interno`, `modulo` |
 | `modulos/estrutura/` | `fem` (barras em lote), `prototipos` (treliça Pratt, `TUBOS`), `modulo` |
@@ -51,7 +52,7 @@ Compilar (Rhino fechado): `dotnet build rhino\plugin\Arara.GH -c Release` → `r
 
 ## Decisões por etapa (`docs/decisoes/`)
 `0-ambiente` · `1-sol-luz` · `2-estrutura` · `3-otimizador-e-gh` · `4ab-termico` · `4c-plugin-csharp` ·
-`4d-carbono-custo` · `4e-programa` · `4f1-4f2-otimizacao` · `4f3-cena-analise` · `4f4-painel` · `4f5-nativos` · `5-vento-ia` ·
+`4d-carbono-custo` · `4e-programa` · `4f1-4f2-otimizacao` · `4f3-cena-analise` · `4f4-painel` · `4f5-nativos` · `4g-materiais` · `5-vento-ia` ·
 `plano-interface-e-etapas` (o plano original detalhado de cada subetapa) · `identidade-arara` (o nome Arara e a renomeação Otimiza → Arara).
 
 ## Índice por etapa (`docs/etapas.md`)

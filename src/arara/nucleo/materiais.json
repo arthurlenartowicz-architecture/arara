@@ -1,0 +1,193 @@
+{
+  "_leia": "Biblioteca de materiais e construções do Arara (etapa 4g). Unidades SI: λ em W/(m·K), ρ em kg/m³, c em J/(kg·K), espessura em m. Camadas de FORA para DENTRO. Para trocar valores: copie este arquivo, edite e carregue com Biblioteca.carregar(caminho). Toda linha tem 'fonte'; 'a_conferir': true = valor que ainda precisa ser conferido na fonte original.",
+  "versao": 1,
+  "padroes": {
+    "_leia": "Construção de cada elemento quando a cena não diz nada (decisão de 10/12/2026: construções brasileiras como padrão).",
+    "parede": "parede_bloco_ceramico_9",
+    "cobertura": "cobertura_telha_ceramica_laje",
+    "piso_solo": "piso_solo_concreto",
+    "piso_interno": "piso_interno_laje",
+    "vidro": "vidro_simples_incolor_6"
+  },
+  "materiais": {
+    "_leia": "NBR 15220-2:2005, Tabela B.3 (ρ é o representativo da faixa; 'faixa_rho' é a faixa da tabela). Mesmos valores do catálogo LabEEE (Morishita et al., 2010, tabelas A.1 e A.2) onde ele também os traz.",
+    "argamassa":        {"nome": "Argamassa comum (reboco, assentamento, contrapiso)", "categoria": "argamassas", "lambda": 1.15, "rho": 2000, "c": 1000, "faixa_rho": [1800, 2100], "fonte": "NBR 15220-2:2005 Tab. B.3; LabEEE 2010 Tab. A.1"},
+    "argamassa_gesso":  {"nome": "Argamassa de gesso (ou cal e gesso)", "categoria": "argamassas", "lambda": 0.70, "rho": 1200, "c": 840, "fonte": "NBR 15220-2:2005 Tab. B.3"},
+    "ceramica_1300":    {"nome": "Cerâmica (tijolo, telha) 1000–1300 kg/m³", "categoria": "ceramica", "lambda": 0.70, "rho": 1150, "c": 920, "faixa_rho": [1000, 1300], "fonte": "NBR 15220-2:2005 Tab. B.3"},
+    "ceramica":         {"nome": "Cerâmica de blocos e tijolos (1600 kg/m³)", "categoria": "ceramica", "lambda": 0.90, "rho": 1600, "c": 920, "fonte": "NBR 15220-2:2005 Tab. B.3 e Anexo C; LabEEE 2010 Tab. A.1"},
+    "ceramica_telha":   {"nome": "Cerâmica de telhas e pisos (2000 kg/m³)", "categoria": "ceramica", "lambda": 1.05, "rho": 2000, "c": 920, "faixa_rho": [1800, 2000], "fonte": "NBR 15220-2:2005 Tab. B.3; LabEEE 2010 Tab. A.2"},
+    "fibrocimento":     {"nome": "Fibrocimento (placas, telhas)", "categoria": "fibrocimento", "lambda": 0.95, "rho": 1900, "c": 840, "faixa_rho": [1800, 2200], "fonte": "NBR 15220-2:2005 Tab. B.3; LabEEE 2010 Tab. A.2"},
+    "concreto":         {"nome": "Concreto normal (laje)", "categoria": "concreto", "lambda": 1.75, "rho": 2200, "c": 1000, "faixa_rho": [2200, 2400], "fonte": "NBR 15220-2:2005 Tab. B.3; LabEEE 2010 Tab. A.2 (laje 2200)"},
+    "concreto_bloco":   {"nome": "Concreto normal (blocos e paredes)", "categoria": "concreto", "lambda": 1.75, "rho": 2400, "c": 1000, "faixa_rho": [2200, 2400], "fonte": "NBR 15220-2:2005 Tab. B.3 e Anexo C.2; LabEEE 2010 Tab. A.1"},
+    "concreto_cavernoso": {"nome": "Concreto cavernoso", "categoria": "concreto", "lambda": 1.40, "rho": 1900, "c": 1000, "faixa_rho": [1700, 2100], "fonte": "NBR 15220-2:2005 Tab. B.3"},
+    "concreto_celular": {"nome": "Concreto celular autoclavado", "categoria": "concreto", "lambda": 0.17, "rho": 450, "c": 1000, "faixa_rho": [400, 500], "fonte": "NBR 15220-2:2005 Tab. B.3"},
+    "gesso_placa":      {"nome": "Placa de gesso (gesso cartonado, drywall, forro)", "categoria": "gesso", "lambda": 0.35, "rho": 750, "c": 840, "faixa_rho": [750, 1000], "fonte": "NBR 15220-2:2005 Tab. B.3; LabEEE 2010 Tab. A.2 (750)"},
+    "gesso_projetado":  {"nome": "Gesso projetado ou de alta densidade", "categoria": "gesso", "lambda": 0.50, "rho": 1200, "c": 840, "faixa_rho": [1100, 1300], "fonte": "NBR 15220-2:2005 Tab. B.3"},
+    "brita":            {"nome": "Brita ou seixo", "categoria": "granulados", "lambda": 0.70, "rho": 1250, "c": 800, "faixa_rho": [1000, 1500], "fonte": "NBR 15220-2:2005 Tab. B.3"},
+    "areia_seca":       {"nome": "Areia seca", "categoria": "granulados", "lambda": 0.30, "rho": 1500, "c": 2090, "fonte": "NBR 15220-2:2005 Tab. B.3"},
+    "terra_argilosa":   {"nome": "Terra argilosa seca", "categoria": "granulados", "lambda": 0.52, "rho": 1700, "c": 840, "fonte": "NBR 15220-2:2005 Tab. B.3"},
+    "manta_betuminosa": {"nome": "Membrana betuminosa (impermeabilização)", "categoria": "impermeabilizantes", "lambda": 0.23, "rho": 1050, "c": 1460, "faixa_rho": [1000, 1100], "fonte": "NBR 15220-2:2005 Tab. B.3"},
+    "la_de_rocha":      {"nome": "Lã de rocha", "categoria": "isolantes", "lambda": 0.045, "rho": 100, "c": 750, "faixa_rho": [20, 200], "fonte": "NBR 15220-2:2005 Tab. B.3"},
+    "la_de_vidro":      {"nome": "Lã de vidro", "categoria": "isolantes", "lambda": 0.045, "rho": 50, "c": 700, "faixa_rho": [10, 100], "fonte": "NBR 15220-2:2005 Tab. B.3"},
+    "eps":              {"nome": "Poliestireno expandido (EPS, isopor)", "categoria": "isolantes", "lambda": 0.040, "rho": 25, "c": 1420, "faixa_rho": [15, 35], "fonte": "NBR 15220-2:2005 Tab. B.3"},
+    "xps":              {"nome": "Poliestireno extrudado (XPS)", "categoria": "isolantes", "lambda": 0.035, "rho": 32, "c": 1420, "faixa_rho": [25, 40], "fonte": "NBR 15220-2:2005 Tab. B.3"},
+    "poliuretano":      {"nome": "Espuma rígida de poliuretano (PU)", "categoria": "isolantes", "lambda": 0.030, "rho": 35, "c": 1670, "faixa_rho": [30, 40], "fonte": "NBR 15220-2:2005 Tab. B.3"},
+    "madeira":          {"nome": "Madeira (pinho, cedro, pinus) 450–600 kg/m³", "categoria": "madeiras", "lambda": 0.15, "rho": 600, "c": 1340, "faixa_rho": [450, 600], "fonte": "NBR 15220-2:2005 Tab. B.3; LabEEE 2010 Tab. A.2 (600)"},
+    "madeira_densa":    {"nome": "Madeira de densidade elevada", "categoria": "madeiras", "lambda": 0.29, "rho": 900, "c": 1340, "faixa_rho": [800, 1000], "fonte": "NBR 15220-2:2005 Tab. B.3"},
+    "compensado":       {"nome": "Compensado", "categoria": "madeiras", "lambda": 0.15, "rho": 500, "c": 2300, "faixa_rho": [450, 550], "fonte": "NBR 15220-2:2005 Tab. B.3"},
+    "osb":              {"nome": "Aglomerado de partículas (OSB, MDP)", "categoria": "madeiras", "lambda": 0.17, "rho": 700, "c": 2300, "faixa_rho": [650, 750], "fonte": "NBR 15220-2:2005 Tab. B.3"},
+    "aco":              {"nome": "Aço, ferro fundido", "categoria": "metais", "lambda": 55.0, "rho": 7800, "c": 460, "fonte": "NBR 15220-2:2005 Tab. B.3"},
+    "aluminio":         {"nome": "Alumínio", "categoria": "metais", "lambda": 230.0, "rho": 2700, "c": 880, "fonte": "NBR 15220-2:2005 Tab. B.3"},
+    "cobre":            {"nome": "Cobre", "categoria": "metais", "lambda": 380.0, "rho": 8900, "c": 380, "fonte": "NBR 15220-2:2005 Tab. B.3"},
+    "zinco":            {"nome": "Zinco", "categoria": "metais", "lambda": 112.0, "rho": 7100, "c": 380, "fonte": "NBR 15220-2:2005 Tab. B.3"},
+    "granito":          {"nome": "Granito, gnaisse", "categoria": "pedras", "lambda": 3.00, "rho": 2600, "c": 840, "faixa_rho": [2300, 2900], "fonte": "NBR 15220-2:2005 Tab. B.3"},
+    "ardosia":          {"nome": "Ardósia, xisto", "categoria": "pedras", "lambda": 2.20, "rho": 2400, "c": 840, "faixa_rho": [2000, 2800], "fonte": "NBR 15220-2:2005 Tab. B.3"},
+    "basalto":          {"nome": "Basalto", "categoria": "pedras", "lambda": 1.60, "rho": 2850, "c": 840, "faixa_rho": [2700, 3000], "fonte": "NBR 15220-2:2005 Tab. B.3"},
+    "marmore":          {"nome": "Calcário, mármore", "categoria": "pedras", "lambda": 2.90, "rho": 2700, "c": 840, "fonte": "NBR 15220-2:2005 Tab. B.3"},
+    "pvc":              {"nome": "PVC, acrílico", "categoria": "plasticos", "lambda": 0.20, "rho": 1300, "c": 960, "faixa_rho": [1200, 1400], "fonte": "NBR 15220-2:2005 Tab. B.3; c do LabEEE 2010 Tab. A.2"},
+    "vidro":            {"nome": "Vidro comum", "categoria": "vidros", "lambda": 1.00, "rho": 2500, "c": 840, "fonte": "NBR 15220-2:2005 Tab. B.3"}
+  },
+  "acabamentos": {
+    "_leia": "Pele da superfície: α = absortância solar, ε = emissividade de onda longa (NBR 15220-2:2005 Tab. B.2). Onde a norma dá faixa, 'alfa' é o meio da faixa. rho_vis (refletância visível, para o sol e luz) fica para a 4g4.",
+    "aluminio_brilhante": {"nome": "Chapa de alumínio nova e brilhante", "alfa": 0.05, "epsilon": 0.05, "fonte": "NBR 15220-2:2005 Tab. B.2"},
+    "aluminio_oxidado":   {"nome": "Chapa de alumínio oxidada", "alfa": 0.15, "epsilon": 0.12, "fonte": "NBR 15220-2:2005 Tab. B.2"},
+    "aco_galvanizado":    {"nome": "Chapa de aço galvanizada nova", "alfa": 0.25, "epsilon": 0.25, "fonte": "NBR 15220-2:2005 Tab. B.2"},
+    "caiacao":            {"nome": "Caiação nova", "alfa": 0.135, "faixa_alfa": [0.12, 0.15], "epsilon": 0.90, "fonte": "NBR 15220-2:2005 Tab. B.2"},
+    "concreto_aparente":  {"nome": "Concreto aparente", "alfa": 0.725, "faixa_alfa": [0.65, 0.80], "epsilon": 0.90, "fonte": "NBR 15220-2:2005 Tab. B.2"},
+    "telha_de_barro":     {"nome": "Telha de barro", "alfa": 0.775, "faixa_alfa": [0.75, 0.80], "epsilon": 0.90, "fonte": "NBR 15220-2:2005 Tab. B.2"},
+    "tijolo_aparente":    {"nome": "Tijolo aparente", "alfa": 0.725, "faixa_alfa": [0.65, 0.80], "epsilon": 0.90, "fonte": "NBR 15220-2:2005 Tab. B.2"},
+    "reboco_claro":       {"nome": "Reboco claro", "alfa": 0.40, "faixa_alfa": [0.30, 0.50], "epsilon": 0.90, "fonte": "NBR 15220-2:2005 Tab. B.2"},
+    "asfalto":            {"nome": "Revestimento asfáltico", "alfa": 0.915, "faixa_alfa": [0.85, 0.98], "epsilon": 0.94, "fonte": "NBR 15220-2:2005 Tab. B.2"},
+    "pintura_branca":     {"nome": "Pintura branca", "alfa": 0.20, "epsilon": 0.90, "fonte": "NBR 15220-2:2005 Tab. B.2"},
+    "pintura_amarela":    {"nome": "Pintura amarela", "alfa": 0.30, "epsilon": 0.90, "fonte": "NBR 15220-2:2005 Tab. B.2"},
+    "pintura_verde_clara": {"nome": "Pintura verde clara", "alfa": 0.40, "epsilon": 0.90, "fonte": "NBR 15220-2:2005 Tab. B.2"},
+    "pintura_aluminio":   {"nome": "Pintura \"alumínio\"", "alfa": 0.40, "epsilon": 0.50, "fonte": "NBR 15220-2:2005 Tab. B.2", "a_conferir": true},
+    "pintura_verde_escura": {"nome": "Pintura verde escura", "alfa": 0.70, "epsilon": 0.90, "fonte": "NBR 15220-2:2005 Tab. B.2"},
+    "pintura_vermelha":   {"nome": "Pintura vermelha", "alfa": 0.74, "epsilon": 0.90, "fonte": "NBR 15220-2:2005 Tab. B.2"},
+    "pintura_preta":      {"nome": "Pintura preta", "alfa": 0.97, "epsilon": 0.90, "fonte": "NBR 15220-2:2005 Tab. B.2"},
+    "gesso_interno":      {"nome": "Gesso (face interna)", "alfa": 0.50, "epsilon": 0.90, "fonte": "Honeybee (absortância solar do gesso genérico), já usada no rc.py"},
+    "forro_acustico":     {"nome": "Forro acústico (face interna)", "alfa": 0.20, "epsilon": 0.90, "fonte": "Honeybee (Generic Acoustic Tile), já usada no rc.py"},
+    "piso_concreto":      {"nome": "Piso de concreto ou cerâmico (face interna)", "alfa": 0.80, "epsilon": 0.90, "fonte": "Honeybee (concreto genérico), já usada no rc.py"}
+  },
+  "construcoes": {
+    "_leia": "tipo = parede | cobertura | piso_solo | piso_interno. Três formas: 'camadas' (homogênea), 'secoes' (método das seções da NBR 15220-2, cada seção com área e camadas) ou 'equivalente' (U e CT de catálogo → camadas equivalentes pelo método de Weber et al., 2017). Câmara de ar = {\"camara\": espessura, \"emissividade\": \"alta\"|\"baixa\"}; camada com material próprio = {\"e\", \"lambda\", \"rho\", \"c\"}. 'referencia' = U e CT publicados pela fonte (gabarito dos testes).",
+    "parede_bloco_ceramico_9": {
+      "nome": "Bloco cerâmico 9×14×24 cm, rebocado 2,5 cm nas duas faces", "tipo": "parede",
+      "equivalente": {"U": 2.59, "CT": 145, "nucleo": "ceramica", "espessura": 0.09},
+      "camadas_ext": [{"material": "argamassa", "e": 0.025}], "camadas_int": [{"material": "argamassa", "e": 0.025}],
+      "acabamento_ext": "reboco_claro", "acabamento_int": "gesso_interno",
+      "referencia": {"U": 2.59, "CT": 145}, "fonte": "LabEEE (Morishita et al., 2010), parede P8; camadas equivalentes por Weber et al. (2017)"},
+    "parede_bloco_ceramico_14": {
+      "nome": "Bloco cerâmico 14×19×29 cm, rebocado 2,5 cm nas duas faces", "tipo": "parede",
+      "equivalente": {"U": 1.98, "CT": 156, "nucleo": "ceramica", "espessura": 0.14},
+      "camadas_ext": [{"material": "argamassa", "e": 0.025}], "camadas_int": [{"material": "argamassa", "e": 0.025}],
+      "acabamento_ext": "reboco_claro", "acabamento_int": "gesso_interno",
+      "referencia": {"U": 1.98, "CT": 156}, "fonte": "LabEEE (Morishita et al., 2010), parede P12; camadas equivalentes por Weber et al. (2017)"},
+    "parede_bloco_concreto_9": {
+      "nome": "Bloco de concreto 9×19×39 cm, rebocado 2,5 cm nas duas faces", "tipo": "parede",
+      "equivalente": {"U": 2.86, "CT": 203, "nucleo": "concreto_bloco", "espessura": 0.09},
+      "camadas_ext": [{"material": "argamassa", "e": 0.025}], "camadas_int": [{"material": "argamassa", "e": 0.025}],
+      "acabamento_ext": "reboco_claro", "acabamento_int": "gesso_interno",
+      "referencia": {"U": 2.86, "CT": 203}, "fonte": "LabEEE (Morishita et al., 2010), parede P1; camadas equivalentes por Weber et al. (2017)"},
+    "parede_bloco_concreto_14": {
+      "nome": "Bloco de concreto 14×19×39 cm, rebocado 2,5 cm nas duas faces", "tipo": "parede",
+      "equivalente": {"U": 2.76, "CT": 265, "nucleo": "concreto_bloco", "espessura": 0.14},
+      "camadas_ext": [{"material": "argamassa", "e": 0.025}], "camadas_int": [{"material": "argamassa", "e": 0.025}],
+      "acabamento_ext": "reboco_claro", "acabamento_int": "gesso_interno",
+      "referencia": {"U": 2.76, "CT": 265}, "fonte": "LabEEE (Morishita et al., 2010), parede P5; camadas equivalentes por Weber et al. (2017)"},
+    "parede_tijolo_macico": {
+      "nome": "Tijolo maciço 5×9×19 cm, rebocado 2 cm nas duas faces", "tipo": "parede",
+      "secoes": [
+        {"area": 0.0025, "camadas": [{"material": "argamassa", "e": 0.02}, {"material": "argamassa", "e": 0.09}, {"material": "argamassa", "e": 0.02}]},
+        {"area": 0.0095, "camadas": [{"material": "argamassa", "e": 0.02}, {"material": "ceramica", "e": 0.09}, {"material": "argamassa", "e": 0.02}]}
+      ],
+      "acabamento_ext": "reboco_claro", "acabamento_int": "gesso_interno",
+      "referencia": {"U": 3.34, "CT": 220, "atraso": 3.3}, "fonte": "NBR 15220-2:2005, Anexo C, exemplo C.1"},
+    "parede_bloco_concreto_colado": {
+      "nome": "Bloco de concreto 9×19×39 cm colado, sem reboco", "tipo": "parede",
+      "secoes": [
+        {"area": 0.0057, "camadas": [{"material": "concreto_bloco", "e": 0.09}]},
+        {"area": 0.03135, "camadas": [{"material": "concreto_bloco", "e": 0.02}, {"camara": 0.05, "emissividade": "alta"}, {"material": "concreto_bloco", "e": 0.02}]}
+      ],
+      "acabamento_ext": "concreto_aparente", "acabamento_int": "gesso_interno",
+      "referencia": {"U": 3.32, "CT": 105, "atraso": 1.8},
+      "fonte": "NBR 15220-2:2005, Anexo C, exemplo C.2 (área da seção a recalculada a partir de Rt e CT impressos, que concordam entre si; o Aa = 0,0038 da cópia lida está corrompido)"},
+    "parede_concreto_10": {
+      "nome": "Parede de concreto maciço 10 cm", "tipo": "parede",
+      "camadas": [{"material": "concreto_bloco", "e": 0.10}],
+      "acabamento_ext": "concreto_aparente", "acabamento_int": "gesso_interno", "fonte": "camadas da NBR 15220-2:2005 Tab. B.3"},
+    "parede_drywall_la": {
+      "nome": "Drywall: gesso 12,5 mm + lã de vidro 50 mm + gesso 12,5 mm", "tipo": "parede",
+      "camadas": [{"material": "gesso_placa", "e": 0.0125}, {"material": "la_de_vidro", "e": 0.05}, {"material": "gesso_placa", "e": 0.0125}],
+      "acabamento_ext": "pintura_branca", "acabamento_int": "gesso_interno", "fonte": "camadas da NBR 15220-2:2005 Tab. B.3"},
+    "cobertura_telha_ceramica_laje": {
+      "nome": "Telha cerâmica + câmara de ar (> 5 cm) + laje maciça 10 cm", "tipo": "cobertura",
+      "camadas": [{"material": "ceramica_telha", "e": 0.01}, {"camara": 0.10, "emissividade": "alta"}, {"material": "concreto", "e": 0.10}],
+      "acabamento_ext": "telha_de_barro", "acabamento_int": "gesso_interno",
+      "referencia": {"U": 2.05, "CT": 238.4}, "fonte": "LabEEE (Morishita et al., 2010), cobertura C4"},
+    "cobertura_telha_fibrocimento_laje": {
+      "nome": "Telha de fibrocimento + câmara de ar (> 5 cm) + laje maciça 10 cm", "tipo": "cobertura",
+      "camadas": [{"material": "fibrocimento", "e": 0.008}, {"camara": 0.10, "emissividade": "alta"}, {"material": "concreto", "e": 0.10}],
+      "acabamento_ext": "concreto_aparente", "acabamento_int": "gesso_interno",
+      "referencia": {"U": 2.06, "CT": 232.8}, "fonte": "LabEEE (Morishita et al., 2010), cobertura C9"},
+    "cobertura_telha_ceramica_forro_madeira": {
+      "nome": "Telha cerâmica + câmara de ar (> 5 cm) + forro de madeira 1 cm", "tipo": "cobertura",
+      "camadas": [{"material": "ceramica_telha", "e": 0.01}, {"camara": 0.10, "emissividade": "alta"}, {"material": "madeira", "e": 0.01}],
+      "acabamento_ext": "telha_de_barro", "acabamento_int": "forro_acustico",
+      "referencia": {"U": 2.02, "CT": 26.4}, "fonte": "LabEEE (Morishita et al., 2010), cobertura C7"},
+    "cobertura_telha_ceramica_forro_gesso": {
+      "nome": "Telha cerâmica + câmara de ar (> 5 cm) + forro de gesso 3 cm", "tipo": "cobertura",
+      "camadas": [{"material": "ceramica_telha", "e": 0.01}, {"camara": 0.10, "emissividade": "alta"}, {"material": "gesso_placa", "e": 0.03}],
+      "acabamento_ext": "telha_de_barro", "acabamento_int": "gesso_interno",
+      "referencia": {"U": 1.93, "CT": 37.3}, "fonte": "LabEEE (Morishita et al., 2010), cobertura C8"},
+    "cobertura_laje_macica": {
+      "nome": "Laje maciça 10 cm, sem telhado", "tipo": "cobertura",
+      "camadas": [{"material": "concreto", "e": 0.10}],
+      "acabamento_ext": "concreto_aparente", "acabamento_int": "gesso_interno",
+      "referencia": {"U": 3.73, "CT": 220}, "fonte": "LabEEE (Morishita et al., 2010), cobertura C1"},
+    "piso_solo_concreto": {
+      "nome": "Piso no solo: laje de concreto 10 cm + contrapiso 3 cm + cerâmica 1 cm", "tipo": "piso_solo",
+      "camadas": [{"material": "concreto", "e": 0.10}, {"material": "argamassa", "e": 0.03}, {"material": "ceramica_telha", "e": 0.01}],
+      "acabamento_int": "piso_concreto", "fonte": "camadas da NBR 15220-2:2005 Tab. B.3 (composição usual, sem gabarito publicado)"},
+    "piso_interno_laje": {
+      "nome": "Piso entre pavimentos: reboco 1,5 cm + laje 10 cm + contrapiso 3 cm + cerâmica 1 cm (de baixo para cima)", "tipo": "piso_interno",
+      "camadas": [{"material": "argamassa", "e": 0.015}, {"material": "concreto", "e": 0.10}, {"material": "argamassa", "e": 0.03}, {"material": "ceramica_telha", "e": 0.01}],
+      "acabamento_int": "piso_concreto", "fonte": "camadas da NBR 15220-2:2005 Tab. B.3 (composição usual, sem gabarito publicado)"},
+    "honeybee_parede": {
+      "nome": "Generic Exterior Wall (Honeybee)", "tipo": "parede",
+      "camadas": [{"e": 0.1, "lambda": 0.9, "rho": 1920, "c": 790}, {"e": 0.1, "lambda": 0.53, "rho": 1280, "c": 840}, {"e": 0.05, "lambda": 0.03, "rho": 43, "c": 1210},
+                  {"e": 0.1, "lambda": 0.667, "rho": 1.28, "c": 1000}, {"e": 0.0127, "lambda": 0.16, "rho": 800, "c": 1090}],
+      "alfa_ext": 0.65, "acabamento_int": "gesso_interno", "fonte": "Honeybee, construções genéricas (as da validação 4b contra o EnergyPlus)"},
+    "honeybee_cobertura": {
+      "nome": "Generic Roof (Honeybee)", "tipo": "cobertura",
+      "camadas": [{"e": 0.01, "lambda": 0.16, "rho": 1120, "c": 1460}, {"e": 0.05, "lambda": 0.03, "rho": 43, "c": 1210}, {"e": 0.1, "lambda": 0.53, "rho": 1280, "c": 840},
+                  {"e": 0.1, "lambda": 0.556, "rho": 1.28, "c": 1000}, {"e": 0.02, "lambda": 0.06, "rho": 368, "c": 590}],
+      "alfa_ext": 0.65, "acabamento_int": "forro_acustico", "fonte": "Honeybee, construções genéricas (as da validação 4b contra o EnergyPlus)"},
+    "honeybee_piso_solo": {
+      "nome": "Generic Ground Slab (Honeybee)", "tipo": "piso_solo",
+      "camadas": [{"e": 0.05, "lambda": 0.03, "rho": 43, "c": 1210}, {"e": 0.2, "lambda": 1.95, "rho": 2240, "c": 900}],
+      "acabamento_int": "piso_concreto", "fonte": "Honeybee, construções genéricas (as da validação 4b contra o EnergyPlus)"},
+    "honeybee_piso_interno": {
+      "nome": "Generic Interior Floor (Honeybee)", "tipo": "piso_interno",
+      "camadas": [{"e": 0.02, "lambda": 0.06, "rho": 368, "c": 590}, {"e": 0.1, "lambda": 0.556, "rho": 1.28, "c": 1000}, {"e": 0.1, "lambda": 0.53, "rho": 1280, "c": 840}],
+      "acabamento_int": "piso_concreto", "fonte": "Honeybee, construções genéricas (as da validação 4b contra o EnergyPlus)"}
+  },
+  "vidros": {
+    "_leia": "U em W/(m²·K), FS = fator solar (SHGC), tau_vis = transmitância visível, rho_vis = refletância visível (face externa). Valores do CB3E/ABIVIDRO (2015, programa WINDOW do LBNL) onde indicado.",
+    "vidro_simples_incolor_6": {"nome": "Vidro simples incolor 6 mm", "U": 5.7, "FS": 0.82, "tau_vis": 0.88, "rho_vis": 0.08, "fonte": "valor típico de vidro float incolor 6 mm", "a_conferir": true},
+    "vidro_verde_6":          {"nome": "Vidro verde 6 mm (PARSOL GREEN, Cebrace)", "U": 5.792, "FS": 0.567, "tau_vis": 0.728, "rho_vis": 0.068, "fonte": "CB3E/ABIVIDRO (2015), catálogo de vidros, ID 29"},
+    "vidro_controle_solar_6": {"nome": "Vidro de controle solar 6 mm (COOL-LITE KBT 140, Cebrace)", "U": 3.516, "FS": 0.359, "tau_vis": 0.401, "rho_vis": 0.229, "fonte": "CB3E/ABIVIDRO (2015), catálogo de vidros, ID 8"},
+    "vidro_duplo_incolor":    {"nome": "Vidro duplo incolor 6 + ar 12 + 6 mm", "U": 2.8, "FS": 0.70, "tau_vis": 0.79, "rho_vis": 0.14, "fonte": "valor típico de vidro duplo incolor", "a_conferir": true},
+    "honeybee_vidro_duplo":   {"nome": "Generic Double Pane (Honeybee)", "U": 1.688, "FS": 0.42, "tau_vis": 0.64, "fonte": "Honeybee (o vidro da validação 4b; U e FS do rc.py, τ do prototipos.py)", "a_conferir": true}
+  },
+  "camaras_de_ar": {
+    "_leia": "NBR 15220-2:2005 Tab. B.1, câmaras não ventiladas (m²·K/W), por emissividade, faixa de espessura (até 2 cm, até 5 cm, acima de 5 cm) e sentido do fluxo. Alta emissividade conferida no catálogo LabEEE 2010 (Tab. A.5).",
+    "alta":  {"horizontal": [0.14, 0.16, 0.17], "ascendente": [0.13, 0.14, 0.14], "descendente": [0.15, 0.18, 0.21]},
+    "baixa": {"horizontal": [0.29, 0.37, 0.34], "ascendente": [0.23, 0.25, 0.27], "descendente": [0.29, 0.43, 0.61]}
+  },
+  "resistencias_superficiais": {
+    "_leia": "NBR 15220-2:2005 Tab. A.1 (= ISO 6946), m²·K/W.",
+    "rsi": {"horizontal": 0.13, "ascendente": 0.10, "descendente": 0.17},
+    "rse": 0.04
+  }
+}
