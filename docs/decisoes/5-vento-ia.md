@@ -1667,3 +1667,8 @@ a rodada do Kaggle empacota (pedido do usuário).
   duas sementes é o piso abaixo do qual uma mudança de modelo não pode ser chamada de ganho.
 - **b/16 com a entrada sem eco (`_v3`, Smagorinsky):** calibração → incidente → portão → prédio com 26 passagens
   (2 + 24), como a b/16 v2 planejada. Critérios do portão e notas sem mudança. Feito em `.wale\`.
+- **Ruído entre rodadas (resultado):** prédio b/10 `_v3`, semente 0 × semente 1, notas do total:
+  antigo U/V/W 68/90/86 × 69/85/87; Gousseau U/V/W 62/51/30 × 62/37/41; VDI 66/84/72 × 67/73/76;
+  X_w/b 1,92 × 2,10. U fica estável (±1); V e W do Gousseau variam 11–14 pontos e X_w/b ~0,2 só pela
+  semente. Com 12 passagens de média, diferenças menores que isso não são ganho. O WALE (−1/0/−1 pontos)
+  fica dentro do ruído. Para julgar V e W é preciso média mais longa (item 4) ou várias sementes.
