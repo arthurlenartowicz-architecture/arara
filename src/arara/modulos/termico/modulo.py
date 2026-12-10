@@ -127,7 +127,14 @@ class Termico(Modulo):
         irr = zona.irradiancias(cena, cache, cfg)
         da = cache.resultados.get("sol_luz.da")
         fator_luz = None if da is None else torch.nan_to_num(da.double().cpu(), nan=0.0) / 100
-        z = rc.montar_zonas(geo, cena.clima, programa, irr, fator_luz, device=dev)
+        memo = {}
+        conjuntos = []
+        for v in cena.variantes:     # 4g2: construções de cada variante (padrão = brasileiras)
+            chave = tuple(sorted((v.construcoes or {}).items()))
+            if chave not in memo:
+                memo[chave] = rc.conjunto_de(dict(chave))
+            conjuntos.append(memo[chave])
+        z = rc.montar_zonas(geo, cena.clima, programa, irr, fator_luz, device=dev, conjuntos=conjuntos)
         h = z.u_com.shape[1]
         aq = torch.full((h,), programa.aquecimento, dtype=torch.float64, device=dev)
         rf = torch.full((h,), programa.resfriamento, dtype=torch.float64, device=dev)

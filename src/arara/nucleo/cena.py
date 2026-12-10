@@ -40,6 +40,9 @@ class Variante:
     # ambiente (ex.: ("sala", "quarto", "quarto")); só os pisos costumam ter ambiente
     ambientes: torch.Tensor | None = None
     usos: tuple[str, ...] = ()
+    # construções da biblioteca de materiais (4g): {"parede": id, "cobertura": id, "piso_solo": id,
+    # "piso_interno": id, "vidro": id}; o que faltar = padrão (nucleo/materiais.json)
+    construcoes: dict | None = None
 
     def __post_init__(self):
         f = self.faces.shape[0]

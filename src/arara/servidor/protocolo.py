@@ -106,10 +106,13 @@ def problema_de(linhas) -> Problema:
 
 # ---------------------------------------------------------------- geometria (sol_luz)
 def materiais_de(d: dict | None) -> tuple[dict, float]:
-    """{"fachada": {"rho": 0.5}, "vidro": {"tau": 0.64}, ...} → (rho por rótulo, τ do vidro)."""
+    """{"fachada": {"rho": 0.5}, "vidro": {"tau": 0.64}, ...} → (rho por rótulo, τ do vidro).
+    A chave "construcoes" (4g2) é lida à parte, por `construcoes_de`."""
     from arara.nucleo.prototipos import RHO, TAU_VIDRO
     rho, tau = dict(RHO), TAU_VIDRO
     for rot, m in (d or {}).items():
+        if rot == "construcoes":
+            continue
         if rot not in CODIGO:
             raise ErroProtocolo(f"material de rótulo desconhecido {rot!r} (use {ROTULOS})")
         if "rho" in m:
@@ -117,6 +120,23 @@ def materiais_de(d: dict | None) -> tuple[dict, float]:
         if rot == "vidro" and "tau" in m:
             tau = float(m["tau"])
     return rho, tau
+
+
+def construcoes_de(d: dict | None) -> dict | None:
+    """materiais → construcoes (4g2): {"parede": id, "cobertura": id, "piso_solo": id,
+    "piso_interno": id, "vidro": id} da biblioteca de materiais (`nucleo/materiais.json`).
+    O que faltar fica o padrão (construções brasileiras; vidro como antes)."""
+    c = (d or {}).get("construcoes")
+    if not c:
+        return None
+    if not isinstance(c, dict):
+        raise ErroProtocolo("materiais.construcoes precisa ser {elemento: id}")
+    from arara.modulos.termico import rc
+    try:
+        rc.conjunto_de(c)            # valida os ids e os tipos já aqui
+    except (ValueError, KeyError) as e:
+        raise ErroProtocolo(f"materiais.construcoes: {e}") from None
+    return {str(k): str(v) for k, v in c.items()}
 
 
 def _malhas(d: dict) -> list[tuple[np.ndarray, np.ndarray, str | None]]:
@@ -157,10 +177,19 @@ def variante_de(malhas: dict, escala: float = 1.0, materiais: dict | None = None
     trans = torch.tensor([tau if r == "vidro" else 0.0 for r in rot], dtype=torch.float32)
     from arara.nucleo.prototipos import FS_VIDRO
 
-    fs_vidro = ((materiais or {}).get("vidro") or {}).get("fs", FS_VIDRO)
+    m_vidro = (materiais or {}).get("vidro") or {}
+    fs_vidro = m_vidro.get("fs", FS_VIDRO)
+    cons = construcoes_de(materiais)
+    if cons and "vidro" in cons:     # vidro da biblioteca: FS e τ visível dele (rho/tau/fs explícitos mandam)
+        from arara.modulos.termico import rc
+        v = rc._biblioteca().vidro(cons["vidro"])
+        fs_vidro = m_vidro.get("fs", v.FS)
+        if "tau" not in m_vidro:
+            trans = torch.where(trans > 0, torch.full_like(trans, v.tau_vis), trans)
     return Variante(torch.from_numpy(np.concatenate(vs)), torch.from_numpy(np.concatenate(fs)),
                     rotulos, refl, trans, float(fs_vidro),
-                    torch.tensor(amb, dtype=torch.int64) if usos else None, tuple(usos))
+                    torch.tensor(amb, dtype=torch.int64) if usos else None, tuple(usos),
+                    construcoes=cons)
 
 
 def malhas_de_variante(v: Variante, b64: bool = True) -> dict:

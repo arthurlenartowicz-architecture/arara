@@ -181,3 +181,33 @@ Ordem sugerida: 4g1 → 4g2 → 4g5 (já dá para otimizar material no TCC) → 
   (τ_sol ≤ FS). 29 testes, < 1 s.
 - Pendente: as construções do ASHRAE não têm α externo (o dataset não traz); a 4g2 vai precisar
   de um α padrão ou de um acabamento para elas.
+
+## 8. 4g2 — o térmico lê a construção (2026-12-10, código pronto; falta rodar no PC)
+
+- `rc.Conjunto` (imutável): camadas de cada elemento, α externa (parede, cobertura), α interna
+  de cada elemento, U do vidro, τ_sol/FS do vidro e FS (None = o da variante).
+  `rc.HONEYBEE` = as constantes antigas (as da validação 4b); `rc.conjunto_de(ids)` monta a
+  partir da biblioteca; `rc.padrao()` = construções brasileiras. Câmara de ar vira camada com
+  λ = d/R e ρ = c = 0 (o RC já trata ρ·c·d < 1000 como só resistência). Construção sem α
+  externa (as do ASHRAE) usa 0,65 (`ALFA_PADRAO`, a das genéricas do Honeybee).
+- `rc.montar_zonas(..., conjuntos=)`: um para todas, um por variante ou None (= padrão).
+  Variantes com o mesmo conjunto dividem a rede; grupos com redes de tamanhos diferentes são
+  montados à parte e juntados completando os modos com zeros (λ = 0, sem entrada nem saída),
+  o que é exato (teste: lote misturado = cada um sozinho).
+- **Vidro**: sem vidro escolhido, o RC continua com o Generic Double Pane do Honeybee e o FS da
+  variante, porque é o mesmo vidro que o sol e luz usa por padrão (τ 0,64, FS 0,42). Trocar o
+  vidro padrão mexe na luz natural também: fica para quando luz e térmico usarem a mesma
+  biblioteca (4g4). Com vidro escolhido, o RC usa U, FS e τ_sol/FS dele.
+- Cena: `Variante.construcoes` ({"parede", "cobertura", "piso_solo", "piso_interno", "vidro"} → id).
+  Protocolo (por acréscimo): `materiais.construcoes = {...}`; ids e tipos conferidos na
+  chegada (`ErroProtocolo`); vidro escolhido troca também o FS e o τ visível da variante
+  (o `rho`/`tau`/`fs` explícitos continuam mandando).
+- Testes (em `testes/test_termico_rc.py`; precisam do PyTorch e do Warp, rodam no PC): a
+  validação 4b passa `conjuntos=rc.HONEYBEE`; HONEYBEE = constantes antigas; camadas do RC
+  com o mesmo Rt e CT da biblioteca; lote misturado = separado; sentido físico (bloco sem
+  isolante aquece mais que o Honeybee em Curitiba; vidro simples esfria menos); módulo e
+  protocolo. Validação contra o EnergyPlus: `scripts/gerar_ref_rc_construcoes.py` (Python do
+  Ladybug Tools) gera `testes/referencias/rc/eplus_rc_construcoes.json` com o padrão
+  brasileiro e um conjunto leve (drywall + forro de gesso), casos A e B, climatizado e
+  livre; o teste usa as mesmas tolerâncias da 4b.
+- Pendente na 4g5: o carbono_custo ainda tem as camadas do Honeybee em `fatores.json`.
