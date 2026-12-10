@@ -93,7 +93,7 @@ Protocolo v1 só por acréscimo: `materiais` continua aceitando `rho`/`tau`/`fs`
 | meta | entrega | validação (critério de pronto) |
 |---|---|---|
 | **4g1** biblioteca e cálculo | `materiais.json` (≈40 materiais, ≈25 construções brasileiras, ≈8 vidros) e `arara/nucleo/materiais.py` (U, CT, φ, decremento) | U e CT contra o catálogo do LabEEE e os exemplos da NBR 15220 (dif. ≤ 2%); φ e decremento contra a solução analítica da ISO 13786 |
-| **4g2** térmico lê a construção (por papel) | `rc.py` monta a rede a partir da construção da cena; `CONSTRUCOES` vira só o padrão | com o padrão, a validação 4b contra o EnergyPlus dá **o mesmo número**; 3 construções brasileiras (bloco cerâmico, concreto maciço, drywall com lã) contra o EnergyPlus com a mesma tolerância da 4b |
+| **4g2** térmico lê a construção (por papel) | `rc.py` monta a rede a partir da construção da cena; o padrão passa a ser a construção brasileira | com as genéricas do Honeybee, a validação 4b contra o EnergyPlus dá **o mesmo número**; 3 construções brasileiras (bloco cerâmico, concreto maciço, drywall com lã) contra o EnergyPlus com a mesma tolerância da 4b |
 | **4g3** várias construções por prédio | construção por face; o RC passa de 5 elementos fixos para K grupos por variante | parede dividida em 2 construções contra o EnergyPlus |
 | **4g4** superfícies externas | α, ε e ρ do chão e do entorno no UTCI e no sol e luz (hoje ρ do piso = 0,25 fixo) | contra o Ladybug (refletância do solo no Outdoor Solar MRT) |
 | **4g5** otimização e normas | gene de construção; métricas `termico.u_parede`, `ct_parede`, `alfa_parede`, `u_cobertura`, `nbr15575_simplificado` (usáveis como restrição); carbono/custo lendo a mesma biblioteca | teste do otimizador escolhendo a construção num caso de resposta conhecida; conferência manual da NBR 15575 em 2 casos |
@@ -105,6 +105,12 @@ Ordem sugerida: 4g1 → 4g2 → 4g5 (já dá para otimizar material no TCC) → 
 
 - Nada disso toca o vento nem a pasta principal do PC enquanto a rodada do Kaggle estiver de
   pé: o trabalho fica no branch da nuvem e só vai para o PC quando o Arthur liberar.
-- O padrão (construções genéricas do Honeybee) não muda, para não mexer em nenhum resultado já
-  validado; as construções brasileiras entram como opção.
+- **Padrão = construções brasileiras** (decisão do Arthur, 10/12). Proposta, a confirmar na 4g1
+  com as fontes: parede de bloco cerâmico rebocado, cobertura de telha cerâmica com laje de
+  concreto, piso de laje de concreto com contrapiso, vidro simples incolor de 6 mm (as do
+  modelo de referência da NBR 15575/INI-R, se a escolha delas se confirmar adequada).
+- Consequência: térmico e carbono/custo **mudam de número** em relação aos resultados de hoje.
+  As genéricas do Honeybee continuam na biblioteca, e os testes de validação 4b contra o
+  EnergyPlus passam a pedi-las explicitamente, então a validação já feita continua valendo.
+  Os gabaritos e as conferências no Rhino que usam o padrão serão refeitos.
 - Nenhum pacote novo: é cálculo em PyTorch sobre o RC que já existe.
