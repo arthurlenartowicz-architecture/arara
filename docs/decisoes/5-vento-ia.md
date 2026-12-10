@@ -1692,3 +1692,14 @@ a rodada do Kaggle empacota (pedido do usuário).
 - **Rodadas (depois da b/16, GPU livre):** prédio b/10 com a calibração `_v3` e `--fachada`, sementes 0 e 1
   (rótulos `_fach`, `_fachs1`). Comparar com a média das duas sementes do `_v3`. Ganho só se passar do ruído
   medido (V e W do Gousseau ±11–14 pontos).
+
+### Queda de energia (2026-12-10) e calibração b/20 do Kaggle
+- O PC reiniciou de madrugada. A b/16 `_v3` já tinha terminado calibração, incidente e portão; o prédio b/16
+  (sem checkpoint local) se perdeu e as rodadas da fachada não chegaram a começar.
+- **b/16 `_v3`:** calibração com razões σ u/v/w 0,79/0,67/0,47, ganhos 1/1,49/2,12. Portão sem a correção:
+  U 8,0%, σu 22,3% (passam); com a correção: U 5,9%, σu 13,4% (passam), |ρ − 1| 0,42% (falha). Melhor que em b/10.
+- **b/20 no Kaggle (T4, 385 MLUPS, 7,5 h; código de `cd05776`, com a entrada sem eco):** razões σ u/v/w
+  0,77/0,70/0,49, ganhos 1/1,44/2,06.
+- **Leitura:** as razões quase não mudam de b/10 a b/20 (u 0,78–0,79, v 0,67–0,70, w 0,47–0,49). O que
+  falta de σ na entrada vem do gerador e do forçamento, não da malha. Por isso a calibração por ganhos vale
+  em qualquer resolução.
