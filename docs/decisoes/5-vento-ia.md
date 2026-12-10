@@ -1661,3 +1661,9 @@ a rodada do Kaggle empacota (pedido do usuário).
     W e o Gousseau V e W subiram, X_w/b de 2,27 para 1,92.
   - **Não adotado como padrão:** o WALE custa ~20–25% a mais sem ganho medido em b/10. Fica como opção
     (`--sgs wale`). Pode valer em b/16 ou mais fino, onde o filtro é menor; não testado.
+
+### Rodadas da noite de 2026-12-10 (autorizadas pelo usuário, GPU do PC livre; fixado antes de rodar)
+- **Ruído entre rodadas:** prédio b/10 `_v3` de novo com `--semente 1` (mesma calibração). A diferença entre as
+  duas sementes é o piso abaixo do qual uma mudança de modelo não pode ser chamada de ganho.
+- **b/16 com a entrada sem eco (`_v3`, Smagorinsky):** calibração → incidente → portão → prédio com 26 passagens
+  (2 + 24), como a b/16 v2 planejada. Critérios do portão e notas sem mudança. Feito em `.wale\`.
