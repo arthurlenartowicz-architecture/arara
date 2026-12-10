@@ -1727,3 +1727,17 @@ a rodada do Kaggle empacota (pedido do usuário).
   - Contra o b/10 com a lei (média das 2 sementes): U antigo 74 → 80, Gousseau U 70 → 75, VDI U 72 → 78,
     U_esteira 64 → 69, U_0125 74 → 83. A malha mais fina ajuda U de forma clara.
   - Metas: X_w/b ≤ 1,9 atingida. q_U ≥ 0,85 (U antigo 80) ainda não. Gousseau V e W (47/41) seguem baixos.
+
+### Item 5 — primeiro a b/20 inteira no PC (2026-12-10)
+O refino local leva vários dias. Antes, rodar a malha b/20 em todo o domínio, que é o teto do que um refino
+para b/20 perto do prédio pode dar. Se a b/20 não melhorar U e V/W, o refino também não melhora.
+- **Memória:** o AIJ b/20 tem 84 M células. Medido na RTX 5070: com as médias do campo todo e τ das fachadas
+  em todas as células, a simulação ocupava os 10,8 GB livres. Mudanças (sem efeito no resultado):
+  - médias do prédio só numa caixa (x −1,75..6b, |y| ≤ 3b, z ≤ 4,5b; `tunel_warp.CAIXA_B`): pontos e eixo
+    iguais aos do campo todo (teste com campo aleatório e conferência nas médias `_v3`);
+  - τ das fachadas guardada só nas células de fachada (lista ordenada, busca binária no kernel).
+  - Resultado: 10,4 GB ocupados, 0,4 GB livres; 1056 MLUPS (sem paginação). 73 testes do vento passam.
+- **Rodada (fixada antes de rodar):** b/20 com a lei nas fachadas, calibração b/20 do Kaggle (ganhos
+  1/1,44/2,06), perfil incidente e prédio com 26 passagens (2 + 24), rótulo `_fach`. ~2,7 h + ~8,9 h.
+  O Kaggle roda o mesmo prédio b/20 sem a lei nas fachadas (código da pasta principal): juntas, as duas dão
+  também o efeito da lei em b/20.

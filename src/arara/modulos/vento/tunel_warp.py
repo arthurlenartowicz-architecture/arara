@@ -256,8 +256,9 @@ def tunel_predio_aij(ganhos=(1.0, 1.0, 1.0), passagens: float = 14.0, transiente
     n_media = int(passagem * (passagens - transiente)) // intervalo
     ret = Retomada(checkpoint, prazo)
     c = ret.carregar(sim)
+    i0, i1, j0, j1, k1 = cx = caixa_medias(t)                       # médias só em volta do prédio
     somas = ([s.cuda() for s in c["somas"]] if c else
-             [torch.zeros((nz, ny, nx, 3), device="cuda", dtype=torch.float32) for _ in range(2)])
+             [torch.zeros((k1, j1 - j0, i1 - i0, 3), device="cuda", dtype=torch.float32) for _ in range(2)])
     cont, k0, seg0 = (list(c["cont"]), int(c["k"]), float(c["segundos"])) if c else ([0, 0], 0, 0.0)
     del c
     t0 = time.perf_counter()
@@ -279,7 +280,7 @@ def tunel_predio_aij(ganhos=(1.0, 1.0, 1.0), passagens: float = 14.0, transiente
         u = wp.to_torch(sim._u).view(nz, ny, nx, 3)
         if k % 200 == 0 and not torch.isfinite(u).all():
             return {**info, "divergiu": f"{sim.passos} passos"}
-        somas[0 if k < n_media // 2 else 1] += u
+        somas[0 if k < n_media // 2 else 1] += u[:k1, j0:j1, i0:i1]
         cont[0 if k < n_media // 2 else 1] += 1
     torch.cuda.synchronize()
     seg = seg0 + time.perf_counter() - t0
@@ -289,16 +290,41 @@ def tunel_predio_aij(ganhos=(1.0, 1.0, 1.0), passagens: float = 14.0, transiente
               "metade2": somas[1].div_(cont[1])}                    # células) cada campo tem 1 GB
     if salvar is not None:
         torch.save({**{k: v.cpu() for k, v in medias.items()}, "passos": sim.passos, "segundos": seg,
-                    "rho": (float(rho.min()), float(rho.max()))}, salvar)
+                    "rho": (float(rho.min()), float(rho.max())), "caixa": cx}, salvar)
     ret.apagar()                                     # as médias já estão salvas
     return {**info, "passos": sim.passos, "segundos": seg, "mlups": t.celulas * sim.passos / seg / 1e6,
-            "rho_min": float(rho.min()), "rho_max": float(rho.max()), **pos_predio(t, medias)}
+            "rho_min": float(rho.min()), "rho_max": float(rho.max()), **pos_predio(t, medias, cx)}
 
 
-def pos_predio(t: dominio.Tunel, medias: dict) -> dict:
-    """Pontos do AIJ (espelhados em y) e U no eixo a 0,125b, a partir dos campos médios
-    {nome: (nz, ny, nx, 3)} em unidades da grade. Velocidades ÷ U_H."""
+# caixa das médias do prédio, em b (x, |y|, z): cobre os pontos do AIJ (x −0,75..3,25b, |y| ≤ 2b,
+# z ≤ 3,5b) com folga de 1b, e o eixo da esteira até 6b para o recolamento. Em b/20 (84 M células) as médias
+# do campo todo pediriam 2 GB na GPU; a caixa, ~40 MB.
+CAIXA_B = ((-1.75, 6.0), 3.0, 4.5)
+
+
+def caixa_medias(t: dominio.Tunel) -> tuple[int, int, int, int, int]:
+    """(i0, i1, j0, j1, k1) da caixa `CAIXA_B` na grade (k de 0, com a camada fantasma)."""
     b = aij.B_PADRAO
+    nx, ny, nz = t.forma
+    (xa, xb), ym, zm = CAIXA_B
+    i0 = max(0, int(math.floor((xa * b - t.origem[0]) / t.passo)))
+    i1 = min(nx, int(math.ceil((xb * b - t.origem[0]) / t.passo)) + 1)
+    j0 = max(0, int(math.floor((-ym * b - t.origem[1]) / t.passo)))
+    j1 = min(ny, int(math.ceil((ym * b - t.origem[1]) / t.passo)) + 1)
+    k1 = min(nz, int(math.ceil(zm * b / t.passo)) + 2)
+    return i0, i1, j0, j1, k1
+
+
+def pos_predio(t: dominio.Tunel, medias: dict, caixa=None) -> dict:
+    """Pontos do AIJ (espelhados em y) e U no eixo a 0,125b, a partir dos campos médios
+    {nome: (nz, ny, nx, 3)} em unidades da grade (ou só da `caixa` (i0, i1, j0, j1, k1)). Velocidades ÷ U_H."""
+    b = aij.B_PADRAO
+    if caixa is not None:                                          # sub-grade com a mesma convenção de índices
+        from types import SimpleNamespace
+        i0, i1, j0, j1, k1 = caixa
+        perfil = t.perfil
+        t = SimpleNamespace(passo=t.passo, forma=(i1 - i0, j1 - j0, k1), perfil=perfil,
+                            origem=(t.origem[0] + i0 * t.passo, t.origem[1] + j0 * t.passo, t.origem[2]))
     nx = t.forma[0]
     u_h = float(t.perfil(2 * b))
     pts = aij.pontos()

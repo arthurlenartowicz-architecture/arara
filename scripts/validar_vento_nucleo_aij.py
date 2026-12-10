@@ -111,7 +111,8 @@ if __name__ == "__main__":
             m = torch.load(arq)
             r = {"passos": m.pop("passos", None), "segundos": m.pop("segundos", None), "mlups": float("nan"),
                  "rho_min": m.get("rho", (float("nan"),) * 2)[0], "rho_max": m.pop("rho", (float("nan"),) * 2)[1],
-                 **tunel_warp.pos_predio(tunel_warp.tunel_aij(predio=True, passo=a.passo, correcao=_correcao(suf)), m)}
+                 **tunel_warp.pos_predio(tunel_warp.tunel_aij(predio=True, passo=a.passo, correcao=_correcao(suf)), m,
+                                           m.pop("caixa", None))}
         else:
             extra = {} if a.passagens is None else {"passagens": a.passagens}
             r = tunel_warp.tunel_predio_aij(tuple(cal["ganhos_novos"]), salvar=arq, passo=a.passo,

@@ -420,8 +420,11 @@ def test_fachada_vertical_tensao_pela_lei_e_simetria(eixo):
     u = sim.velocidade()
     us = u[c, 2, 2, 12] if eixo == "y" else u[c, 2, 2, 12]           # 2ª célula a partir da parede em 0
     nx, ny, _ = forma
-    tau = sim.tauf.numpy().reshape(24, ny, nx, 3)[12, 1, 2] if eixo == "y" else \
-        sim.tauf.numpy().reshape(24, ny, nx, 3)[12, 2, 1]
+    i, j = (2, 1) if eixo == "y" else (1, 2)                           # célula de fachada (x, y), z = 12
+    n = i + nx * (j + ny * 12)
+    lista = sim.flista.numpy()
+    assert sim.tauf.shape[0] == len(lista) == sim.n_fachada            # τ guardada só nas células de fachada
+    tau = sim.tauf.numpy()[int(np.searchsorted(lista, n))]
     ut = math.sqrt(tau[c])
     assert tau[c] > 0 and abs(tau[1 - c]) < 1e-3 * tau[c] and abs(tau[2]) < 1e-3 * tau[c]
     assert us == pytest.approx(ut * _reichardt(1.5 * ut / nu), rel=1e-3)

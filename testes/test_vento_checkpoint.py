@@ -18,7 +18,7 @@ def _sim(semente: int = 0, sgs: str = "smagorinsky"):
     solido = np.zeros(forma, dtype=bool)
     solido[20:26, 6:10, 1:8] = True                          # um prédio
     sim = Simulacao(forma, 2e-4, solido=solido, contornos=c, cs=0.10, esponja=(36, 12), sem_eco=5e-5,
-                     sgs=sgs)
+                     sgs=sgs, fachada=True)
     perfil = np.zeros((3, nz), dtype=np.float32)
     perfil[0] = np.linspace(0.02, 0.06, nz)
     sim.impor_entrada(np.broadcast_to(perfil[:, None, :], (3, ny, nz)))
