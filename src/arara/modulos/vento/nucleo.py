@@ -158,11 +158,11 @@ def _colidir(ft: V27, tipo: int, tau0: float, cs2c: float, g: wp.vec3, com_forca
             pxz += cx * cz * d
             pyz += cy * cz * d
         tau = tau0
-        if nut >= 0.0:                                # ν_t explícito (WALE), τ = τ0 + 3ν_t
-            tau = tau0 + 3.0 * nut
-        elif cs2c > 0.0:
+        if cs2c > 0.0 and (nut < 0.0 or borda != 0):
             q = wp.sqrt(pxx * pxx + pyy * pyy + pzz * pzz + 2.0 * (pxy * pxy + pxz * pxz + pyz * pyz))
             tau = 0.5 * (tau0 + wp.sqrt(tau0 * tau0 + cs2c * q / rho))
+        if nut >= 0.0:                                # ν_t explícito (WALE), τ = τ0 + 3ν_t; nas células de
+            tau = wp.max(tau, tau0 + 3.0 * nut)       # borda (BGK, chão log) o maior entre WALE e Smagorinsky
         # regularizada recursiva (Malaspinas 2015): f1 reconstruído de Π_neq e dos a1 de 3ª ordem
         ux = u[0]
         uy = u[1]

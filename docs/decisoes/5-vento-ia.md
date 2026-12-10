@@ -1637,3 +1637,8 @@ a rodada do Kaggle empacota (pedido do usuário).
 - **Rodadas b/10 (ordem fixa):** (1) calibração, perfil incidente e portão com WALE (rótulo `_wale`); se U ou
   σu deixarem de passar, paro e registro antes do prédio. (2) Prédio com Smagorinsky e a entrada nova
   (calibração `_v3`, rótulo `_v3`), que faltava para comparar. (3) Prédio com WALE (`_wale`).
+- **Mudança depois da 1ª tentativa (2026-12-10):** com WALE puro a calibração divergiu no transiente (passo
+  ~6 700), começando no chão (z = 1, células de borda com BGK e o chão log). O WALE leva ν_t → 0 junto à
+  parede, τ fica perto de ½ e o BGK da borda fica instável. Correção (estabilidade, não ajuste de meta): nas
+  células de borda (parede, chão, sólido) τ = máx(τ_WALE, τ_Smagorinsky); no miolo, WALE puro. Com isso 20 000
+  passos sem divergir. Testes refeitos antes de rodar de novo.
