@@ -1715,3 +1715,8 @@ a rodada do Kaggle empacota (pedido do usuário).
   - **V e W:** sobem 2–6 pontos em média, dentro do ruído (11–14); não dá para afirmar.
   - **U a 0,125b (recolamento no teto):** cai 3–5 pontos. Pequeno, mas fora do ruído de U; fica anotado.
   - Custo: ~10% mais lento (1046 contra ~1160 MLUPS).
+- **Adotado (escolha do usuário, 2026-12-10):** a lei nas fachadas fica ligada por padrão no túnel do AIJ
+  (`tunel_warp.FACHADA = True`; `--sem-fachada` volta ao bounce-back). O módulo (com o comprimento de mistura)
+  continua como antes, até ter uma referência com prédio para ele. Testes do módulo e do túnel: 41 passam.
+- **Prédio b/16 com a lei nas fachadas (fixado antes de rodar):** calibração e correção do `_v3` b/16 (a
+  fachada não muda o túnel vazio), 26 passagens (2 + 24), rótulo `_fach`, semente 0.
