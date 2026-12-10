@@ -1703,3 +1703,15 @@ a rodada do Kaggle empacota (pedido do usuário).
 - **Leitura:** as razões quase não mudam de b/10 a b/20 (u 0,78–0,79, v 0,67–0,70, w 0,47–0,49). O que
   falta de σ na entrada vem do gerador e do forçamento, não da malha. Por isso a calibração por ganhos vale
   em qualquer resolução.
+- **Resultado do item 3 (b/10, 2026-12-10):** notas do total, sementes 0 / 1:
+
+  | | antigo U | antigo V | antigo W | U_0125 | U_esteira | Gousseau U/V/W | VDI U/V/W | X_w/b |
+  |---|---|---|---|---|---|---|---|---|
+  | `_v3` (bounce-back) | 68 / 69 | 90 / 85 | 86 / 87 | 78 / 78 | 53 / 55 | 62/51/30 · 62/37/41 | 66/84/72 · 67/73/76 | 1,92 / 2,10 |
+  | `_fach` (Reichardt) | 74 / 74 | 93 / 87 | 88 / 90 | 75 / 73 | 63 / 64 | 69/52/33 · 70/42/47 | 72/85/76 · 72/74/82 | 1,74 / 1,79 |
+
+  - **U melhora de verdade:** +5 a +8 pontos nas três notas, com o ruído de U em ±1. A esteira (U_esteira)
+    sobe 9–10 pontos, e X_w/b passa a ficar abaixo de 1,9 nas duas sementes (antes 1,92 e 2,10).
+  - **V e W:** sobem 2–6 pontos em média, dentro do ruído (11–14); não dá para afirmar.
+  - **U a 0,125b (recolamento no teto):** cai 3–5 pontos. Pequeno, mas fora do ruído de U; fica anotado.
+  - Custo: ~10% mais lento (1046 contra ~1160 MLUPS).
