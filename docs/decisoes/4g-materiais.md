@@ -152,3 +152,32 @@ Ordem sugerida: 4g1 → 4g2 → 4g5 (já dá para otimizar material no TCC) → 
 - Pendências: conferir os valores `a_conferir` (catálogo de vidros com vidros comuns, NBR
   15220-2 vigente de 2022); absortância medida da Dornelles (2008) por cor; ρ visível dos
   acabamentos (4g4).
+
+### 4g1b — biblioteca ampliada (2026-12-10, pedido do Arthur: "o máximo, com fonte confiável")
+
+- Total: **381 materiais, 19 acabamentos, 64 construções, 270 vidros**, todos com `fonte`.
+- NBR 15220-2:2005 Tab. B.3 inteira (76 materiais nossos; ficaram fora só as linhas sem calor
+  específico legível na cópia: argila expandida solta, areias úmidas, palha, borrachas).
+- Catálogo do LabEEE completo: 17 paredes (P1–P17) e 16 coberturas (C1–C16; a C17 tem o U
+  ilegível). Blocos e lajes pré-moldadas pelo método equivalente (reproduzem U e CT do
+  catálogo); as homogêneas (C1, C4, C7–C9, C12, C13) são calculadas pelas camadas e conferidas.
+  Quando o núcleo é maciço (P17, tijolo maciço) o equivalente vira uma camada só com λ e ρ
+  ajustados (ρ 1620 × 1600 da cerâmica). C16: o catálogo imprime telha metálica de 0,6 cm, mas
+  a CT só fecha com 0,6 mm.
+- EnergyPlus (`scripts/importar_energyplus_materiais.py` → `nucleo/materiais_energyplus.json`,
+  gerado, incluído pela biblioteca via `"incluir"`): 306 materiais do ASHRAE Handbook of
+  Fundamentals 2005 (com absortâncias quando o dataset traz), 9 construções leve/média/pesada
+  do ASHRAE (sem divisórias e mobiliário), 12 paredes compostas do ASHRAE 1145-RP e 207 janelas
+  do LBNL (U, SHGC, τ solar e visível; ρ visível da lâmina externa).
+- 60 vidros do catálogo CB3E/ABIVIDRO 2015 (Cebrace e Guardian, monolíticos e laminados),
+  transcritos em `data/materiais/cb3e_vidros_2015.csv`; 7 linhas conferidas numa segunda
+  leitura independente (teste).
+- Os dois vidros `a_conferir` foram resolvidos pelo EnergyPlus: incolor 6 mm = Sgl Clr 6mm
+  (U 5,778, FS 0,819, τv 0,881; o "valor típico" estava certo); duplo incolor = Dbl Clr
+  6mm/13mm Air (U 2,67, FS 0,703, τv 0,781). Os outros 2 de antes (verde, controle solar)
+  saíram, porque estão no CB3E completo.
+- Validação nova: ASHRAE 1145-RP, Rt das camadas × R médio publicado das 12 paredes (≤ 1,4%);
+  26 equivalentes do LabEEE reproduzem U e CT; coerência física de todos os vidros
+  (τ_sol ≤ FS). 29 testes, < 1 s.
+- Pendente: as construções do ASHRAE não têm α externo (o dataset não traz); a 4g2 vai precisar
+  de um α padrão ou de um acabamento para elas.

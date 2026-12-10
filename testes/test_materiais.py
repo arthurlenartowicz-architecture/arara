@@ -183,3 +183,53 @@ def test_iso13786_contra_diferencas_finitas(bib, cid):
     amp, atraso = _periodico_fd(c.camadas_homogeneas(), c.rsi[FLUXO[c.tipo]], c.rse)
     assert amp == pytest.approx(iso["transmitancia_periodica"], rel=0.01)
     assert atraso == pytest.approx(iso["atraso"], abs=0.05)
+
+
+# ---------------------------------------------------------------- biblioteca ampliada
+def test_tamanho_da_biblioteca(bib):
+    assert len(bib.materiais) >= 350 and len(bib.construcoes()) >= 60 and len(bib.vidros()) >= 250
+    for d in list(bib.materiais.values()) + list(bib._construcoes.values()) + list(bib._vidros.values()):
+        assert d.get("fonte"), d
+
+
+def test_ashrae_1145_r_medio_publicado(bib):
+    """Paredes compostas do ASHRAE 1145-RP: Rt das camadas = R médio publicado (≤ 1,5%)."""
+    n = 0
+    for cid in bib.construcoes():
+        c = bib.construcao(cid)
+        if "R_medio_publicado" in c.referencia:
+            assert c.resistencia_termica() == pytest.approx(c.referencia["R_medio_publicado"], rel=0.015), cid
+            n += 1
+    assert n == 12
+
+
+def test_labeee_equivalentes_reproduzem_o_catalogo(bib):
+    n = 0
+    for cid in bib.construcoes():
+        c = bib.construcao(cid)
+        if "equivalente" in bib.dados["construcoes"].get(cid, {}):
+            assert c.transmitancia() == pytest.approx(c.referencia["U"], rel=1e-9), cid
+            assert c.capacidade_termica() == pytest.approx(c.referencia["CT"], rel=1e-9), cid
+            n += 1
+    assert n == 26     # 17 paredes + 9 coberturas do catálogo
+
+
+def test_vidro_padrao_igual_ao_energyplus(bib):
+    v, ep = bib.vidro("vidro_simples_incolor_6"), bib.vidro("ep_sgl_clr_6mm")
+    assert (v.U, v.FS, v.tau_vis) == (ep.U, ep.FS, ep.tau_vis)
+
+
+def test_cb3e_transcricao(bib):
+    amostra = {k: v for k, v in REF["cb3e_2015_amostra"].items() if k.isdigit()}
+    for k, g in amostra.items():
+        (vid,) = [i for i in bib.vidros() if i.startswith(f"cb3e_{int(k):02d}_")]
+        v = bib.vidro(vid)
+        assert (v.tau_vis, v.rho_vis, v.FS, v.U) == (g["tau_vis"], g["rho_vis"], g["FS"], g["U"]), vid
+
+
+def test_vidros_fisicamente_coerentes(bib):
+    for i in bib.vidros():
+        v = bib.vidro(i)
+        assert 0 < v.tau_vis < 1 and 0 < v.FS < 1 and 0.3 < v.U < 6.5, i
+        if v.tau_sol is not None:
+            assert v.tau_sol <= v.FS + 0.02, i      # FS = τ_sol + parte absorvida que entra

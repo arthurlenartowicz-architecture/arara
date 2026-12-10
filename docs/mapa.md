@@ -13,7 +13,7 @@ Onde fica cada coisa. Leia só a parte que interessa à tarefa; os porquês de c
 | `nucleo/geometria.py`, `raios.py` | sensores por sub-triângulo, BVH e raios no Warp (`Cena`) |
 | `nucleo/parametros.py`, `prototipos.py` | `Continuo/Inteiro/Categorico/Espaco`; prédio paramétrico `predio_de` |
 | `nucleo/cache.py` | sol e matrizes de céu por clima |
-| `nucleo/materiais.py`, `materiais.json` | 4g: biblioteca de materiais, acabamentos, construções e vidros; U, CT, atraso (NBR 15220-2) e ISO 13786; testes em `testes/test_materiais.py` |
+| `nucleo/materiais.py`, `materiais.json` | 4g: biblioteca de materiais, acabamentos, construções e vidros; U, CT, atraso (NBR 15220-2) e ISO 13786; testes em `testes/test_materiais.py`. `materiais_energyplus.json` é gerado por `scripts/importar_energyplus_materiais.py` (ASHRAE + janelas do LBNL); vidros do CB3E em `data/materiais/cb3e_vidros_2015.csv` |
 | `modulos/sol_luz/` | `motor_a` (radiação, horas de sol, FV), `motor_b` (DA, sDA, UDI, ASE, DF, m-EDI), `motor_c` (DGP/GA), `modulo` |
 | `modulos/termico/` | `envoltoria` (compacidade, WWR), `conforto_externo` (UTCI), `rc` + `zona` (modelo RC), `conforto_interno`, `modulo` |
 | `modulos/estrutura/` | `fem` (barras em lote), `prototipos` (treliça Pratt, `TUBOS`), `modulo` |

@@ -97,6 +97,7 @@ class Vidro:
     rho_vis: float | None = None
     fonte: str = ""
     a_conferir: bool = False
+    tau_sol: float | None = None
 
 
 @dataclass
@@ -252,8 +253,18 @@ class Biblioteca:
 
     @staticmethod
     def carregar(caminho: str | Path | None = None) -> "Biblioteca":
-        with open(caminho or ARQUIVO, encoding="utf-8") as f:
-            return Biblioteca(json.load(f))
+        """Lê o JSON e os arquivos de `incluir` (mesma pasta). Em caso de id repetido vale o
+        do arquivo principal."""
+        caminho = Path(caminho or ARQUIVO)
+        with open(caminho, encoding="utf-8") as f:
+            dados = json.load(f)
+        for extra in dados.get("incluir", []):
+            with open(caminho.with_name(extra), encoding="utf-8") as f:
+                e = json.load(f)
+            for secao in ("materiais", "acabamentos", "construcoes", "vidros"):
+                dados.setdefault(secao, {})
+                dados[secao] = {**e.get(secao, {}), **dados[secao]}
+        return Biblioteca(dados)
 
     # ids
     def construcoes(self, tipo: str | None = None) -> list[str]:
@@ -272,7 +283,8 @@ class Biblioteca:
             raise ErroMaterial(f"vidro desconhecido {i!r} (há {sorted(self._vidros)})")
         d = self._vidros[i]
         return Vidro(i, d["nome"], float(d["U"]), float(d["FS"]), float(d["tau_vis"]),
-                     d.get("rho_vis"), d.get("fonte", ""), bool(d.get("a_conferir", False)))
+                     d.get("rho_vis"), d.get("fonte", ""), bool(d.get("a_conferir", False)),
+                     d.get("tau_sol"))
 
     def r_camara(self, e: float, emissividade: str, fluxo: str) -> float:
         """Resistência da câmara de ar não ventilada (NBR 15220-2:2005 Tab. B.1)."""
@@ -288,6 +300,8 @@ class Biblioteca:
             if m not in self.materiais:
                 raise ErroMaterial(f"material desconhecido {m!r}")
             p = self.materiais[m]
+            if "R" in p:      # material só resistivo (câmara, manta fina): R fixo, sem massa
+                return Camada(float(d.get("e", 0.0)), r=float(p["R"]), nome=m)
             return Camada(float(d["e"]), float(p["lambda"]), float(p["rho"]), float(p["c"]), nome=m)
         return Camada(float(d["e"]), float(d["lambda"]), float(d["rho"]), float(d["c"]),
                       nome=d.get("nome", "camada"))
@@ -317,9 +331,15 @@ class Biblioteca:
             if d.get(k) and d[k] not in self.acabamentos:
                 raise ErroMaterial(f"{i}: acabamento desconhecido {d[k]!r}")
         alfa_ext = d.get("alfa_ext", ae["alfa"] if ae else None)
+        eps_ext = float(ae["epsilon"]) if ae else 0.9
+        if ae is None:   # sem acabamento: absortâncias do material externo, se houver (ASHRAE)
+            m0 = next((self.materiais.get(c.get("material")) for c in (d.get("camadas") or [])
+                       if "material" in c), None) or {}
+            alfa_ext = d.get("alfa_ext", m0.get("alfa"))
+            eps_ext = float(m0.get("epsilon", 0.9))
         return Construcao(i, d.get("nome", i), tipo, secoes, self.rsi, self.rse,
                           None if alfa_ext is None else float(alfa_ext),
-                          float(ae["epsilon"]) if ae else 0.9,
+                          eps_ext,
                           float(ai["alfa"]) if ai else None, d.get("fonte", ""),
                           dict(d.get("referencia", {})), homog)
 
@@ -335,8 +355,15 @@ class Biblioteca:
         c_nuc = float(eq["CT"]) - sum(x.capacidade for x in ext + inn)
         e_face = c_nuc * 1000.0 / (2 * rho * c)
         r_cam = r_nuc - 2 * e_face / lam
-        if c_nuc <= 0 or 2 * e_face >= esp or r_cam <= 0:
+        if c_nuc <= 0 or r_nuc <= 0:
             raise ErroMaterial(f"{i}: U e CT incompatíveis com o núcleo e os revestimentos")
+        if 2 * e_face >= esp or r_cam <= 0:
+            # núcleo maciço (sem furos para virar câmara): uma camada com λ e ρ ajustados
+            rho_eq = c_nuc * 1000.0 / (c * esp)
+            if rho_eq > 1.5 * rho:   # mais massa do que cabe no núcleo: U e CT não combinam
+                raise ErroMaterial(f"{i}: CT grande demais para o núcleo de {esp} m de {eq['nucleo']}")
+            nuc = Camada(esp, esp / r_nuc, rho_eq, c, nome=f"{eq['nucleo']} (equivalente)")
+            return ext + [nuc] + inn
         face = Camada(e_face, lam, rho, c, nome=f"{eq['nucleo']} (equivalente)")
         return ext + [face, Camada(esp - 2 * e_face, r=r_cam, nome="câmara equivalente"),
                       copy.copy(face)] + inn

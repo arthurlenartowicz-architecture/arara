@@ -2,21 +2,136 @@
   "_leia": "Gabaritos da etapa 4g1 (U em W/m²K, CT em kJ/m²K, atraso em h). Valores como publicados.",
   "nbr15220_2_anexo_c": {
     "fonte": "ABNT NBR 15220-2:2005, Anexo C (cópia lida em pt.slideshare.net/slideshow/nbr-15220/36751543)",
-    "parede_tijolo_macico": {"exemplo": "C.1", "Rt": 0.1296, "RT": 0.2996, "U": 3.34, "CT": 220, "B0": 180, "B1": 313.9, "B2": 22.4, "atraso": 3.3},
-    "parede_bloco_concreto_colado": {"exemplo": "C.2", "Rt": 0.1312, "RT": 0.3012, "U": 3.32, "CT": 105, "B0": 57, "B1": 98.2, "atraso": 1.8}
+    "parede_tijolo_macico": {
+      "exemplo": "C.1",
+      "Rt": 0.1296,
+      "RT": 0.2996,
+      "U": 3.34,
+      "CT": 220,
+      "B0": 180,
+      "B1": 313.9,
+      "B2": 22.4,
+      "atraso": 3.3
+    },
+    "parede_bloco_concreto_colado": {
+      "exemplo": "C.2",
+      "Rt": 0.1312,
+      "RT": 0.3012,
+      "U": 3.32,
+      "CT": 105,
+      "B0": 57,
+      "B1": 98.2,
+      "atraso": 1.8
+    }
   },
   "labeee_2010": {
     "fonte": "Morishita, Sorgato, Versage, Triana, Marinoski e Lamberts (2010). Catálogo de propriedades térmicas de paredes e coberturas, v.4. LabEEE/UFSC",
-    "cobertura_laje_macica": {"id": "C1", "U": 3.73, "CT": 220},
-    "cobertura_telha_ceramica_laje": {"id": "C4", "U": 2.05, "CT": 238.4},
-    "cobertura_telha_ceramica_forro_madeira": {"id": "C7", "U": 2.02, "CT": 26.4},
-    "cobertura_telha_ceramica_forro_gesso": {"id": "C8", "U": 1.93, "CT": 37.3},
-    "cobertura_telha_fibrocimento_laje": {"id": "C9", "U": 2.06, "CT": 232.8}
+    "cobertura_laje_macica": {
+      "id": "C1",
+      "U": 3.73,
+      "CT": 220
+    },
+    "cobertura_telha_ceramica_laje": {
+      "id": "C4",
+      "U": 2.05,
+      "CT": 238.4
+    },
+    "cobertura_telha_ceramica_forro_madeira": {
+      "id": "C7",
+      "U": 2.02,
+      "CT": 26.4
+    },
+    "cobertura_telha_ceramica_forro_gesso": {
+      "id": "C8",
+      "U": 1.93,
+      "CT": 37.3
+    },
+    "cobertura_telha_fibrocimento_laje": {
+      "id": "C9",
+      "U": 2.06,
+      "CT": 232.8
+    },
+    "cobertura_telha_fibrocimento_forro_madeira": {
+      "id": "C12",
+      "U": 2.02,
+      "CT": 20.8
+    },
+    "cobertura_telha_fibrocimento_forro_gesso": {
+      "id": "C13",
+      "U": 1.94,
+      "CT": 31.7
+    }
   },
   "weber_2017": {
     "fonte": "Weber, Melo, Marinoski, Guths e Lamberts (2017). Biblioteca de componentes construtivos brasileiros para o EnergyPlus. LabEEE/UFSC",
     "_leia": "modelo equivalente do bloco cerâmico de 6 furos 10×16×32: cerâmica 2,5 cm + câmara 5 cm (λ 0,333) + cerâmica 2,5 cm, parede sem reboco; Rt do texto 0,3759 (o das camadas dá 0,3726)",
-    "camadas": [[0.025, 0.90, 1600, 920], [0.05, 0.333, 0, 0], [0.025, 0.90, 1600, 920]],
-    "U_nbr": 2.684, "CT_equivalente": 73.6
+    "camadas": [
+      [
+        0.025,
+        0.9,
+        1600,
+        920
+      ],
+      [
+        0.05,
+        0.333,
+        0,
+        0
+      ],
+      [
+        0.025,
+        0.9,
+        1600,
+        920
+      ]
+    ],
+    "U_nbr": 2.684,
+    "CT_equivalente": 73.6
+  },
+  "cb3e_2015_amostra": {
+    "_leia": "Linhas lidas numa 2ª leitura independente do PDF (só estes campos), para conferir a transcrição do CSV",
+    "fonte": "CB3E/ABIVIDRO (2015)",
+    "8": {
+      "tau_vis": 0.401,
+      "rho_vis": 0.229,
+      "FS": 0.359,
+      "U": 3.516
+    },
+    "29": {
+      "tau_vis": 0.728,
+      "rho_vis": 0.068,
+      "FS": 0.567,
+      "U": 5.792
+    },
+    "35": {
+      "tau_vis": 0.256,
+      "rho_vis": 0.322,
+      "FS": 0.399,
+      "U": 5.792
+    },
+    "38": {
+      "tau_vis": 0.43,
+      "rho_vis": 0.13,
+      "FS": 0.43,
+      "U": 5.6
+    },
+    "43": {
+      "tau_vis": 0.12,
+      "rho_vis": 0.24,
+      "FS": 0.22,
+      "U": 4.25
+    },
+    "26": {
+      "tau_vis": 0.54,
+      "rho_vis": 0.11,
+      "FS": 0.57,
+      "U": 5.7
+    },
+    "25": {
+      "tau_vis": 0.165,
+      "rho_vis": 0.146,
+      "FS": 0.318,
+      "U": 5.246
+    }
   }
 }
