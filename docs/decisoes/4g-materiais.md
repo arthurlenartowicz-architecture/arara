@@ -211,3 +211,30 @@ Ordem sugerida: 4g1 → 4g2 → 4g5 (já dá para otimizar material no TCC) → 
   brasileiro e um conjunto leve (drywall + forro de gesso), casos A e B, climatizado e
   livre; o teste usa as mesmas tolerâncias da 4b.
 - Pendente na 4g5: o carbono_custo ainda tem as camadas do Honeybee em `fatores.json`.
+
+### 8.1 Rodado no PC (RTX 5070, 2026-12-11): piso adiabático em espelho
+
+- Primeira rodada: 5 de 6 casos passaram; o leve_A falhou na evolução livre (rms 1,23 °C, limite
+  0,8). **Causa: não era a convecção.** Pondo no RC os coeficientes de convecção do próprio
+  E+ hora a hora (externos e internos), o rms só caiu para 1,00; céu, sol pelas janelas,
+  discretização do gesso e câmara de ar batem. A diferença era o piso "adiabático": no E+ a face
+  de baixo da laje fica na temperatura da face de cima (espelho, conferido nas saídas: as duas
+  faces diferem ≤ 0,35 °C), e o RC usava fluxo zero embaixo. Com o E+ refeito com isolante
+  R = 100 sob a laje (fluxo zero), o mesmo RC dava rms 0,56 no leve_A e 0,47 no br_A. Na
+  construção leve o piso é quase toda a massa da sala, então o efeito aparece ali.
+- Decisão do Arthur: o RC passa a tratar o piso adiabático como espelho ("pavimento sobre
+  outro igual"), sem mudar o gabarito. A 1ª forma tentada (laje ligada à sala pelas duas faces,
+  metade da área cada) é exata para laje simétrica, mas quebrou a 4b A: o piso interno do
+  Honeybee é muito assimétrico (forro acústico + câmara embaixo, concreto em cima) e o
+  aquecimento foi a +54%. Ficou a forma equivalente que trata a assimetria:
+  `rc.plano_neutro` acha, no regime de 24 h (ISO 13786, as duas faces na mesma temperatura), o
+  plano de menor fluxo dentro da laje; o RC usa só a parte acima dele, com fluxo zero no plano.
+  Laje simétrica: o plano é o meio (= as duas faces com metade da área). Laje do Honeybee:
+  ficam 8,75 dos 10 cm de concreto; laje brasileira: 7,4 dos 15,5 cm.
+- O mesmo corrige a massa dobrada das lajes entre andares: a geometria conta 2× a área (as
+  duas faces) e cada face agora enxerga só a sua parte da laje, então a massa conta uma vez.
+- Antes → depois (livre rms °C; carga total): 4b A 0,49 → 0,44 (+2,0% → +3,3%; aquecimento
+  +10% → +17%, limite 25%); 4b B 0,45 = 0,45; br_A 0,68 → 0,49 (−1,5% → +2,2%); br_B 0,37 =;
+  leve_A 1,23 → 0,63 (−7,2% → −2,7%); leve_B 0,54 =. Casos B não têm piso interno.
+- Não adotado (não aprovado): subpassos de 10 min com saída média da hora e θ_e interpolada
+  como o E+; melhora 0,05–0,15 de rms em todos os casos.

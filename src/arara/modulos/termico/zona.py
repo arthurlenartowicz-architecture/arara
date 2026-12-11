@@ -15,7 +15,9 @@ TIPOS = ("parede", "cobertura", "vidro")
 def geometria_rc(cena, piso_base: str = "solo") -> dict[str, torch.Tensor]:
     """(V,) áreas em m². Piso na cota da base = no solo (piso_base="solo") ou adiabático
     ("adiabatico", ex.: pavimento sobre outro climatizado); pisos acima = lajes internas
-    (massa dos dois lados, área contada 2×)."""
+    (duas faces na sala: área contada 2×).
+    `piso_interno` = área de FACES: no RC cada face fica com a parte da laje acima do plano
+    neutro (rc.plano_neutro), então a massa de cada laje conta uma vez."""
     out = {k: [] for k in ("parede", "vidro", "cobertura", "solo", "piso_interno", "area_piso",
                            "volume", "fs", "altura_parede", "altura_cobertura")}
     for v in cena.variantes:

@@ -12,6 +12,14 @@ temperatura radiante média (estrela radiante: cada superfície interna troca h_
            EnergyPlus) e radiação ~5,2·A
   vidro    um nó: 1/(1/U − 1/h_int) para fora, convecção + radiação para dentro
   solo     face externa do piso na temperatura do solo (mensal, cabeçalho do EPW)
+  laje     piso interno/adiabático em espelho (4g2): a face de baixo da laje fica na mesma
+           temperatura da de cima (o "Adiabatic" do EnergyPlus; pavimento sobre outro igual). Com
+           as duas faces na mesma temperatura, a laje se divide num plano neutro (fluxo nulo no
+           ciclo de 24 h; o meio, se a laje é simétrica): a parte de cima troca com esta face e a
+           de baixo com a outra. O RC usa só a parte de cima, com fluxo zero no plano neutro, e a
+           área de faces da geometria (laje entre andares = 2 faces = 2× a área, cada face com a
+           sua parte: a massa da laje conta uma vez; piso adiabático da base = 1 face).
+           Exato para laje simétrica; aproximado para a assimétrica.
   ar       infiltração ρ·c·vazão (ρ médio do ano pela T e pressão do EPW)
 Ganhos: convectivos no ar; radiantes no nó radiante. Sol pelos vidros (FS × I com o fator
 angular): a parte transmitida (τ = 0,84·FS) direta cai no piso (como o EnergyPlus), que
@@ -26,6 +34,7 @@ kernel do Warp (uma thread por variante). O ano roda duas vezes (a 1ª é o aque
 from __future__ import annotations
 
 import datetime
+import cmath
 import math
 from dataclasses import dataclass, field
 
@@ -106,6 +115,42 @@ def _camadas_rc(con) -> tuple:
         else:
             out.append((c.e, c.lam, c.rho, c.c))
     return tuple(out)
+
+
+def plano_neutro(camadas, periodo_h: float = 24.0, n: int = 400):
+    """Laje com as duas faces na mesma temperatura (regime periódico, ISO 13786): devolve as
+    camadas acima do plano de menor fluxo (a parte que troca com a face de cima). Camadas de
+    baixo para cima: (d, λ, ρ, c); câmara (ρ·c·d < 1000) = só resistência."""
+    w = 2 * math.pi / (periodo_h * 3600)
+
+    def passo(d, lam, rho, c, t, q):
+        if rho * c * d < 1e3:                       # só resistência
+            return t - q * d / lam, q
+        k = complex(0, w * rho * c / lam) ** 0.5
+        ch, sh = cmath.cosh(k * d), cmath.sinh(k * d)
+        return t * ch - q * sh / (lam * k), q * ch - lam * k * t * sh
+
+    def fim(q0):
+        t, q = 1.0, q0
+        for cam in camadas:
+            t, q = passo(*cam, t, q)
+        return t
+    a, b = fim(0.0), fim(1.0) - fim(0.0)
+    q0 = (1 - a) / b                                # T(topo) = T(base) = 1
+    melhor, t, q = (abs(q0), 0, 0.0), 1.0, q0
+    for i, (d, lam, rho, c) in enumerate(camadas):
+        for j in range(1, n + 1):
+            tj, qj = passo(d * j / n, lam, rho, c, t, q)
+            if abs(qj) < melhor[0]:
+                melhor = (abs(qj), i, d * j / n)
+        t, q = passo(d, lam, rho, c, t, q)
+    _, i, x = melhor
+    d, lam, rho, c = camadas[i]
+    resto = d - x
+    cima = list(camadas[i + 1:])
+    if resto > 1e-9 * max(d, 1e-9):
+        cima.insert(0, (resto, lam, rho, c))
+    return tuple(cima)
 
 
 def conjunto_de(ids: dict | None = None, biblioteca=None) -> Conjunto:
@@ -262,7 +307,10 @@ def montar_rede(conj: Conjunto | None = None) -> Rede:
             nos += 1
         else:
             ext[el] = None
-        for d, lam, rho, c in conj.camadas_de(el):
+        camadas = conj.camadas_de(el)
+        if EXTERNO[el] == "adiabatico":    # laje em espelho: só a parte acima do plano neutro
+            camadas = plano_neutro(camadas)
+        for d, lam, rho, c in camadas:
             if rho * c * d < 1e3:           # câmara de ar: só resistência
                 r_acum += d / lam
                 continue
