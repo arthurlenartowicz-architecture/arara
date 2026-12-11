@@ -312,12 +312,15 @@ def tunel_predio_aij(ganhos=(1.0, 1.0, 1.0), passagens: float = 14.0, transiente
     total = (somas[0] + somas[1]) / sum(cont)
     medias = {"total": total, "metade1": somas[0].div_(cont[0]),    # metades no lugar: em b/20 (84 M
               "metade2": somas[1].div_(cont[1])}                    # células) cada campo tem 1 GB
+    medias = {k: v.cpu() for k, v in medias.items()}                 # pós-processamento na CPU: em b/20
+    del somas, total                                                 # a GPU não tem 1,9 GB livres para a
+    passos, rho_ext = sim.passos, (float(rho.min()), float(rho.max()))   # cópia em float64 (2026-12-11)
+    del sim, rho
     if salvar is not None:
-        torch.save({**{k: v.cpu() for k, v in medias.items()}, "passos": sim.passos, "segundos": seg,
-                    "rho": (float(rho.min()), float(rho.max())), "caixa": cx}, salvar)
+        torch.save({**medias, "passos": passos, "segundos": seg, "rho": rho_ext, "caixa": cx}, salvar)
     ret.apagar()                                     # as médias já estão salvas
-    return {**info, "passos": sim.passos, "segundos": seg, "mlups": t.celulas * sim.passos / seg / 1e6,
-            "rho_min": float(rho.min()), "rho_max": float(rho.max()), **pos_predio(t, medias, cx)}
+    return {**info, "passos": passos, "segundos": seg, "mlups": t.celulas * passos / seg / 1e6,
+            "rho_min": rho_ext[0], "rho_max": rho_ext[1], **pos_predio(t, medias, cx)}
 
 
 # caixa das médias do prédio, em b (x, |y|, z): cobre os pontos do AIJ (x −0,75..3,25b, |y| ≤ 2b,

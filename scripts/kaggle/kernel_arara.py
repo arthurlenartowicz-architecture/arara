@@ -12,7 +12,6 @@ O que ele faz, em ordem:
 5. grava tudo em /kaggle/working: `resultados/` (o que os scripts gravam), `logs/` e `resumo.json`.
    O Kaggle guarda essa pasta com a versão; o `kaggle_rodar.py baixar` traz para o seu PC.
 """
-import hashlib
 import json
 import os
 import shlex
@@ -50,19 +49,23 @@ def achar_codigo() -> Path:
     """Extrai o zip do dataset (ou copia a pasta, se o Kaggle já o descompactou)."""
     zips = sorted(ENTRADA.rglob("arara_codigo.zip"))
     if zips:
-        dados = zips[0].read_bytes()
-        h = hashlib.sha256(dados).hexdigest()[:16]
-        if TAREFA.get("hash") and h != TAREFA["hash"]:
-            log(f"AVISO: o código do dataset ({h}) não é o do envio ({TAREFA['hash']}); "
-                "o Kaggle pode ter montado uma versão antiga do dataset.")
         with zipfile.ZipFile(zips[0]) as z:
             z.extractall(CODIGO)
-        return zips[0]
-    for p in ENTRADA.rglob("pyproject.toml"):
-        if (p.parent / "src" / "arara").is_dir():
-            shutil.copytree(p.parent, CODIGO, dirs_exist_ok=True)
-            return p.parent
-    raise SystemExit("Não achei o código do Arara em /kaggle/input (dataset arara-codigo anexado?)")
+        origem = zips[0]
+    else:                                          # o Kaggle costuma descompactar o zip sozinho
+        for p in ENTRADA.rglob("pyproject.toml"):
+            if (p.parent / "src" / "arara").is_dir():
+                shutil.copytree(p.parent, CODIGO, dirs_exist_ok=True)
+                origem = p.parent
+                break
+        else:
+            raise SystemExit("Não achei o código do Arara em /kaggle/input (dataset arara-codigo anexado?)")
+    envio = CODIGO / "arara_envio.json"
+    tem = json.loads(envio.read_text(encoding="utf-8"))["conteudo"] if envio.exists() else "?"
+    if TAREFA.get("conteudo") and tem != TAREFA["conteudo"]:
+        raise SystemExit(f"O Kaggle montou outra versão do código ({tem}), não a deste envio "
+                         f"({TAREFA['conteudo']}). Nada rodou; envie de novo daqui a alguns minutos.")
+    return origem
 
 
 def instalar() -> None:
