@@ -1741,3 +1741,8 @@ para b/20 perto do prédio pode dar. Se a b/20 não melhorar U e V/W, o refino t
   1/1,44/2,06), perfil incidente e prédio com 26 passagens (2 + 24), rótulo `_fach`. ~2,7 h + ~8,9 h.
   O Kaggle roda o mesmo prédio b/20 sem a lei nas fachadas (código da pasta principal): juntas, as duas dão
   também o efeito da lei em b/20.
+- **1ª tentativa (noite de 10 para 11/12):** o perfil incidente b/20 terminou (razões σ u/v/w 0,96/1,08/0,82;
+  portão sem a correção U 6,6%, σu 17,5%, ρ 0,40%). O prédio rodou 1,6 h e se perdeu: o Windows Update
+  reiniciou o PC às 05:41. Agora as rodadas longas gravam um checkpoint de segurança a cada hora
+  (`ARARA_SALVAR_CADA`, teste: gravar no meio não muda as médias e retomar dá o mesmo), e o script tem
+  `-SoPredio` para não refazer o incidente.

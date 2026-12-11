@@ -100,3 +100,32 @@ def test_tunel_aij_pausa_e_retoma_igual(tmp_path, monkeypatch):
     for h in ("total", "metade1", "metade2"):
         for c in ("U", "su", "sv", "sw"):
             assert np.array_equal(fim[h][c], direto[h][c]), (h, c)
+
+
+def test_checkpoint_periodico_nao_muda_nada_e_permite_retomar(tmp_path, monkeypatch):
+    """Checkpoint de segurança periódico (ARARA_SALVAR_CADA, PC que reinicia sozinho): gravar no meio sem
+    parar dá as mesmas médias; e o último arquivo gravado retoma até o fim com as mesmas médias."""
+    kw = dict(passagens=1.0, transiente=0.2, nivel="rapido")
+    direto = tunel_warp.tunel_vazio_aij(**kw)
+    arq = tmp_path / "ck_seg.pt"
+    gravados = []
+    original = tunel_warp.Retomada.salvar
+
+    def salvar_e_copiar(self, sim, **extra):                 # guarda uma cópia do 1º checkpoint da média
+        original(self, sim, **extra)
+        if extra.get("k", 0) > 0 and not gravados:
+            gravados.append(tmp_path / "copia.pt")
+            gravados[0].write_bytes(self.arq.read_bytes())
+
+    with monkeypatch.context() as m:
+        m.setenv("ARARA_SALVAR_CADA", "1e-9")                # grava em toda oportunidade
+        m.setattr(tunel_warp.Retomada, "salvar", salvar_e_copiar)
+        com = tunel_warp.tunel_vazio_aij(checkpoint=arq, **kw)
+    assert gravados and not arq.exists()                     # gravou no meio e apagou ao terminar
+    gravados[0].replace(arq)                                 # "o PC reiniciou": retoma do que ficou gravado
+    ret = tunel_warp.tunel_vazio_aij(checkpoint=arq, **kw)
+    for r in (com, ret):
+        assert r["passos"] == direto["passos"]
+        for h in ("total", "metade1", "metade2"):
+            for c in ("U", "su", "sv", "sw"):
+                assert np.array_equal(r[h][c], direto[h][c]), (h, c)

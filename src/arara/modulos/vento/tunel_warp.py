@@ -45,9 +45,12 @@ class Retomada:
     a rodada para e grava o checkpoint. Retomar dá o mesmo resultado que rodar direto (mesma sequência de
     passos e de sorteios; teste em test_vento_nucleo.py)."""
 
-    def __init__(self, arq=None, prazo: float | None = None):
+    def __init__(self, arq=None, prazo: float | None = None, cada: float | None = None):
         self.arq = Path(arq) if arq is not None else None
         self.prazo = prazo
+        # `cada` (s): também grava um checkpoint a cada tanto, sem parar (PC que pode reiniciar sozinho)
+        self.cada = cada if cada is not None else _cada_do_ambiente()
+        self._ultimo = time.time()
         if prazo is not None and self.arq is None:
             raise ValueError("prazo sem arquivo de checkpoint")
 
@@ -63,6 +66,13 @@ class Retomada:
     def esgotado(self) -> bool:
         return self.prazo is not None and time.time() > self.prazo
 
+    def periodico(self) -> bool:
+        """Hora de gravar um checkpoint de segurança (e seguir rodando)."""
+        if self.arq is None or not self.cada or time.time() - self._ultimo < self.cada:
+            return False
+        self._ultimo = time.time()
+        return True
+
     def salvar(self, sim: Simulacao, **extra):
         tmp = self.arq.with_name(self.arq.name + ".tmp")
         torch.save({"sim": sim.estado(), "gerador": sim.gerador.estado(), **extra}, tmp)
@@ -72,6 +82,12 @@ class Retomada:
     def apagar(self):
         if self.arq is not None and self.arq.exists():
             self.arq.unlink()
+
+
+def _cada_do_ambiente() -> float | None:
+    """ARARA_SALVAR_CADA (s): checkpoint de segurança periódico nas rodadas longas do PC."""
+    v = os.environ.get("ARARA_SALVAR_CADA")
+    return float(v) if v else None
 
 
 def prazo_do_ambiente() -> float | None:
@@ -199,10 +215,14 @@ def tunel_vazio_aij(ganhos=(1.0, 1.0, 1.0), passagens: float = 8.0, transiente: 
     while sim.passos < n_trans:
         if ret.esgotado():
             return pausar(0)
+        if ret.periodico():
+            pausar(0)
         sim.avancar(min(BLOCO, n_trans - sim.passos))
     for k in range(k0, n_media):
         if k > k0 and k % 100 == 0 and ret.esgotado():
             return pausar(k)
+        if k > k0 and k % 100 == 0 and ret.periodico():
+            pausar(k)
         sim.avancar(intervalo)
         sim._macros()
         uc = wp.to_torch(sim._u).view(nz, ny, nx, 3)[:, :, ix, :].permute(2, 1, 0).double()   # (3, ny, nz)
@@ -271,10 +291,14 @@ def tunel_predio_aij(ganhos=(1.0, 1.0, 1.0), passagens: float = 14.0, transiente
     while sim.passos < n_trans:
         if ret.esgotado():
             return pausar(0)
+        if ret.periodico():
+            pausar(0)
         sim.avancar(min(BLOCO, n_trans - sim.passos))
     for k in range(k0, n_media):
         if k > k0 and k % 100 == 0 and ret.esgotado():
             return pausar(k)
+        if k > k0 and k % 100 == 0 and ret.periodico():
+            pausar(k)
         sim.avancar(intervalo)
         sim._macros()
         u = wp.to_torch(sim._u).view(nz, ny, nx, 3)
