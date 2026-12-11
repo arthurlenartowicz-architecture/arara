@@ -1746,3 +1746,14 @@ para b/20 perto do prédio pode dar. Se a b/20 não melhorar U e V/W, o refino t
   reiniciou o PC às 05:41. Agora as rodadas longas gravam um checkpoint de segurança a cada hora
   (`ARARA_SALVAR_CADA`, teste: gravar no meio não muda as médias e retomar dá o mesmo), e o script tem
   `-SoPredio` para não refazer o incidente.
+- **Kaggle, prédio b/20 sem a lei nas fachadas (2026-12-11):** código `3ebee64` (entrada sem eco, bounce-back
+  nas faces), passo 0,5 m, 84 M células, 216 510 passos, ganhos 1/1,44/2,06 da calibração b/20, 26
+  passagens. Pós-processamento no PC (`--de-novo-das-medias`; `resultados/vento/nucleo_aij_predio_b20.json`
+  na pasta principal). Notas do total: antigo U/V/W 80/88/89 (U_0125 85, U_esteira 71); Gousseau 78/51/26;
+  VDI 79/80/78; X_w/b 1,69 (metades 1,86 / 1,50); ρ 0,993..1,004.
+  - Comparação: o b/10 sem a lei (média de 2 sementes) dá antigo U 68,5 e Gousseau U 62; o b/16 com a lei,
+    80 e 75. **A malha sozinha (b/10 → b/20) sobe U ~12 pontos**, tanto quanto a malha b/16 com a lei.
+    O b/20 com a lei (rodando no PC) mostra se os dois efeitos se somam.
+  - V e W do Gousseau seguem baixos (51/26) também em b/20: o que falta neles não é resolução.
+  - Cuidado: o b/16 antigo (sem a lei) rodou com o gerador antigo; a comparação b/16 × b/20 sem a lei mistura
+    malha e código.
