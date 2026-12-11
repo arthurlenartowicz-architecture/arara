@@ -1757,3 +1757,25 @@ para b/20 perto do prédio pode dar. Se a b/20 não melhorar U e V/W, o refino t
   - V e W do Gousseau seguem baixos (51/26) também em b/20: o que falta neles não é resolução.
   - Cuidado: o b/16 antigo (sem a lei) rodou com o gerador antigo; a comparação b/16 × b/20 sem a lei mistura
     malha e código.
+- **Prédio b/20 com a lei nas fachadas (PC, 2026-12-11):** 400 834 passos; 671 MLUPS em média (parte da
+  rodada ficou lenta com a GPU cheia de outros programas; depois de reiniciar o PC voltou a ~1050).
+  Notas do total: antigo U/V/W 80/89/90 (U_0125 85, U_esteira 71); Gousseau 79/48/36; VDI 79/80/75;
+  X_w/b 1,59 (metades 1,66 / 1,53); ρ 0,994..1,003. Metades: antigo U 78 / 83.
+
+  | rodada | antigo U | Gousseau U/V/W | VDI U/V/W | U_0125 | U_esteira | X_w/b |
+  |---|---|---|---|---|---|---|
+  | b/10 sem a lei (2 sementes) | 68,5 | 62/44/36 | 66,5/78,5/74 | 78 | 54 | 2,01 |
+  | b/10 com a lei (2 sementes) | 74 | 69,5/47/40 | 72/79,5/79 | 74 | 63,5 | 1,77 |
+  | b/16 com a lei | 80 | 75/47/41 | 78/81/84 | 83 | 69 | 1,83 |
+  | b/20 sem a lei (Kaggle) | 80 | 78/51/26 | 79/80/78 | 85 | 71 | 1,69 |
+  | b/20 com a lei | 80 | 79/48/36 | 79/80/75 | 85 | 71 | 1,59 |
+
+  - **U satura em ~80 (protocolo antigo) a partir de b/16.** De b/16 para b/20 o U antigo não muda e o
+    Gousseau U sobe 4. Em b/20, a lei nas fachadas quase não muda nada: o ganho dela em b/10 era corrigir
+    a parede mal resolvida, e em b/20 a parede já está mais bem resolvida.
+  - **V e W do Gousseau ficam em 44–51 e 26–41 em todas as resoluções:** não é a malha.
+  - **Conclusão para o item 5:** um refino local até b/20 daria no máximo o que a b/20 inteira deu, que é o
+    mesmo U da b/16 com a lei. Não vale construir o refino em 2 níveis para o AIJ. O erro que sobra (U 80 → 85,
+    V e W) não vem da resolução. O suspeito principal é a turbulência de entrada: as razões σ são as mesmas de
+    b/10 a b/20, e os ganhos corrigem só a amplitude, não as escalas (comprimento integral, espectro).
+- Testes do vento depois do merge da correção do Kaggle: 74 passam.
