@@ -128,3 +128,26 @@ def verificar(parede, cobertura, zona: str = ZONA_PADRAO, alfa_padrao: float = 0
                        cobertura.transmitancia(), ac,
                        u_max_parede(zona, ap), ct_min_parede(zona),
                        u_max_cobertura(zona, ac, h_ventilacao_cm))
+
+
+def verificar_grupos(paredes, coberturas, zona: str = ZONA_PADRAO, alfa_padrao: float = 0.65,
+                     h_ventilacao_cm: float | None = None) -> Verificacao:
+    """4g3: várias construções no mesmo prédio. paredes, coberturas: [(Construcao, área m²)].
+    U e α ponderados pela área (NBR 15575-4, paredes com características distintas); CT = a
+    menor entre as paredes (cada parede precisa atender). Área total 0 → pesos iguais."""
+    def media(itens, f):
+        a = sum(x for _, x in itens)
+        if a <= 0:
+            return sum(f(c) for c, _ in itens) / len(itens)
+        return sum(f(c) * x for c, x in itens) / a
+
+    def alfa(c):
+        return c.alfa_ext if c.alfa_ext is not None else alfa_padrao
+
+    paredes = [p for p in paredes if p[1] > 0] or paredes[:1]
+    coberturas = [p for p in coberturas if p[1] > 0] or coberturas[:1]
+    up, ap = media(paredes, lambda c: c.transmitancia()), media(paredes, alfa)
+    uc, ac = media(coberturas, lambda c: c.transmitancia()), media(coberturas, alfa)
+    ct = min(ct_parede_15575(c) for c, _ in paredes)
+    return Verificacao(up, ct, ap, uc, ac, u_max_parede(zona, ap), ct_min_parede(zona),
+                       u_max_cobertura(zona, ac, h_ventilacao_cm))

@@ -70,9 +70,10 @@ class SolLuz(Modulo):
                            lambda: matriz_ceu(cena.clima, ceu, sol, luz=luz))
 
     def _sensores(self, cena: CenaLote, rotulos, grade, desloc=0.0, forcar_cima=False, altura=None,
-                  extras=False):
-        """(pontos, normais, áreas, variante); com extras também (triângulos, rótulos) do campo."""
-        pts, nrm, area, var, tri, rot = [], [], [], [], [], []
+                  extras=False, com_face=False):
+        """(pontos, normais, áreas, variante); com extras também (triângulos, rótulos) do campo;
+        com_face (4g3): mais o índice da face de cada sensor na sua variante (por último)."""
+        pts, nrm, area, var, tri, rot, face = [], [], [], [], [], [], []
         for i, v in enumerate(cena.variantes):
             fs = cena.faces_com(i, *rotulos)
             if fs.numel() == 0:
@@ -87,6 +88,8 @@ class SolLuz(Modulo):
             nrm.append(n)
             area.append(s.areas)
             var.append(torch.full((s.n,), i))
+            if com_face:
+                face.append(fs[s.face])
             if extras:
                 t = triangulos_de_sensores(v.vertices, v.faces[fs], grade, desloc)
                 if forcar_cima:
@@ -97,7 +100,9 @@ class SolLuz(Modulo):
         if not pts:
             return None
         r = (torch.cat(pts), torch.cat(nrm), torch.cat(area), torch.cat(var))
-        return r + (torch.cat(tri), torch.cat(rot)) if extras else r
+        if extras:
+            r = r + (torch.cat(tri), torch.cat(rot))
+        return r + (torch.cat(face),) if com_face else r
 
     # ------------------------------------------------------------------ avaliação
     def avaliar(self, cena: CenaLote, cache, metricas: set[str], nivel: str = "padrao"):

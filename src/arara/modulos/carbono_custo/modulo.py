@@ -38,7 +38,7 @@ def areas(cena) -> dict[str, torch.Tensor]:
     g = geometria_rc(cena, piso_base="solo")
     return {"parede": g["parede"], "vidro": g["vidro"], "cobertura": g["cobertura"],
             "piso_solo": g["solo"], "piso_interno": g["piso_interno"] / 2,
-            "area_piso": g["area_piso"]}
+            "area_piso": g["area_piso"], "grupos": g["grupos"]}   # 4g3: faces com construção própria
 
 
 def massa_estrutura(cena) -> torch.Tensor:
@@ -97,6 +97,13 @@ class CarbonoCusto(Modulo):
         for c in CONSTRUCOES:
             incorporado = incorporado + a[c] * co2_m2[c]
             construcao = construcao + a[c] * float(f["custo"][c])
+        if a.get("grupos"):           # 4g3: cada grupo com a sua construção (custo pelo tipo)
+            from arara.modulos.termico import rc
+            bib = rc._biblioteca()
+            for k, area_k in a["grupos"].items():
+                tipo, _, cid = k.partition(":")
+                incorporado = incorporado + area_k * por_m2_construcao(f, tipo, bib.construcao(cid), bib)[1]
+                construcao = construcao + area_k * float(f["custo"][tipo])
         piso = a["area_piso"]
 
         def por_piso(x):

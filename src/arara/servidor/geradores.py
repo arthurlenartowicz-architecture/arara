@@ -32,6 +32,10 @@ GENES_CONSTRUCAO = {"construcao_parede": "parede", "construcao_cobertura": "cobe
                     "vidro": "vidro"}
 
 
+# 4g3: parede própria por fachada (orientação da normal: N, L, S, O); "padrao" = a construcao_parede
+GENES_FACHADA = {f"construcao_parede_{o}": o for o in ("N", "L", "S", "O")}
+
+
 def _genes_construcao() -> list[dict]:
     from arara.nucleo.materiais import Biblioteca
     bib = Biblioteca.carregar()
@@ -46,6 +50,10 @@ def _genes_construcao() -> list[dict]:
                                 "'padrao' = o padrão da biblioteca" +
                                 (" (vidro de antes, FS da variante)" if el == "vidro" else
                                  " (construção brasileira)")))
+    paredes = r[0]["opcoes"]
+    for nome, o in GENES_FACHADA.items():
+        r.append(dict(nome=nome, tipo="categorico", opcoes=list(paredes), padrao="padrao",
+                      descricao=f"parede opaca da fachada {o} (4g3); 'padrao' = a de construcao_parede"))
     return r
 
 
@@ -99,6 +107,26 @@ def _valor(desc: dict, v):
         return float(v)
     except (TypeError, ValueError):
         raise pr.ErroProtocolo(f"{desc['nome']}: valor inválido {v!r}") from None
+
+
+def _por_fachada(v, escolha: dict) -> None:
+    """4g3: construção da fachada opaca pela orientação da normal de cada face."""
+    from arara.modulos.termico.envoltoria import ORIENTACOES, orientacao
+    from arara.nucleo.cena import CODIGO
+    from arara.nucleo.geometria import normais_e_areas
+
+    nrm = normais_e_areas(v.vertices.double(), v.faces)[0]
+    ori = orientacao(nrm)
+    ids, cf = [], torch.full((v.faces.shape[0],), -1, dtype=torch.long)
+    fachada = v.rotulos == CODIGO["fachada"]
+    for k, o in enumerate(ORIENTACOES):
+        i = escolha.get(o, "padrao")
+        if i == "padrao":
+            continue
+        if i not in ids:
+            ids.append(i)
+        cf[fachada & (ori == k)] = ids.index(i)
+    v.construcao_face, v.construcoes_face = cf, tuple(ids)
 
 
 class Gerador:
@@ -159,6 +187,7 @@ class Gerador:
             i = str(q.pop(nome, "padrao"))
             if i != "padrao":
                 cons[el] = i
+        por_fachada = {o: str(q.pop(nome, "padrao")) for nome, o in GENES_FACHADA.items()}
         tau, fs = self.tau, self.fs
         if "vidro" in cons:          # vidro da biblioteca: τ visível e FS dele (tau/fs explícitos mandam)
             from arara.modulos.termico import rc
@@ -171,6 +200,8 @@ class Gerador:
         if fs is not None:
             v.fator_solar = float(fs)
         v.construcoes = cons or None
+        if any(i != "padrao" for i in por_fachada.values()):
+            _por_fachada(v, por_fachada)
         return v
 
     def exportar(self, p: dict):

@@ -10,6 +10,43 @@ from arara.nucleo.cena import CODIGO
 from arara.nucleo.geometria import normais_e_areas
 
 TIPOS = ("parede", "cobertura", "vidro")
+ROT_TIPO = {"fachada": "parede", "cobertura": "cobertura"}   # rótulo da face → tipo de construção
+
+
+def grupos_de(v, bib=None) -> tuple[list[str], torch.Tensor]:
+    """4g3: grupos de construção da variante. (chaves "tipo:id" na ordem de aparição, (F,) índice
+    do grupo de cada face, −1 = a construção do elemento). Faces com a mesma construção do
+    elemento não viram grupo; só paredes opacas (fachada) e coberturas aceitam construção própria."""
+    nf = v.faces.shape[0]
+    sem = torch.full((nf,), -1, dtype=torch.long)
+    if v.construcao_face is None or not v.construcoes_face:
+        return [], sem
+    if bib is None:
+        from arara.modulos.termico import rc
+        bib = rc._biblioteca()
+    base = dict(v.construcoes or {})
+    chaves, idx = [], sem.clone()
+    cod_rot = {CODIGO[r]: t for r, t in ROT_TIPO.items()}
+    for j, cid in enumerate(v.construcoes_face):
+        m = v.construcao_face.cpu() == j
+        if not m.any():
+            continue
+        rots = set(v.rotulos.cpu()[m].tolist())
+        tipos = {cod_rot.get(r) for r in rots}
+        if None in tipos or len(tipos) != 1:
+            raise ValueError(f"construção {cid!r} por face só vale em faces de fachada (opaca) ou "
+                             "cobertura, uma de cada vez")
+        tipo = tipos.pop()
+        con = bib.construcao(cid)
+        if con.tipo != tipo:
+            raise ValueError(f"{cid} é {con.tipo}, mas está em faces de {tipo}")
+        if cid == base.get(tipo, bib.padroes[tipo]):
+            continue
+        chave = f"{tipo}:{cid}"
+        if chave not in chaves:
+            chaves.append(chave)
+        idx[m] = chaves.index(chave)
+    return chaves, idx
 
 
 def geometria_rc(cena, piso_base: str = "solo") -> dict[str, torch.Tensor]:
@@ -20,13 +57,22 @@ def geometria_rc(cena, piso_base: str = "solo") -> dict[str, torch.Tensor]:
     neutro (rc.plano_neutro), então a massa de cada laje conta uma vez."""
     out = {k: [] for k in ("parede", "vidro", "cobertura", "solo", "piso_interno", "area_piso",
                            "volume", "fs", "altura_parede", "altura_cobertura")}
+    por_var = []                       # 4g3: {chave do grupo: área} de cada variante
     for v in cena.variantes:
         vert = v.vertices.double()
         e = envoltoria(v)
+        chaves, gidx = grupos_de(v)
 
         def area(rot):
-            f = v.faces[v.rotulos == CODIGO[rot]]
+            m = (v.rotulos == CODIGO[rot]) & (gidx.to(v.rotulos.device) < 0)
+            f = v.faces[m]
             return normais_e_areas(vert, f)[1].sum() if f.numel() else torch.tensor(0.0, dtype=torch.float64)
+
+        ag = {}
+        for j, k in enumerate(chaves):
+            f = v.faces[gidx.to(v.faces.device) == j]
+            ag[k] = normais_e_areas(vert, f)[1].sum()
+        por_var.append(ag)
 
         def altura(*rots):  # altura média (ponderada pela área) acima da base do prédio
             m = torch.zeros_like(v.rotulos, dtype=torch.bool)
@@ -60,7 +106,12 @@ def geometria_rc(cena, piso_base: str = "solo") -> dict[str, torch.Tensor]:
         out["area_piso"].append(e["area_piso"])
         out["volume"].append(e["volume"])
         out["fs"].append(torch.tensor(float(v.fator_solar), dtype=torch.float64))
-    return {k: torch.stack(v) for k, v in out.items()}
+    r = {k: torch.stack(v) for k, v in out.items()}
+    todas = list(dict.fromkeys(k for ag in por_var for k in ag))
+    r["grupos"] = {k: torch.stack([ag.get(k, torch.tensor(0.0, dtype=torch.float64)) for ag in por_var])
+                   for k in todas}
+    r["chaves"] = [tuple(ag) for ag in por_var]     # grupos de cada variante, na ordem
+    return r
 
 
 def irradiancias(cena, cache, cfg) -> dict[str, torch.Tensor]:
@@ -70,25 +121,40 @@ def irradiancias(cena, cache, cfg) -> dict[str, torch.Tensor]:
     m = SOL_LUZ._matriz(cena, cache, cfg["mf"], False)
     ceu = cache.obter(("ceu_horario", id(cena.clima), cfg["mf"]),
                       lambda: motor_a.ceu_direcional_horario(m))
+    # 4g3: faces com construção própria somam no canal do seu grupo ("tipo:id")
+    gr = [grupos_de(v) for v in cena.variantes]
+    todas = list(dict.fromkeys(k for ch, _ in gr for k in ch))
+    canais = list(TIPOS) + todas
+    nc = len(canais)
     pts, nrm, area, grupo, ang = [], [], [], [], []
     var_todas = []
     for t, rot in enumerate(TIPOS):
         s = SOL_LUZ._sensores(cena, ("fachada",) if rot == "parede" else (rot,),
-                              cfg["grade_ext"], DESLOC_EXTERNO)
+                              cfg["grade_ext"], DESLOC_EXTERNO, com_face=True)
         if s is None:
             continue
+        canal = torch.full_like(s[3], t)
+        if todas and rot != "vidro":
+            for i, (ch, gidx) in enumerate(gr):
+                if not ch:
+                    continue
+                sel = s[3] == i
+                g = gidx[s[4][sel]]
+                glob = torch.tensor([len(TIPOS) + todas.index(k) for k in ch], dtype=torch.long)
+                canal[sel] = torch.where(g >= 0, glob[g.clamp(min=0)], canal[sel])
         pts.append(s[0]); nrm.append(s[1]); area.append(s[2])
-        grupo.append(s[3] * len(TIPOS) + t)
+        grupo.append(s[3] * nc + canal)
         ang.append(torch.full((s[0].shape[0],), rot == "vidro"))
         var_todas.append(s[3])
     h = m.total.shape[1]
     if not pts:
-        return {k: torch.zeros(n, h, dtype=torch.float64) for k in TIPOS}
+        return {k: torch.zeros(n, h, dtype=torch.float64) for k in canais} | {
+            "vidro_direta": torch.zeros(n, h, dtype=torch.float64)}
     irr = motor_a.irradiancia_agregada(cena.raios(), torch.cat(pts), torch.cat(nrm), torch.cat(area),
-                                       torch.cat(grupo), n * len(TIPOS), ceu,
+                                       torch.cat(grupo), n * nc, ceu,
                                        variante=torch.cat(var_todas), fator_angular=torch.cat(ang))
-    irr = irr.reshape(n, len(TIPOS), h)
-    saida = {k: irr[:, i] for i, k in enumerate(TIPOS)}
+    irr = irr.reshape(n, nc, h)
+    saida = {k: irr[:, i] for i, k in enumerate(canais)}
     # parte direta (sol) nos vidros: vai para o piso; o difuso se espalha
     sel = torch.cat(ang)
     if sel.any():

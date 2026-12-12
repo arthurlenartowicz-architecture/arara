@@ -72,8 +72,8 @@ class Termico(Modulo):
         "graus_hora_calor": Metrica("°C·h", "min", "graus-hora acima da faixa adaptativa (ocupadas)"),
         "graus_hora_frio": Metrica("°C·h", "min", "graus-hora abaixo da faixa adaptativa (ocupadas)"),
         # 4g5: propriedades das construções escolhidas (biblioteca de materiais) e NBR 15575
-        "u_parede": Metrica("W/m²K", "min", "transmitância da parede externa (NBR 15220-2)"),
-        "ct_parede": Metrica("kJ/m²K", "max", "capacidade térmica da parede (NBR 15575-4: sem o lado de fora do isolante)"),
+        "u_parede": Metrica("W/m²K", "min", "transmitância da parede externa (NBR 15220-2; média pela área)"),
+        "ct_parede": Metrica("kJ/m²K", "max", "capacidade térmica da parede (NBR 15575-4: sem o lado de fora do isolante; a menor, se houver várias)"),
         "atraso_parede": Metrica("h", "max", "atraso térmico da parede (NBR 15220-2)"),
         "alfa_parede": Metrica("-", "min", "absortância solar externa da parede"),
         "u_cobertura": Metrica("W/m²K", "min", "transmitância da cobertura (fluxo descendente)"),
@@ -145,10 +145,11 @@ class Termico(Modulo):
         fator_luz = None if da is None else torch.nan_to_num(da.double().cpu(), nan=0.0) / 100
         memo = {}
         conjuntos = []
-        for v in cena.variantes:     # 4g2: construções de cada variante (padrão = brasileiras)
-            chave = tuple(sorted((v.construcoes or {}).items()))
+        for v, grupos in zip(cena.variantes, geo["chaves"]):
+            # 4g2: construções de cada variante (padrão = brasileiras); 4g3: + grupos de faces
+            chave = (tuple(sorted((v.construcoes or {}).items())), tuple(grupos))
             if chave not in memo:
-                memo[chave] = rc.conjunto_de(dict(chave))
+                memo[chave] = rc.conjunto_de(dict(chave[0]), grupos=chave[1])
             conjuntos.append(memo[chave])
         z = rc.montar_zonas(geo, cena.clima, programa, irr, fator_luz, device=dev, conjuntos=conjuntos)
         h = z.u_com.shape[1]
@@ -194,17 +195,29 @@ class Termico(Modulo):
         op = dict((getattr(cena, "opcoes", None) or {}).get("termico") or {})
         zona_b = str(op.get("zona_bioclimatica", normas.ZONA_PADRAO))
         h_vent = op.get("h_ventilacao_atico_cm")
+        nomes = ("u_parede", "ct_parede", "atraso_parede", "alfa_parede", "u_cobertura",
+                 "alfa_cobertura", "u_vidro", "nbr15575_simplificado", "nbr15575_folga")
+        if not cena.variantes:
+            return {n: torch.zeros(cena.n, dtype=torch.float64) for n in nomes}
         bib = rc._biblioteca()
+        geo = zona.geometria_rc(cena)
         memo, linhas = {}, []
-        for v in cena.variantes:
+        for i, v in enumerate(cena.variantes):
             ids = dict(v.construcoes or {})
-            chave = tuple(sorted(ids.items()))
+            # 4g3: grupos de faces com construção própria, ponderados pela área
+            par = [(bib.construcao(ids.get("parede", bib.padroes["parede"])), float(geo["parede"][i]))]
+            cob = [(bib.construcao(ids.get("cobertura", bib.padroes["cobertura"])), float(geo["cobertura"][i]))]
+            for k in geo["chaves"][i]:
+                tipo, _, cid = k.partition(":")
+                (par if tipo == "parede" else cob).append((bib.construcao(cid), float(geo["grupos"][k][i])))
+            chave = (tuple(sorted(ids.items())), tuple((c.id, round(a, 6)) for c, a in par + cob))
             if chave not in memo:
-                par = bib.construcao(ids.get("parede", bib.padroes["parede"]))
-                cob = bib.construcao(ids.get("cobertura", bib.padroes["cobertura"]))
-                ver = normas.verificar(par, cob, zona_b, rc.ALFA_PADRAO, h_vent)
+                ver = normas.verificar_grupos(par, cob, zona_b, rc.ALFA_PADRAO, h_vent)
+                a_tot = sum(a for _, a in par if a > 0)
+                atraso = (sum(c.atraso_nbr() * a for c, a in par if a > 0) / a_tot) if a_tot > 0 \
+                    else par[0][0].atraso_nbr()
                 conj = rc.conjunto_de(ids)
-                memo[chave] = (ver.u_parede, ver.ct_parede, par.atraso_nbr(), ver.alfa_parede,
+                memo[chave] = (ver.u_parede, ver.ct_parede, atraso, ver.alfa_parede,
                                ver.u_cobertura, ver.alfa_cobertura, conj.u_vidro,
                                float(ver.ok), ver.folga())
             linhas.append(memo[chave])

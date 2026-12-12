@@ -299,3 +299,24 @@ Ordem sugerida: 4g1 → 4g2 → 4g5 (já dá para otimizar material no TCC) → 
   estrutura segue o ICE (1,55) e o da biblioteca o índice brasileiro (2,73).
 - **Otimizador**: teste de resposta conhecida (mínimo carbono com a NBR 15575 atendida, GA
   contra a enumeração das 22 × 17 combinações) em `testes/test_genes_construcao.py`.
+
+## 10. 4g3 — várias construções no mesmo prédio (2026-12-12, aprovado pelo Arthur)
+
+- **Cena**: `Variante.construcao_face` (F,) índice em `Variante.construcoes_face` (ids), −1 = a
+  construção do elemento. Só fachada opaca e cobertura (pisos e vidro por face ficam fora).
+  `zona.grupos_de(v)` dá os grupos ("parede:id", "cobertura:id"); face com a mesma construção
+  do elemento não vira grupo. Protocolo (acréscimo): `"construcao": id` em cada malha de
+  fachada/cobertura (ida e volta em `malhas_de_variante`). Gerador nativo: genes
+  `construcao_parede_N/L/S/O` (orientação real da normal, depois de girar).
+- **RC**: cada grupo é mais um elemento da rede (`Conjunto.extras`, mesmas regras do tipo) com a
+  sua área e um canal de entrada próprio para o sol absorvido (α do grupo × irradiância só das
+  faces do grupo; `zona.irradiancias` soma por grupo). O kernel lê o nº de entradas do array (não
+  é mais fixo em 10); lotes com grupos diferentes completam modos e entradas com zeros (exato).
+  A arquitetura (rede linear, matriz simétrica, modal, um thread por variante) não muda.
+- **Norma e métricas**: U e α ponderados pela área (NBR 15575-4, paredes com características
+  distintas); CT = a menor entre as paredes (cada uma precisa atender; interpretação nossa).
+- **Carbono**: cada grupo com a construção dele × a sua área; custo pelo tipo (R$/m²).
+- **Validação**: `testes/test_construcao_por_face.py` (tudo por face = parede escolhida; lote
+  misturado = separado; U/α/CT e carbono à mão; protocolo) e o caso "misto" do EnergyPlus
+  (N/S bloco cerâmico, L drywall com lã, O concreto 10 cm; A e B) em
+  `test_construcoes_da_biblioteca_contra_energyplus`, mesmas tolerâncias da 4b.

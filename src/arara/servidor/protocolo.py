@@ -139,11 +139,13 @@ def construcoes_de(d: dict | None) -> dict | None:
     return {str(k): str(v) for k, v in c.items()}
 
 
-def _malhas(d: dict) -> list[tuple[np.ndarray, np.ndarray, str | None]]:
-    """(vértices, faces, ambiente) de cada malha; `ambiente` = uso do piso (módulo programa)."""
+def _malhas(d: dict) -> list[tuple[np.ndarray, np.ndarray, str | None, str | None]]:
+    """(vértices, faces, ambiente, construcao) de cada malha; `ambiente` = uso do piso (módulo
+    programa); `construcao` (4g3) = id da biblioteca de materiais só desta malha (fachada ou cobertura)."""
     itens = d if isinstance(d, list) else [d]
     return [(array(m["vertices"], m.get("tipo_vertices", "f4"), 3),
-             array(m["faces"], "i4", 3), (str(m["ambiente"]).strip() or None) if m.get("ambiente") else None)
+             array(m["faces"], "i4", 3), (str(m["ambiente"]).strip() or None) if m.get("ambiente") else None,
+             (str(m["construcao"]).strip() or None) if m.get("construcao") else None)
             for m in itens if m]
 
 
@@ -153,16 +155,22 @@ def variante_de(malhas: dict, escala: float = 1.0, materiais: dict | None = None
     numa Variante em metros. `escala` = unidade do modelo → metro."""
     rho, tau = materiais_de(materiais)
     vs, fs, rot, amb, usos = [], [], [], [], []
+    cface, ids_face = [], []         # 4g3: construção por malha
     base = 0
     for grupo in (malhas or {}, fixas or {}):
         for r, d in grupo.items():
             if r not in CODIGO:
                 raise ErroProtocolo(f"rótulo desconhecido {r!r} (use {ROTULOS})")
-            for v, f, ambiente in _malhas(d):
+            for v, f, ambiente, cons_m in _malhas(d):
                 if f.size and (f.min() < 0 or f.max() >= len(v)):
                     raise ErroProtocolo(f"{r}: face aponta para vértice inexistente")
                 if ambiente and r != "piso":
                     raise ErroProtocolo(f"'ambiente' só vale em pisos (veio em {r!r})")
+                if cons_m and r not in ("fachada", "cobertura"):
+                    raise ErroProtocolo(f"'construcao' por malha só vale em fachada ou cobertura (veio em {r!r})")
+                if cons_m and cons_m not in ids_face:
+                    ids_face.append(cons_m)
+                cface += [ids_face.index(cons_m) if cons_m else -1] * len(f)
                 vs.append(v.astype(np.float64) * escala)
                 fs.append(f.astype(np.int64) + base)
                 rot += [r] * len(f)
@@ -186,10 +194,19 @@ def variante_de(malhas: dict, escala: float = 1.0, materiais: dict | None = None
         fs_vidro = m_vidro.get("fs", v.FS)
         if "tau" not in m_vidro:
             trans = torch.where(trans > 0, torch.full_like(trans, v.tau_vis), trans)
-    return Variante(torch.from_numpy(np.concatenate(vs)), torch.from_numpy(np.concatenate(fs)),
-                    rotulos, refl, trans, float(fs_vidro),
-                    torch.tensor(amb, dtype=torch.int64) if usos else None, tuple(usos),
-                    construcoes=cons)
+    v = Variante(torch.from_numpy(np.concatenate(vs)), torch.from_numpy(np.concatenate(fs)),
+                 rotulos, refl, trans, float(fs_vidro),
+                 torch.tensor(amb, dtype=torch.int64) if usos else None, tuple(usos),
+                 construcoes=cons,
+                 construcao_face=torch.tensor(cface, dtype=torch.int64) if ids_face else None,
+                 construcoes_face=tuple(ids_face))
+    if ids_face:                      # confere ids e tipos já na chegada
+        from arara.modulos.termico.zona import grupos_de
+        try:
+            grupos_de(v)
+        except (ValueError, KeyError) as e:
+            raise ErroProtocolo(f"construcao por malha: {e}") from None
+    return v
 
 
 def malhas_de_variante(v: Variante, b64: bool = True) -> dict:
@@ -202,17 +219,21 @@ def malhas_de_variante(v: Variante, b64: bool = True) -> dict:
             continue
         amb = (v.ambientes.cpu().numpy() if v.ambientes is not None and r == "piso"
                else np.full(len(m), -1))
+        cf = (v.construcao_face.cpu().numpy() if v.construcao_face is not None else np.full(len(m), -1))
         itens = []
-        for k in np.unique(amb[m]):            # um item por ambiente (−1 = sem ambiente)
-            f = v.faces.cpu().numpy()[m & (amb == k)]
+        for k, j in sorted({(int(a), int(b)) for a, b in zip(amb[m], cf[m])}):
+            # um item por ambiente e por construção (4g3); −1 = sem
+            f = v.faces.cpu().numpy()[m & (amb == k) & (cf == j)]
             usados, novo = np.unique(f, return_inverse=True)
             vv, ff = vert[usados], novo.reshape(-1, 3)
             item = ({"vertices": para_b64(vv, "f8"), "tipo_vertices": "f8", "faces": para_b64(ff, "i4")}
                     if b64 else {"vertices": vv.tolist(), "faces": ff.tolist()})
             if k >= 0:
                 item["ambiente"] = v.usos[k]
+            if j >= 0:
+                item["construcao"] = v.construcoes_face[j]
             itens.append(item)
-        saida[r] = itens[0] if len(itens) == 1 and "ambiente" not in itens[0] else itens
+        saida[r] = itens[0] if len(itens) == 1 and not ({"ambiente", "construcao"} & set(itens[0])) else itens
     return saida
 
 

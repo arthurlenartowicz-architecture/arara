@@ -285,7 +285,8 @@ REF_CONS = PASTA / "rc" / "eplus_rc_construcoes.json"
 
 @pytest.mark.skipif(not REF_CONS.is_file(), reason="rode scripts/gerar_ref_rc_construcoes.py (Python do Ladybug Tools)")
 def test_construcoes_da_biblioteca_contra_energyplus(clima, capsys):
-    """4g2: as construções brasileiras (padrão) e uma leve, mesma sala e tolerâncias da 4b."""
+    """4g2: as construções brasileiras (padrão) e uma leve; 4g3: uma sala com 3 paredes diferentes
+    (padrão N/S, drywall a leste, concreto a oeste). Mesma sala e tolerâncias da 4b."""
     import json
     ref = json.loads(REF_CONS.read_text())
     casos = {c["nome"]: c for c in ref["casos"]}
@@ -294,10 +295,15 @@ def test_construcoes_da_biblioteca_contra_energyplus(clima, capsys):
         if c["livre"]:
             continue
         jan, piso = c["janelas"], c["piso"]
-        cena = CenaLote([predio(janelas=jan)], clima)
-        z = rc.montar_zonas(zona.geometria_rc(cena, piso), clima, p,
+        v = predio(janelas=jan)
+        if c.get("fachadas"):        # 4g3: construção própria por fachada
+            from arara.servidor.geradores import _por_fachada
+            _por_fachada(v, c["fachadas"])
+        cena = CenaLote([v], clima)
+        geo = zona.geometria_rc(cena, piso)
+        z = rc.montar_zonas(geo, clima, p,
                             zona.irradiancias(cena, Cache(), NIVEIS["padrao"]), device=cena.device,
-                            conjuntos=rc.conjunto_de(c["ids"]))
+                            conjuntos=rc.conjunto_de(c["ids"], grupos=geo["chaves"][0]))
         dev = cena.device
         aq_t = torch.full((8760,), p.aquecimento, dtype=torch.float64, device=dev)
         rf_t = torch.full((8760,), p.resfriamento, dtype=torch.float64, device=dev)

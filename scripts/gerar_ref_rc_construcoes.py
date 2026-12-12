@@ -11,6 +11,7 @@ de ar = EnergyMaterialNoMass com o R da NBR 15220-2; α externa e α interna dos
 Conjuntos: "br" = o padrão (bloco cerâmico 9 cm + telha cerâmica com laje + pisos de laje)
 e "leve" = drywall com lã + telha cerâmica com forro de gesso. Casos B (piso no solo) e A
 (piso adiabático), climatizado e livre.
+4g3: "misto" = padrão com a fachada leste em drywall e a oeste em concreto (3 paredes).
 Saída: testes/referencias/rc/eplus_rc_construcoes.json.
 """
 import json
@@ -32,6 +33,10 @@ CONJUNTOS = {
     "br": {},     # tudo padrão
     "leve": {"parede": "parede_drywall_la", "cobertura": "cobertura_telha_ceramica_forro_gesso"},
 }
+# 4g3: várias construções no mesmo prédio. Paredes N e S = a padrão (bloco cerâmico); a leste,
+# drywall com lã (leve, isolada); a oeste, concreto 10 cm (pesada, sem isolante, α 0,725).
+FACHADAS = {"misto": {"L": "parede_drywall_la", "O": "parede_concreto_10"}}
+CONJUNTOS["misto"] = {}
 ELEMENTOS = ("parede", "cobertura", "piso_solo", "piso_interno")
 
 
@@ -58,10 +63,13 @@ def montar(caso, bib):
     sala, area_ext = base.montar_sala(caso["nome"], caso["janelas"], caso["piso"], caso["livre"])
     ids = {el: CONJUNTOS[caso["conjunto"]].get(el, bib.padroes[el]) for el in ELEMENTOS}
     hb = {el: construcao_hb(bib, ids[el], "%s_%s" % (caso["conjunto"], el))[0] for el in ELEMENTOS}
+    fach = FACHADAS.get(caso["conjunto"], {})
+    hb_f = {o: construcao_hb(bib, cid, "%s_parede_%s" % (caso["conjunto"], o))[0] for o, cid in fach.items()}
     for f in sala.faces:
         n = f.normal
         if abs(n.z) < 0.5:
-            f.properties.energy.construction = hb["parede"]
+            o = "N" if n.y > 0.7 else "S" if n.y < -0.7 else "L" if n.x > 0.7 else "O"
+            f.properties.energy.construction = hb_f.get(o, hb["parede"])
         elif n.z > 0.5:
             f.properties.energy.construction = hb["cobertura"]
         else:
@@ -82,6 +90,8 @@ def main():
     for c in casos:
         sala, area_ext, ids = montar(c, bib)
         c["ids"] = ids
+        if c["conjunto"] in FACHADAS:
+            c["fachadas"] = FACHADAS[c["conjunto"]]
         base.montar_sala = lambda *a, _s=sala, _a=area_ext: (_s, _a)   # o simular da 4b monta a sala
         try:
             c["eplus"] = base.simular(c, epw)
