@@ -197,6 +197,28 @@ def test_gerador_de_turbulencia():
     assert r["corr_y"] == pytest.approx(math.exp(-math.pi / 4), abs=0.03)
 
 
+def test_gerador_sem_o_modo_uniforme_de_v():
+    """`v_sem_media_y`: a média em y de v' é zero em cada camada e cada passo; σv, σu, σw e u'w' continuam
+    os pedidos (±5%). Túnel estreito (128 células, escala 16: o modo uniforme leva ~25% da variância)."""
+    from arara.modulos.vento.entrada import Gerador
+
+    ny, nz = 128, 24
+    g = Gerador(ny, nz, (2.0, 1.5, 1.0), -1.0, 20, 16.0, 4.0, 1.0, semente=5, device="cpu", v_sem_media_y=True)
+    soma = torch.zeros(4, dtype=torch.float64)
+    n = 0
+    for k in range(8000):
+        u = g.passo().double()
+        assert float(u[1].mean(0).abs().max()) < 1e-5
+        if k % 10 == 0:
+            soma += torch.stack([u[0].square().mean(), u[1].square().mean(), u[2].square().mean(),
+                                 (u[0] * u[2]).mean()])
+            n += 1
+    var_u, var_v, var_w, uw = (soma / n).tolist()
+    assert var_v == pytest.approx(2.25, rel=0.05)
+    assert var_u == pytest.approx(4.0, rel=0.05) and var_w == pytest.approx(1.0, rel=0.05)
+    assert uw == pytest.approx(-1.0, rel=0.05)
+
+
 def test_forca_da_turbulencia_exata():
     """A força da turbulência no plano: ρ igual e quantidade de movimento + ρ·U·u' exata; nada na
     camada fantasma nem no topo (a média de u' no tempo é zero: teste do gerador)."""
@@ -257,3 +279,25 @@ def test_perfil_e_turbulencia_da_entrada_medida():
     esc = dominio.U_TOPO / 6.751
     assert float(a["sig"][0][k]) == pytest.approx(0.807 * esc, rel=0.02)
     assert float(a["uw"][k]) == pytest.approx(-aij.entrada_medida()["u_estrela"] ** 2 * esc ** 2, rel=1e-5)
+
+
+def test_medias_so_na_caixa_dao_o_mesmo():
+    """Em b/20 as médias do prédio ficam só numa caixa em volta dele (memória). Os pontos do AIJ e o eixo
+    da esteira, interpolados da caixa, têm de ser iguais aos do campo todo."""
+    import numpy as np
+    import torch
+
+    from arara.modulos.vento import tunel_warp
+
+    t = tunel_warp.tunel_aij(predio=True)
+    nx, ny, nz = t.forma
+    campo = torch.rand((nz, ny, nx, 3), generator=torch.Generator().manual_seed(0))
+    i0, i1, j0, j1, k1 = cx = tunel_warp.caixa_medias(t)
+    a = tunel_warp.pos_predio(t, {"total": campo})
+    b = tunel_warp.pos_predio(t, {"total": campo[:k1, j0:j1, i0:i1]}, cx)
+    for k in a["pontos"]:
+        assert np.array_equal(a["pontos"][k]["total"], b["pontos"][k]["total"]), k
+    xa, xb = np.asarray(a["eixo_x_b"]), np.asarray(b["eixo_x_b"])
+    m = (xa >= xb.min() - 1e-9) & (xa <= xb.max() + 1e-9)
+    assert xb.min() < -1.5 and xb.max() > 5.9                    # frente e esteira até ~6b
+    assert np.allclose(np.asarray(a["eixo_U"]["total"])[m], np.asarray(b["eixo_U"]["total"]))

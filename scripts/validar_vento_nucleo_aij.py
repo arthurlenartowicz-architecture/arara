@@ -45,26 +45,65 @@ def portao(r: dict) -> dict:
             "rho_desvio_max": drho, "rho_passa": bool(drho <= 1e-3)}
 
 
+def _correcao(suf: str):
+    """Fatores da etapa `incidente` (None se ela não rodou: entrada = tabela, como antes)."""
+    arq = SAIDA / f"nucleo_aij_vazio_incidente{suf}.json"
+    return json.loads(arq.read_text(encoding="utf-8"))["correcao"] if arq.exists() else None
+
+
+def _pausou(r: dict):
+    """A rodada parou no prazo e gravou o checkpoint: sai com o código PAUSOU, sem gravar resultado."""
+    if "interrompido" in r:
+        print("PAUSOU no passo", r["interrompido"], "-> checkpoint", r["checkpoint"], flush=True)
+        raise SystemExit(tunel_warp.PAUSOU)
+
+
 if __name__ == "__main__":
     import argparse
 
     ap = argparse.ArgumentParser()
-    ap.add_argument("etapa", choices=["calibrar", "portao", "predio"])
+    ap.add_argument("etapa", choices=["calibrar", "incidente", "portao", "predio"])
     ap.add_argument("--passo", type=float, default=None, help="m por célula (padrão: o do nível; 0.625 = b/16)")
+    ap.add_argument("--rotulo", default="", help="sufixo extra dos arquivos (ex.: _v2), para não sobrescrever rodadas antigas")
+    ap.add_argument("--passagens", type=float, default=None, help="predio: passagens no total (padrão 14 = 2 + 12)")
+    ap.add_argument("--semente", type=int, default=0, help="predio: semente da turbulência de entrada (ruído entre rodadas)")
+    ap.add_argument("--fachada", action="store_true", help="(padrão) lei de parede nas fachadas e no teto do prédio")
+    ap.add_argument("--sem-fachada", action="store_true", help="bounce-back puro nas fachadas (como até a v3)")
+    ap.add_argument("--escala-entrada", type=float, default=None, help="fator das escalas integrais da entrada (0.56 = semelhança com o protótipo 1:400)")
+    ap.add_argument("--sgs", choices=["smagorinsky", "wale"], default=None, help="modelo de submalha do túnel")
     ap.add_argument("--de-novo-das-medias", action="store_true", help="predio: só refaz o pós-processamento")
     a = ap.parse_args()
+    if a.sgs is not None:
+        tunel_warp.SGS = a.sgs
+    tunel_warp.FACHADA = not a.sem_fachada
+    if a.escala_entrada is not None:
+        tunel_warp.ESCALA_ENTRADA_AIJ = a.escala_entrada
     etapa = a.etapa
     sys.stdout.reconfigure(encoding="utf-8")
-    suf = "" if a.passo is None else f"_b{round(10.0 / a.passo)}"          # b = 10 m
+    suf = ("" if a.passo is None else f"_b{round(10.0 / a.passo)}") + a.rotulo     # b = 10 m
     SAIDA.mkdir(parents=True, exist_ok=True)
+    # salvar e retomar: se ARARA_PRAZO estiver definido (kernel do Kaggle), a rodada para antes do prazo e
+    # grava este checkpoint; rodar de novo com o checkpoint na pasta continua de onde parou.
+    ck = {"checkpoint": SAIDA / f"nucleo_aij_{etapa}_checkpoint{suf}.pt", "prazo": tunel_warp.prazo_do_ambiente()}
     if etapa == "calibrar":
-        r = tunel_warp.tunel_vazio_aij((1.0, 1.0, 1.0), passo=a.passo)
+        r = tunel_warp.tunel_vazio_aij((1.0, 1.0, 1.0), passo=a.passo, **ck)
+        _pausou(r)
         rz = razoes(r)
         r["razoes"] = rz
         r["ganhos_novos"] = [1.0, 1.0 / rz["v"], 1.0 / rz["w"]]
+    elif etapa == "incidente":
+        # correção única do perfil de entrada (escolha do usuário, 2026-12-09): com os ganhos da calibração,
+        # U_in ← U_in·U_tabela/U_medido no prédio. Uma iteração só.
+        cal = json.loads((SAIDA / f"nucleo_aij_vazio_calibrar{suf}.json").read_text(encoding="utf-8"))
+        r = tunel_warp.tunel_vazio_aij(tuple(cal["ganhos_novos"]), passo=a.passo, **ck)
+        _pausou(r)
+        r["razoes"] = razoes(r)
+        r["portao_sem_correcao"] = portao(r)
+        r["correcao"] = (np.asarray(r["U_ref"]) / np.asarray(r["total"]["U"])).tolist()
     elif etapa == "portao":
         cal = json.loads((SAIDA / f"nucleo_aij_vazio_calibrar{suf}.json").read_text(encoding="utf-8"))
-        r = tunel_warp.tunel_vazio_aij(tuple(cal["ganhos_novos"]), passo=a.passo)
+        r = tunel_warp.tunel_vazio_aij(tuple(cal["ganhos_novos"]), passo=a.passo, correcao=_correcao(suf), **ck)
+        _pausou(r)
         r["razoes"] = razoes(r)
         r["portao"] = portao(r)
     else:
@@ -75,9 +114,13 @@ if __name__ == "__main__":
             m = torch.load(arq)
             r = {"passos": m.pop("passos", None), "segundos": m.pop("segundos", None), "mlups": float("nan"),
                  "rho_min": m.get("rho", (float("nan"),) * 2)[0], "rho_max": m.pop("rho", (float("nan"),) * 2)[1],
-                 **tunel_warp.pos_predio(tunel_warp.tunel_aij(predio=True, passo=a.passo), m)}
+                 **tunel_warp.pos_predio(tunel_warp.tunel_aij(predio=True, passo=a.passo, correcao=_correcao(suf)), m,
+                                           m.pop("caixa", None))}
         else:
-            r = tunel_warp.tunel_predio_aij(tuple(cal["ganhos_novos"]), salvar=arq, passo=a.passo)
+            extra = {} if a.passagens is None else {"passagens": a.passagens}
+            r = tunel_warp.tunel_predio_aij(tuple(cal["ganhos_novos"]), salvar=arq, passo=a.passo,
+                                            correcao=_correcao(suf), semente=a.semente, **extra, **ck)
+        _pausou(r)
         if "divergiu" not in r:
             r["notas"] = {h: tunel_warp.notas(r["pontos"], h) for h in ("total", "metade1", "metade2")}
             r["X_w_b"] = {h: tunel_warp.recolamento(np.asarray(r["eixo_x_b"]), np.asarray(r["eixo_U"][h]))
@@ -102,5 +145,8 @@ if __name__ == "__main__":
     print("z_b", np.round(r["z_b"], 3).tolist())
     if etapa == "calibrar":
         print("ganhos novos (u, v, w):", r["ganhos_novos"])
+    elif etapa == "incidente":
+        print("portão sem correção:", r["portao_sem_correcao"])
+        print("correção U_in:", np.round(r["correcao"], 3).tolist())
     else:
         print("portão:", r["portao"])

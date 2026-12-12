@@ -138,7 +138,7 @@ def vazio(request):
     from arara.modulos.vento import modulo as mv, tunel_warp
     t = dominio.montar_tunel(np.zeros((0, 3)), np.zeros((0, 3), dtype=np.int64), request.param, "rapido",
                              terreno="campo", altura=10.0)
-    total, trans = mv.PASSAGENS["rapido"]
+    total, trans = mv.PASSAGENS_VISUAL["rapido"]
     return t, tunel_warp.simular_media(t, passagens=total + trans, transiente=trans, campo3d=True)
 
 
@@ -162,8 +162,6 @@ def test_corte_vertical_segue_a_lei_log(vazio):
 
 
 @cuda
-@pytest.mark.xfail(reason="o vento médio do rápido (2 passagens) desvia até ~7° de lado no túnel vazio (com 8 passagens, "
-                          "2,5°); aceito pelo usuário em 2026-12-08, ver 5-vento-ia.md (5a6)", strict=False)
 def test_setas_no_vazio_vao_para_onde_o_vento_vai(vazio):
     t, r = vazio
     lo, hi = _caixa_no_meio(t)

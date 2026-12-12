@@ -1449,3 +1449,364 @@ Fica para depois a 5a4 (UTCI com vento local); a ordem foi escolha do usuário.
   - Correção em `Arara.Rhino/Estado.cs`: a página recebe o catálogo assim que ele existir, venha de onde
     vier. Sem teste automático (é o laço da interface do Rhino); compilado sem erros.
   - Contorno sem recompilar: fechar e reabrir o painel.
+
+## Correção das 4 falhas aceitas (pedido do usuário, 2026-12-09; fixado antes das rodadas de validação)
+Falhas aceitas em 08/12: (1) AIJ caso A, V instável, X_w/b 1,98 e q_U < 0,85; (2) portão do perfil
+junto ao chão no túnel vazio (marco 3); (3) K a 1,5 m na cidade sem prédio −17%; (4) setas do rápido
+desviando até ~7°. Regra: nenhum critério muda; o que é diagnóstico fica marcado como diagnóstico.
+
+### Diagnóstico (2026-12-09; só diagnóstico, antes de mudar código)
+- **Modo uniforme em y do gerador (itens 1 e 4).**
+  - Nas médias do b/16 (`nucleo_aij_predio_medias_b16.pt`), o V médio em todo o y, longe do prédio, é
+    −0,008 a −0,021 U_H na 1ª metade e +0,010 a +0,017 na 2ª, igual a montante, na esteira e nas faixas
+    laterais. O escoamento inteiro escorrega de lado e troca de sentido entre as metades.
+  - O gerador sozinho (sem LBM): a média em y de v' de cada camada tem rms de 0,44–0,49 σv, com tempo de
+    correlação de 200–500 pares de passos. O túnel é periódico em y e nada freia um v uniforme em y, a
+    não ser o chão. A força o injeta e ele se acumula.
+  - Setas no rápido (campo, túnel vazio, 45°, 2 passagens): desvio médio entre ¼ e ½ do túnel −3,7°
+    (semente 0) e −4,8° (semente 1).
+- **Cidade sem prédio (item 3).** Rápido, H = 25 m, entre ¼ e ½ do túnel: a 1ª camada fica a 0,84 da lei
+  log e a 2ª a 0,98; a tensão do chão é 0,97 u*². No padrão o perfil inteiro fica 4–8% abaixo, e a
+  1ª camada 21% abaixo. A tensão resolvida junto ao chão é < 0,3 u*²: quem leva a tensão é o comprimento
+  de mistura. Com o teto de Blackadar (λ = 0,1·z_topo), ν_t = l²|S| fica menor que κu*(z + z₀) acima de
+  poucos metros, e a entrada log (tensão constante) não é equilíbrio do modelo (Richards & Hoxey 1993;
+  Blocken et al. 2007): o perfil se desenvolve ao longo do túnel.
+  - A interpolação linear da própria lei log entre as camadas 1 e 2 dá 0,369 contra 0,382 (−3,4%): é parte
+    do erro, e não muda (é a regra do K).
+
+### Mudanças (fixadas antes de rodar)
+1. **Gerador** (`entrada.Gerador`, opção `v_sem_media_y`, ligada no `tunel_warp`): tira de v' a média em y
+   de cada camada e multiplica por 1/√(1 − (Σb)²/ny), o que mantém σv (b = filtro em y). Só v: u e w
+   ficam como estavam (o modo uniforme deles não se acumula: u sai pela saída, w é barrado pelo chão e
+   pelo topo). Vale para o AIJ e para o módulo. O caminho antigo do XLB não muda.
+2. **Módulo vento:** comprimento de mistura sem o teto de Blackadar, l = κ(z + z₀) (λ = ∞), o único
+   compatível com a entrada log. O AIJ não usa o comprimento de mistura e não muda. **Atenção:** este
+   valor foi escolhido depois de uma varredura de λ no rápido/cidade (diagnóstico abaixo), e só depois
+   conferido nos 3 terrenos × 2 níveis; não foi fixado antes de rodar. O λ = 0,1·z_topo era do plano
+   aprovado na 5a3: a troca é decisão do usuário (proposta no PR). Os números de K, UTCI local e
+   ventilação registrados antes desta data são com λ = 0,1·z_topo.
+3. AIJ: a calibração única é refeita (o gerador mudou), pela mesma regra. Motivo: mudança numérica, não
+   ajuste de nota.
+
+### Resultados (2026-12-09)
+- **Item 4, setas** (rápido, campo, túnel vazio, 45°; 200° dá os mesmos números; máximo e média dos 25 pontos
+  da caixa do teste, sementes 0 / 1 / 2):
+
+  | média no tempo | sem a correção | com a correção |
+  |---|---|---|
+  | 2 passagens (o nível) | 7,3 / 6,6 / 4,2° | 4,3 / 1,5 / 3,7° |
+  | 4 passagens | — | 1,3 / 0,7 / 2,9° |
+  | 8 passagens | 2,5° (5a6) | 0,3 / 1,1 / 1,2° |
+  | 16 passagens | — | 0,2 / 0,7 / 1,2° |
+
+  - O desvio médio entre ¼ e ½ do túnel cai de −3,7 / −4,8 / +0,4° para +0,25 / +0,09 / −0,14°.
+  - O que sobra com 2 passagens é amostragem: σv/U a 1,5 m ≈ 0,2 (≈ 11°), e 2 passagens dão ~4–5
+    amostras independentes nessa altura, então ~5° de rms. A correção tira o viés; com 2 passagens o
+    critério de 2° segue fora de alcance. Com 8 passagens passa nas 3 sementes.
+  - O teste segue `xfail` até o usuário decidir as passagens da simulação da visualização (custo:
+    ~12 s → ~37 s por direção no rápido).
+- **Item 3, K sem prédio** (H = 25 m, 3 passagens, com as duas mudanças; K a 1,5 m no meio do túnel × lei log):
+
+  | terreno | rápido | padrão | lei | desvio (rápido / padrão) | rápido ÷ padrão |
+  |---|---|---|---|---|---|
+  | campo | 0,660 | 0,665 | 0,676 | −2,4 / −1,6% | −0,8% |
+  | subúrbio | 0,431 | 0,439 | 0,455 | −5,3 / −3,5% | −1,8% |
+  | cidade | 0,366 | 0,371 | 0,382 | −4,2 / −2,9% | −1,3% |
+
+  - Antes: cidade −18 / −17%. Agora os 3 terrenos passam ±15% nos 2 níveis, e rápido × padrão fica ≤ 10%.
+  - Diagnóstico de λ (rápido, cidade): λ = 0,1 / 0,3 / 1 / ∞·z_topo → K 0,318 / 0,348 / 0,361 / 0,366.
+  - Efeito colateral: acima da 2ª camada o perfil fica 2–6% acima da lei (antes 1–2%, no rápido).
+  - O teste da cidade deixa de ser `xfail`.
+- **AIJ b/10, calibração única refeita** (gerador novo): razões σ u / v / w = 0,78 / 0,69 / 0,48; ganhos
+  1 / 1,44 / 2,06 (antes 1 / 1,26 / 2,13). O σv medido cai porque o modo uniforme não conta mais.
+  - Velocidade: 851 MLUPS na calibração e 662 no portão. Não é comparável às rodadas antigas: um jogo
+    dividia a GPU nessa hora.
+- **Item 2, portão b/10 com o gerador novo: falha igual.** U 12,2% (+12% em 0,25b e 0,5b), σu 31% (1,31
+  em 0,25b), |ρ − 1| 0,71%. Antes: 12,0% / 30,04% / 0,68%. A correção do gerador não mexe no excesso junto
+  ao chão, como esperado: a causa registrada (a turbulência de entrada, ~7u*, leva para baixo uma tensão
+  de ~10 u*² e o chão liso do ajuste tira ~1 u*²) não depende de v.
+- **Item 1, AIJ b/10 com o prédio** (gerador novo, ganhos 1 / 1,44 / 2,06, 2 + 12 passagens; total, metades 1ª / 2ª):
+
+  | | v2 | metades | b/10 antigo | alvo |
+  |---|---|---|---|---|
+  | antigo U / V / W | 68 / 89 / 81 | 69–67 / 76–92 / 80–81 | 68 / 91 / 86 | vencer 74 / 94 / 88 |
+  | antigo U em 0,125b / esteira | 78 / 53 | 77 / 54–55 | 75 / 54 | vencer 68 / 56–69 |
+  | Gousseau U / V / W | 62 / 48 / 24 | 63 / 22–60 / 20–23 | 63 / 52 / 30 | vencer 67 / 52 / 35 |
+  | VDI U / V / W | 65 / 82 / 70 | | 67 / 83 / 75 | q ≥ 66 |
+  | X_w/b | 2,27 | 2,45 / 2,03 | 2,02 | 1,4–1,9 |
+
+  - O V uniforme em y das metades caiu de até ±0,026 U_H para ≤ 0,006 U_H. Mesmo assim o V segue
+    instável entre as metades (Gousseau V 22 × 60). Leitura: o que sobra é a esteira, não o túnel inteiro.
+    Com 6 passagens por metade, o V perto do prédio não tem média estável: **não resolvido**.
+  - W caiu nas duas metades (30 → 24 no Gousseau) e X_w ficou mais longo. Não se sabe se é o gerador ou a
+    calibração nova (ganho de v 1,44); b/10 está abaixo do mínimo de Han et al. (b/16).
+  - Velocidade 906 MLUPS (jogo na GPU).
+- **Item 2, diagnóstico do perfil incidente** (mudança de método, não aprovada: a regra é uma calibração
+  só): uma correção da entrada, U_in(z) ← U_in(z)·U_tabela/U_medido no prédio, com o chão e os σ do ajuste
+  original. Portão b/10: U 8,3% (**passa**), σu 28% (**passa**), |ρ − 1| 0,78% (falha).
+- **ρ** (b/10 vazio, 1 passagem de média depois de 2): rms de ρ no tempo 6,3e-4 no meio do túnel (máx.
+  2,8e-3 em x = 4, na zona de forçamento), contra 3σu² ≈ 7e-5 da pressão da turbulência. O ruído é ~9×
+  a pressão física: é acústico, nasce na entrada, e não é inevitável no Mach atual. Tirar a média em y
+  também de u e w (diagnóstico) só baixa ~10% (rms 5,8e-4). Extremo instantâneo 0,5–0,85%; |ρ̄ − 1|
+  máx. 1,9e-3. Precisaria de uma entrada não refletora ou de outra forma de forçamento (não feito).
+- **Item 3, efeito num prédio** (10 × 20 × 25 m, cidade, rápido, 4 direções; informativo): K médio
+  0,300 / 0,327 / 0,344 e velocidade 0,291 / 0,318 / 0,334 m/s com λ = 0,1 / 0,3 / ∞·z_topo.
+- Suíte (2026-12-09): 352 passam, 2 xfail (as setas, 45° e 200°). O teste da cidade passa.
+- **Decisão do usuário (2026-12-09): setas com 8 passagens.** A simulação só da visualização passa a ter
+  8 passagens de média em todo nível (`modulo.PASSAGENS_VISUAL`; transiente igual ao do nível). As métricas
+  não mudam (2 passagens no rápido). Consequência: o corte horizontal a 1,5 m deixa de ser igual ao K do
+  painel (são simulações com médias diferentes). O teste das setas usa essas passagens e passa
+  (45° e 200°); deixou de ser `xfail`. Custo no rápido: ~12 s → ~37 s por direção; no padrão, ~2× o de antes.
+- **Decisão do usuário (2026-12-09): o portão aceita a correção pelo perfil incidente.** Etapa nova
+  `validar_vento_nucleo_aij.py incidente`, entre a calibração e o portão (e também antes do prédio):
+  - Com os ganhos da calibração, roda o túnel vazio e grava U_in ← U_tabela·(U_tabela/U_medido no prédio),
+    ponto a ponto da tabela (`correcao` em `nucleo_aij_vazio_incidente*.json`). **Uma iteração só.**
+  - O topo da tabela não muda (é a escala da grade). O chão (u*, z0) e os σ alvo seguem os da tabela original.
+  - `tunel_warp.tunel_aij(correcao=…)`; o portão e o prédio usam a correção se a etapa rodou.
+  - Critérios do portão sem mudança.
+  - **Portão b/10 com a correção (oficial): U 8,3% (passa), σu 28,1% (passa), |ρ − 1| 0,78% (falha).** Igual
+    bit a bit ao diagnóstico. A 1ª metade da janela sozinha daria U 10,6%.
+  - O `incidente_v2` de b/10 foi copiado do portão anterior sem correção, que é a mesma rodada (mesmos ganhos,
+    sem correção, semente 0).
+  - Fica aberto: o ρ (ruído acústico da entrada; ver acima). O b/16 roda `calibrar → incidente → predio`
+    (`scripts/rodar_vento_b16_v2.ps1`).
+
+## Vento mais realista (pedido do usuário, 2026-12-09)
+O usuário pediu para diminuir bastante as margens de erro. Plano em 5 frentes, na ordem: (1) entrada sem eco
+acústico, (2) LES WALE, (3) lei de parede nas fachadas, (4) médias longas em b/16, (5) malha mais fina perto do
+prédio. O usuário aprovou começar pelo 1. A rodada b/16 fica para quando o PC estiver livre.
+- **Teto do comprimento de mistura (escolha delegada ao Claude pelo usuário):** sem teto (λ = ∞). É o mais
+  preciso no único caso com referência (K a 1,5 m no túnel vazio: −2 a −5% da lei nos 3 terrenos, contra −9%
+  com λ = 0,3 e −17% com 0,1). Também é o único em equilíbrio com a entrada log (Richards & Hoxey 1993).
+  O AIJ não usa o comprimento de mistura. Com prédio ainda não há referência para o módulo.
+
+### Item 1 — entrada sem eco (diagnóstico e escolha, 2026-12-09)
+Medida: b/10 vazio, ganhos da calibração v2, 2 passagens de transiente e 1 de média; rms de ρ no tempo.
+- **Achado:** o rms de ρ cai da entrada (1,4e-3) até a saída (≈ 0, onde ρ = 1 é imposto). É o modo de um quarto
+  de onda entre a entrada Zou–He (velocidade imposta: reflete tudo) e a saída. No meio do túnel o rms é 6,3e-4,
+  contra 3σu² ≈ 7e-5 da pressão da turbulência (~9×).
+- **Testado** (rms no meio do túnel / extremo instantâneo no campo todo):
+
+  | variante | rms meio | extremo |
+  |---|---|---|
+  | antes | 6,3e-4 | 8,5e-3 |
+  | viscosidade volumétrica ζ = 0,01 / 0,05 no miolo (Dellar 2001) | 5,7e-4 / 4,5e-4 | 7,4e-3 / 6,5e-3 |
+  | entrada sem eco | 2,2e-4 | 8,6e-3 |
+  | entrada sem eco + zona σ = 6 células (centro 24) | 2,2e-4 | 4,4e-3 |
+  | + ζ 0,05 / 0,2 | 2,0e-4 / 1,8e-4 | 4,3e-3 / 4,4e-3 |
+  | + turbulência sem divergência (Kim, Castro & Xie 2013, derivada no tempo do u') | 1,3e-3 | 1,3e-2 |
+
+  - A turbulência sem divergência piorou: o gerador é um processo AR(1), áspero no tempo, e a derivada no
+    tempo do u' vira ruído grande. Foi retirada.
+  - A viscosidade volumétrica quase não muda o extremo. Foi retirada (código não fica).
+- **Adotado:**
+  1. **Entrada sem eco** (característica 1D, `nucleo.Simulacao(sem_eco=ε)`): u_x = u_in − c_s(ρ − ρ_ref),
+     ρ de Zou–He com esse u (raiz da equação de 2º grau). ρ_ref é a média lenta de ρ na célula (ε = 5e-5 por
+     passo, ~20 000 passos), para a vazão média não mudar. Vale para o AIJ e para o módulo.
+  2. **Zona de força mais larga:** σ = 0,3H (mínimo 2 células), centro em 4σ. AIJ b/10: σ 6, centro 24
+     (antes 2 e 8). Rápido com H = 10 m e passo 1 m: σ 3, centro 12. [sem fonte, como o valor antigo]
+- O extremo restante (4,4e-3) fica na zona do forçamento e na entrada (rms 1–1,4e-3 em x ≤ 24). No meio do
+  túnel o rms (2,2e-4) ainda é ~4× a pressão física. O critério do portão (|ρ − 1| ≤ 1e-3 no campo todo, no
+  instante final) **não deve passar** com isto; fica registrado antes de rodar.
+- Testes do núcleo, do módulo e da visualização com as duas mudanças: 54 passam.
+- **Rodada b/10 (fixada antes de rodar):** calibração única, perfil incidente e portão, rótulo `_v3`. Critérios
+  do portão sem mudança.
+- **Resultado b/10 `_v3` (2026-12-09):**
+  - Calibração: razões σ u / v / w 0,78 / 0,68 / 0,48; ganhos 1 / 1,48 / 2,07.
+  - Portão sem a correção (etapa `incidente`): U 9,3% (**passa**), σu 14,5% (**passa**), |ρ − 1| 0,35% (falha).
+    Antes (v2): U 12,2%, σu 31%, ρ 0,71%. A zona mais larga já resolve o excesso junto ao chão.
+  - Portão com a correção (o oficial): U 7,5% (**passa**), σu 21,6% (**passa**), |ρ − 1| 0,49% (falha).
+    O extremo de ρ caiu de 0,78% para 0,49%, e fica na zona do forçamento.
+  - Velocidade 820–1166 MLUPS (o custo da entrada sem eco é desprezível; a variação é a GPU dividida).
+
+### Item 2 — LES WALE (fixado antes de rodar, 2026-12-10)
+Feito numa cópia separada (`.wale\`, branch `claude/project-thread-rb6fet-wale`) para não mexer no código que
+a rodada do Kaggle empacota (pedido do usuário).
+- **Modelo:** WALE (Nicoud & Ducros 1999), ν_t = (C_wΔ)²(Sd:Sd)^{3/2}/((S:S)^{5/2} + (Sd:Sd)^{5/4}), τ = τ0 + 3ν_t.
+  C_w = 0,325 (C_w² ≈ 10,6·C_s², o mesmo nível do C_s = 0,10 de antes), Δ = 1 célula. Sem ajuste de C_w
+  contra o AIJ.
+- **Gradiente:** diferença central da velocidade do passo anterior (unilateral junto a parede, sólido ou
+  fim do túnel). Pede dois campos a mais (24 B/célula, ~25% mais lento: 1497 → 1118 MLUPS em 128³).
+- **Onde:** só no túnel do AIJ (`tunel_warp.SGS`, `--sgs wale`). O módulo, com o comprimento de mistura,
+  continua com o Smagorinsky. Critérios do portão e notas do prédio sem mudança.
+- **Por quê:** no cisalhamento puro (perto do chão, nas camadas cisalhantes do prédio) o Smagorinsky
+  liga ν_t e amortece a turbulência; o WALE dá ν_t = 0 ali e só age onde há rotação e deformação juntas.
+- **Testes:** ν_t = 0 em repouso e no Poiseuille (viscosidade exata, como sem modelo); a fórmula do kernel
+  contra a de numpy em gradientes sorteados; retomada do checkpoint exata com WALE. Checkpoints antigos
+  (sem os campos do WALE) continuam carregando.
+- **Rodadas b/10 (ordem fixa):** (1) calibração, perfil incidente e portão com WALE (rótulo `_wale`); se U ou
+  σu deixarem de passar, paro e registro antes do prédio. (2) Prédio com Smagorinsky e a entrada nova
+  (calibração `_v3`, rótulo `_v3`), que faltava para comparar. (3) Prédio com WALE (`_wale`).
+- **Mudança depois da 1ª tentativa (2026-12-10):** com WALE puro a calibração divergiu no transiente (passo
+  ~6 700), começando no chão (z = 1, células de borda com BGK e o chão log). O WALE leva ν_t → 0 junto à
+  parede, τ fica perto de ½ e o BGK da borda fica instável. Correção (estabilidade, não ajuste de meta): nas
+  células de borda (parede, chão, sólido) τ = máx(τ_WALE, τ_Smagorinsky); no miolo, WALE puro. Com isso 20 000
+  passos sem divergir. Testes refeitos antes de rodar de novo.
+- **Resultado b/10 (2026-12-10):**
+  - Portão com WALE (calibração própria, ganhos 1 / 1,47 / 2,07): U 8,7% e σu 21,0% passam, ρ 0,48% falha;
+    sem a correção U 9,4%, σu 13,8%. Praticamente igual ao Smagorinsky `_v3` (7,5% / 21,6% / 0,49%).
+  - Prédio, notas do total (antigo U/V/W · Gousseau U/V/W · VDI U/V/W · X_w/b):
+
+    | rodada | antigo | Gousseau | VDI | X_w/b |
+    |---|---|---|---|---|
+    | Smagorinsky v2 (entrada antiga) | 68 / 89 / 81 | 62 / 48 / 24 | 65 / 82 / 70 | 2,27 |
+    | Smagorinsky v3 (entrada sem eco) | 68 / 90 / 86 | 62 / 51 / 30 | 66 / 84 / 72 | 1,92 |
+    | WALE | 68 / 90 / 84 | 61 / 51 / 29 | 66 / 83 / 73 | 2,02 |
+
+  - Metades (V Gousseau): v3 28 / 59, WALE 28 / 58; X_w/b por metade v3 0,05 / 1,84, WALE 2,12 / 1,90. O V
+    continua instável entre metades nas duas.
+  - **Leitura:** em b/10 o modelo de submalha quase não muda nada (diferenças de 1–2 pontos, dentro da
+    variação entre metades). Com C_s = 0,10 o Smagorinsky já é fraco; o erro vem da resolução (10 células
+    na largura do prédio) e da parede das fachadas, não do ν_t. A entrada sem eco (item 1) ajudou mais:
+    W e o Gousseau V e W subiram, X_w/b de 2,27 para 1,92.
+  - **Não adotado como padrão:** o WALE custa ~20–25% a mais sem ganho medido em b/10. Fica como opção
+    (`--sgs wale`). Pode valer em b/16 ou mais fino, onde o filtro é menor; não testado.
+
+### Rodadas da noite de 2026-12-10 (autorizadas pelo usuário, GPU do PC livre; fixado antes de rodar)
+- **Ruído entre rodadas:** prédio b/10 `_v3` de novo com `--semente 1` (mesma calibração). A diferença entre as
+  duas sementes é o piso abaixo do qual uma mudança de modelo não pode ser chamada de ganho.
+- **b/16 com a entrada sem eco (`_v3`, Smagorinsky):** calibração → incidente → portão → prédio com 26 passagens
+  (2 + 24), como a b/16 v2 planejada. Critérios do portão e notas sem mudança. Feito em `.wale\`.
+- **Ruído entre rodadas (resultado):** prédio b/10 `_v3`, semente 0 × semente 1, notas do total:
+  antigo U/V/W 68/90/86 × 69/85/87; Gousseau U/V/W 62/51/30 × 62/37/41; VDI 66/84/72 × 67/73/76;
+  X_w/b 1,92 × 2,10. U fica estável (±1); V e W do Gousseau variam 11–14 pontos e X_w/b ~0,2 só pela
+  semente. Com 12 passagens de média, diferenças menores que isso não são ganho. O WALE (−1/0/−1 pontos)
+  fica dentro do ruído. Para julgar V e W é preciso média mais longa (item 4) ou várias sementes.
+
+### Item 3 — lei de parede nas fachadas (fixado antes de rodar, 2026-12-10)
+- **Diagnóstico:** nas médias do prédio b/10 (`_v3`) a 1ª célula das faces tem y⁺ ≈ 5–27 (camada de
+  transição). Pela média, o bounce-back com o ν_t de borda dá uma tensão ~5–7× a da lei log. É uma conta
+  grosseira (usa a média, e o teto e as laterais estão em recirculação), mas indica atrito demais nas faces.
+- **Modelo:** parede lisa (o modelo do AIJ é liso), lei de Reichardt (1951) para cobrir y⁺ de 1 a 100+. u_τ por
+  Newton com a velocidade tangencial **instantânea** da 2ª célula (y = 1,5); direção da tensão = a da
+  velocidade tangencial da 1ª célula. Sem filtro no tempo.
+- **Mecanismo:** o mesmo do chão log. Os links que batem na face recebem a correção de parede móvel que
+  impõe a tensão τ (a soma da troca de quantidade de movimento dá exatamente τ).
+- **Onde:** só nas células de fluido cujos 9 vizinhos do lado da face são sólido (o miolo das faces planas:
+  4 fachadas e teto). Quinas, a fileira junto ao chão, a do topo do domínio e beirais ficam com o bounce-back
+  de sempre. Opcional (`fachada=True`, `--fachada`); desligado não muda nada. O ν_t das células de borda
+  continua o de antes, por estabilidade.
+- **Testes:** canal entre piso e teto-máscara puxado por g: tensão = gL/2 e velocidade da 2ª célula na lei de
+  Reichardt (1%). Faces normais a x e a y: τ = lei(u da 2ª célula), no sentido do escoamento; x = y. Desligado:
+  campo igual ao de antes, bit a bit. Retomada do checkpoint exata (`tauf` no estado).
+- **Rodadas (depois da b/16, GPU livre):** prédio b/10 com a calibração `_v3` e `--fachada`, sementes 0 e 1
+  (rótulos `_fach`, `_fachs1`). Comparar com a média das duas sementes do `_v3`. Ganho só se passar do ruído
+  medido (V e W do Gousseau ±11–14 pontos).
+
+### Queda de energia (2026-12-10) e calibração b/20 do Kaggle
+- O PC reiniciou de madrugada. A b/16 `_v3` já tinha terminado calibração, incidente e portão; o prédio b/16
+  (sem checkpoint local) se perdeu e as rodadas da fachada não chegaram a começar.
+- **b/16 `_v3`:** calibração com razões σ u/v/w 0,79/0,67/0,47, ganhos 1/1,49/2,12. Portão sem a correção:
+  U 8,0%, σu 22,3% (passam); com a correção: U 5,9%, σu 13,4% (passam), |ρ − 1| 0,42% (falha). Melhor que em b/10.
+- **b/20 no Kaggle (T4, 385 MLUPS, 7,5 h; código de `cd05776`, com a entrada sem eco):** razões σ u/v/w
+  0,77/0,70/0,49, ganhos 1/1,44/2,06.
+- **Leitura:** as razões quase não mudam de b/10 a b/20 (u 0,78–0,79, v 0,67–0,70, w 0,47–0,49). O que
+  falta de σ na entrada vem do gerador e do forçamento, não da malha. Por isso a calibração por ganhos vale
+  em qualquer resolução.
+- **Resultado do item 3 (b/10, 2026-12-10):** notas do total, sementes 0 / 1:
+
+  | | antigo U | antigo V | antigo W | U_0125 | U_esteira | Gousseau U/V/W | VDI U/V/W | X_w/b |
+  |---|---|---|---|---|---|---|---|---|
+  | `_v3` (bounce-back) | 68 / 69 | 90 / 85 | 86 / 87 | 78 / 78 | 53 / 55 | 62/51/30 · 62/37/41 | 66/84/72 · 67/73/76 | 1,92 / 2,10 |
+  | `_fach` (Reichardt) | 74 / 74 | 93 / 87 | 88 / 90 | 75 / 73 | 63 / 64 | 69/52/33 · 70/42/47 | 72/85/76 · 72/74/82 | 1,74 / 1,79 |
+
+  - **U melhora de verdade:** +5 a +8 pontos nas três notas, com o ruído de U em ±1. A esteira (U_esteira)
+    sobe 9–10 pontos, e X_w/b passa a ficar abaixo de 1,9 nas duas sementes (antes 1,92 e 2,10).
+  - **V e W:** sobem 2–6 pontos em média, dentro do ruído (11–14); não dá para afirmar.
+  - **U a 0,125b (recolamento no teto):** cai 3–5 pontos. Pequeno, mas fora do ruído de U; fica anotado.
+  - Custo: ~10% mais lento (1046 contra ~1160 MLUPS).
+- **Adotado (escolha do usuário, 2026-12-10):** a lei nas fachadas fica ligada por padrão no túnel do AIJ
+  (`tunel_warp.FACHADA = True`; `--sem-fachada` volta ao bounce-back). O módulo (com o comprimento de mistura)
+  continua como antes, até ter uma referência com prédio para ele. Testes do módulo e do túnel: 41 passam.
+- **Prédio b/16 com a lei nas fachadas (fixado antes de rodar):** calibração e correção do `_v3` b/16 (a
+  fachada não muda o túnel vazio), 26 passagens (2 + 24), rótulo `_fach`, semente 0.
+- **Resultado do prédio b/16 com a lei nas fachadas (`_b16_fach`, 26 passagens, 3,6 h, 2026-12-10):**
+  - Total: antigo U/V/W 80/90/91 (U_0125 83, U_esteira 69); Gousseau 75/47/41; VDI 78/81/84; X_w/b 1,83.
+  - Metades: Gousseau V 47 / 46, W 50 / 45; X_w/b 1,84 / 1,83. **As metades agora concordam:** a
+    instabilidade do V entre metades (antes 22/60 ou 28/59) some com 12 passagens de média por metade em b/16.
+  - Contra o b/10 com a lei (média das 2 sementes): U antigo 74 → 80, Gousseau U 70 → 75, VDI U 72 → 78,
+    U_esteira 64 → 69, U_0125 74 → 83. A malha mais fina ajuda U de forma clara.
+  - Metas: X_w/b ≤ 1,9 atingida. q_U ≥ 0,85 (U antigo 80) ainda não. Gousseau V e W (47/41) seguem baixos.
+
+### Item 5 — primeiro a b/20 inteira no PC (2026-12-10)
+O refino local leva vários dias. Antes, rodar a malha b/20 em todo o domínio, que é o teto do que um refino
+para b/20 perto do prédio pode dar. Se a b/20 não melhorar U e V/W, o refino também não melhora.
+- **Memória:** o AIJ b/20 tem 84 M células. Medido na RTX 5070: com as médias do campo todo e τ das fachadas
+  em todas as células, a simulação ocupava os 10,8 GB livres. Mudanças (sem efeito no resultado):
+  - médias do prédio só numa caixa (x −1,75..6b, |y| ≤ 3b, z ≤ 4,5b; `tunel_warp.CAIXA_B`): pontos e eixo
+    iguais aos do campo todo (teste com campo aleatório e conferência nas médias `_v3`);
+  - τ das fachadas guardada só nas células de fachada (lista ordenada, busca binária no kernel).
+  - Resultado: 10,4 GB ocupados, 0,4 GB livres; 1056 MLUPS (sem paginação). 73 testes do vento passam.
+- **Rodada (fixada antes de rodar):** b/20 com a lei nas fachadas, calibração b/20 do Kaggle (ganhos
+  1/1,44/2,06), perfil incidente e prédio com 26 passagens (2 + 24), rótulo `_fach`. ~2,7 h + ~8,9 h.
+  O Kaggle roda o mesmo prédio b/20 sem a lei nas fachadas (código da pasta principal): juntas, as duas dão
+  também o efeito da lei em b/20.
+- **1ª tentativa (noite de 10 para 11/12):** o perfil incidente b/20 terminou (razões σ u/v/w 0,96/1,08/0,82;
+  portão sem a correção U 6,6%, σu 17,5%, ρ 0,40%). O prédio rodou 1,6 h e se perdeu: o Windows Update
+  reiniciou o PC às 05:41. Agora as rodadas longas gravam um checkpoint de segurança a cada hora
+  (`ARARA_SALVAR_CADA`, teste: gravar no meio não muda as médias e retomar dá o mesmo), e o script tem
+  `-SoPredio` para não refazer o incidente.
+- **Kaggle, prédio b/20 sem a lei nas fachadas (2026-12-11):** código `3ebee64` (entrada sem eco, bounce-back
+  nas faces), passo 0,5 m, 84 M células, 216 510 passos, ganhos 1/1,44/2,06 da calibração b/20, 26
+  passagens. Pós-processamento no PC (`--de-novo-das-medias`; `resultados/vento/nucleo_aij_predio_b20.json`
+  na pasta principal). Notas do total: antigo U/V/W 80/88/89 (U_0125 85, U_esteira 71); Gousseau 78/51/26;
+  VDI 79/80/78; X_w/b 1,69 (metades 1,86 / 1,50); ρ 0,993..1,004.
+  - Comparação: o b/10 sem a lei (média de 2 sementes) dá antigo U 68,5 e Gousseau U 62; o b/16 com a lei,
+    80 e 75. **A malha sozinha (b/10 → b/20) sobe U ~12 pontos**, tanto quanto a malha b/16 com a lei.
+    O b/20 com a lei (rodando no PC) mostra se os dois efeitos se somam.
+  - V e W do Gousseau seguem baixos (51/26) também em b/20: o que falta neles não é resolução.
+  - Cuidado: o b/16 antigo (sem a lei) rodou com o gerador antigo; a comparação b/16 × b/20 sem a lei mistura
+    malha e código.
+- **Prédio b/20 com a lei nas fachadas (PC, 2026-12-11):** 400 834 passos; 671 MLUPS em média (parte da
+  rodada ficou lenta com a GPU cheia de outros programas; depois de reiniciar o PC voltou a ~1050).
+  Notas do total: antigo U/V/W 80/89/90 (U_0125 85, U_esteira 71); Gousseau 79/48/36; VDI 79/80/75;
+  X_w/b 1,59 (metades 1,66 / 1,53); ρ 0,994..1,003. Metades: antigo U 78 / 83.
+
+  | rodada | antigo U | Gousseau U/V/W | VDI U/V/W | U_0125 | U_esteira | X_w/b |
+  |---|---|---|---|---|---|---|
+  | b/10 sem a lei (2 sementes) | 68,5 | 62/44/36 | 66,5/78,5/74 | 78 | 54 | 2,01 |
+  | b/10 com a lei (2 sementes) | 74 | 69,5/47/40 | 72/79,5/79 | 74 | 63,5 | 1,77 |
+  | b/16 com a lei | 80 | 75/47/41 | 78/81/84 | 83 | 69 | 1,83 |
+  | b/20 sem a lei (Kaggle) | 80 | 78/51/26 | 79/80/78 | 85 | 71 | 1,69 |
+  | b/20 com a lei | 80 | 79/48/36 | 79/80/75 | 85 | 71 | 1,59 |
+
+  - **U satura em ~80 (protocolo antigo) a partir de b/16.** De b/16 para b/20 o U antigo não muda e o
+    Gousseau U sobe 4. Em b/20, a lei nas fachadas quase não muda nada: o ganho dela em b/10 era corrigir
+    a parede mal resolvida, e em b/20 a parede já está mais bem resolvida.
+  - **V e W do Gousseau ficam em 44–51 e 26–41 em todas as resoluções:** não é a malha.
+  - **Conclusão para o item 5:** um refino local até b/20 daria no máximo o que a b/20 inteira deu, que é o
+    mesmo U da b/16 com a lei. Não vale construir o refino em 2 níveis para o AIJ. O erro que sobra (U 80 → 85,
+    V e W) não vem da resolução. O suspeito principal é a turbulência de entrada: as razões σ são as mesmas de
+    b/10 a b/20, e os ganhos corrigem só a amplitude, não as escalas (comprimento integral, espectro).
+- Testes do vento depois do merge da correção do Kaggle: 74 passam.
+
+## Turbulência de entrada: escalas integrais (2026-12-12; o usuário aprovou investigar)
+- **Achado:** o gerador usa a fórmula do AIJ para o vento real, L_x = 100·(z/30)^0,5 m (L_y = L_z = L_x(10 m)/3),
+  direto nos metros do túnel virtual (b = 10 m). O prédio do experimento (b = 0,08 m no túnel) corresponde a
+  b ≈ 32 m no protótipo (1:400; uma fonte cita B = 32 m, H = 64 m, U_H = 4,49 m/s). Em semelhança geométrica
+  a fórmula tem de ser aplicada na altura do protótipo e escalada de volta: L/b no túnel virtual =
+  L_real(3,2·z)/(3,2·b) = 0,56 × o valor de hoje. A escala da meia-medida do Meng & Hibi (1998) não está na
+  planilha; outra fonte cita 1:500, que daria 0,50. Fica 0,56 (1:400).
+- **Medido no túnel vazio b/10** (calibração `_v3`, 3000 amostras a cada 2 passos depois de 2 passagens):
+  no prédio, L_x/b de u = 2,9 / 5,9 / 8,3 a z = 0,125b / 1b / 2b (pedido em 2b: 8,1); L_y/b de u ≈ 1,3, de v ≈
+  2,1, de w ≈ 1,1. O gerador entrega o que pede, e o que pede é ~2× maior que o do experimento. σw a 0,125b é
+  ~1/3 do alvo (I_w 0,028 × 0,080), efeito da 1ª célula junto ao chão.
+- **Teste (fixado antes de rodar):** `ESCALA_ENTRADA_AIJ = 0,56` (`--escala-entrada 0.56`), só no túnel do AIJ:
+  escala no tempo (L_x) e em y, z do gerador × 0,56. Com escalas menores a turbulência decai mais antes do
+  prédio, então a calibração é refeita do zero (rótulo `_esc`), depois perfil incidente e prédio b/10 com a
+  lei nas fachadas, sementes 0 e 1. Comparar com o b/10 com a lei (U antigo 74, Gousseau 69,5/47/40,
+  X_w/b 1,77). Ganho só acima do ruído entre sementes (V e W ±11–14 pontos). Critérios sem mudança.
+- **Resultado b/10 com escalas × 0,56** (com a lei nas fachadas; sementes 0 / 1; antes, com escala 1,0, entre parênteses):
+  antigo U 76 / 77 (74 / 74), U_0125 77 / 78 (~74), U_esteira 67 / 67 (63 / 64); Gousseau U 73 / 71 (69 / 70),
+  V 58 / 48 (47), W 44 / 44 (40); VDI U 75 / 75, V 87 / 81, W 83 / 83; X_w/b 1,95 / 1,81 (1,74 / 1,79).
+  - Todos os U sobem 2–4 pontos nas duas sementes, acima do ruído de U (±1). V e W sobem, mas dentro do ruído.
+  - Piora: X_w/b 1,88 em média (passa de 1,9 com a semente 0). O portão do perfil incidente sem correção
+    piora (σu 33% contra 22%): com turbilhões menores, a turbulência decai mais no caminho e a calibração
+    não compensa tudo perto do chão (σu/σu_ref 0,67 na 1ª camada).
+  - Fica opcional (`ESCALA_ENTRADA_AIJ = 1,0` por padrão) até o usuário decidir. A b/20 completa não foi
+    repetida com 0,56.
+- **Pendente (2026-12-12, decisão do usuário): validação b/16 com `ESCALA_ENTRADA_AIJ = 0,56`.** A rodada no
+  Kaggle (calibração, incidente e prédio, `--rotulo _esc16 --escala-entrada 0.56 --passagens 26`, ~13,5 h
+  numa T4, ~5,7 h na RTX 5070) foi cancelada para mesclar o trabalho no main. Até ela rodar, o fator fica
+  desligado (1,0) e a b/10 é a única evidência. Comparar com a b/16 com a lei (U antigo 80, Gousseau 75/47/41,
+  X_w/b 1,83).

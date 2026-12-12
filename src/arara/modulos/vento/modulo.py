@@ -19,6 +19,9 @@ from arara.nucleo.cache import impressao
 from arara.nucleo.contrato import Campo, CampoInfo, Metrica, Modulo, registrar
 
 PASSAGENS = {"rapido": (2.0, 1.0), "padrao": (3.0, 2.0), "validacao": (3.0, 2.0)}   # (média, transiente)
+# simulação só da visualização: 8 passagens de média em todo nível (escolha do usuário, 2026-12-09). Com 2, as
+# setas do rápido ainda desviavam ~4° por ruído de amostra; com 8, ≤ 1,2°. O corte deixa de ser igual ao K.
+PASSAGENS_VISUAL = {n: (max(8.0, m), tr) for n, (m, tr) in PASSAGENS.items()}
 _PROJETO = ("fachada", "vidro", "cobertura")
 CD = 0.6                       # coeficiente de descarga das aberturas
 FRACAO_OPERAVEL = 0.5          # fração do vidro que abre (padrão)
@@ -258,7 +261,7 @@ class Vento(Modulo):
         def rodar():
             vert, faces = _envoltoria(v)
             t = dominio.montar_tunel(vert, faces, direcao, nivel, terreno=terreno)
-            total, trans = PASSAGENS[nivel]
+            total, trans = PASSAGENS_VISUAL[nivel]
             r = simular_media(t, passagens=total + trans, transiente=trans, campo3d=True)
             return {"t": t, "u": r["u"].cpu().numpy(), "u_inst": r["u_inst"].cpu().numpy()}
         chave = ("vento_visual", impressao(v.vertices, v.faces, v.rotulos), float(direcao), nivel, terreno)

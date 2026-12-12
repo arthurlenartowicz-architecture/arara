@@ -50,10 +50,12 @@ class Gerador:
 
     sig: (σu, σv, σw) (nz,) ou escalares; uw: u'w' alvo (nz,) ou escalar; t_passos: escala integral
     no tempo (nz,), em passos; ny_f, nz_f: escalas integrais em y e z, em células; janela: (nz,)
-    multiplica o resultado (zero na camada fantasma e no topo)."""
+    multiplica o resultado (zero na camada fantasma e no topo). `v_sem_media_y`: tira de v' a média em y
+    de cada camada (o modo uniforme em y, que num túnel periódico em y não tem o que o freie e empurra o
+    escoamento inteiro de lado) e reescala para manter σv (5-vento-ia.md, correções das falhas aceitas)."""
 
     def __init__(self, ny: int, nz: int, sig, uw, t_passos, ny_f: float, nz_f: float, janela,
-                 semente: int = 0, device="cuda"):
+                 semente: int = 0, device="cuda", v_sem_media_y: bool = False):
         def col(v):
             return torch.as_tensor(v, dtype=torch.float32, device=device).expand(nz).clone()
 
@@ -72,6 +74,9 @@ class Gerador:
         um = torch.ones((1, 1, nz), device=device)
         self.norma_z = F.conv1d(um, self.bz.square(), padding=self.bz.shape[-1] // 2).view(nz).sqrt()
         self.janela = col(janela)
+        # Var da média em y do campo filtrado (variância 1): (Σ b)²/ny (filtro circular em y)
+        var_media = min(float(self.by.sum()) ** 2 / ny, 0.99)
+        self.fator_v = 1.0 / math.sqrt(1.0 - var_media) if v_sem_media_y else None
         self.rng = torch.Generator(device=device).manual_seed(semente)
         self.psi = self._filtrado()                         # começa já com variância 1
 
@@ -84,10 +89,21 @@ class Gerador:
         x = F.conv1d(x, self.bz, padding=mz).view(3, self.ny, self.nz)
         return x / self.norma_z
 
+    def estado(self) -> dict:
+        """Para salvar e retomar (checkpoint): o campo filtrado atual e o estado do sorteio."""
+        return {"psi": self.psi.cpu(), "rng": self.rng.get_state()}
+
+    def restaurar(self, e: dict):
+        self.psi = e["psi"].to(self.device)
+        self.rng.set_state(e["rng"])
+
     def passo(self) -> torch.Tensor:
         self.psi = self.decai * self.psi + self.novo * self._filtrado()
         p = self.psi
-        u = torch.stack([self.a[0] * p[0], self.a[1] * p[1], self.a[2] * p[0] + self.a[3] * p[2]])
+        p1 = p[1]
+        if self.fator_v is not None:
+            p1 = (p1 - p1.mean(0, keepdim=True)) * self.fator_v
+        u = torch.stack([self.a[0] * p[0], self.a[1] * p1, self.a[2] * p[0] + self.a[3] * p[2]])
         return u * self.janela
 
 
