@@ -14,6 +14,7 @@ e "leve" = drywall com lã + telha cerâmica com forro de gesso. Casos B (piso n
 4g3: "misto" = padrão com a fachada leste em drywall e a oeste em concreto (3 paredes).
 Saída: testes/referencias/rc/eplus_rc_construcoes.json.
 """
+import dataclasses
 import json
 import os
 import sys
@@ -43,6 +44,11 @@ ELEMENTOS = ("parede", "cobertura", "piso_solo", "piso_interno")
 def construcao_hb(bib, cid, nome):
     con = bib.construcao(cid)
     camadas = con.camadas_homogeneas()
+    if len(camadas) == 1 and not camadas[0].camara:
+        # Camada única (ex.: concreto 10 cm): o E+ usa o α da camada de fora na face externa e o
+        # da camada de dentro na interna; com uma camada só, o α interno sobrescrevia o externo
+        # (0,5 no lugar de 0,725). Duas metades iguais = mesma condução e massa, cada face com o seu α.
+        camadas = [dataclasses.replace(camadas[0], e=camadas[0].e / 2)] * 2
     mats = []
     for k, c in enumerate(camadas):
         ident = "%s_%d" % (nome, k)

@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import datetime
 import cmath
+import functools
 import math
 from dataclasses import dataclass, field
 
@@ -614,81 +615,89 @@ def _montar_grupo(geo: dict, clima, programa: Programa, irr: dict, fator_luz, de
                        "conjunto": conj.nome})
 
 
-@wp.kernel
-def _k_rc(lam: wp.array2d(dtype=wp.float64), gm: wp.array3d(dtype=wp.float64),
-          cm: wp.array2d(dtype=wp.float64), h: wp.array3d(dtype=wp.float64),
-          gout: wp.array3d(dtype=wp.float64), kout: wp.array2d(dtype=wp.float64),
-          z: wp.array2d(dtype=wp.float64), u_var: wp.array3d(dtype=wp.float64),
-          u_com: wp.array2d(dtype=wp.float64), t_aq: wp.array(dtype=wp.float64),
-          t_rf: wp.array(dtype=wp.float64), climatizar: int, passadas: int, sub: int,
-          phi_hc: wp.array2d(dtype=wp.float64), t_ar: wp.array2d(dtype=wp.float64),
-          t_op: wp.array2d(dtype=wp.float64)):
-    # layout com a variante por último (threads vizinhas leem endereços vizinhos)
-    v = wp.tid()
-    nm = lam.shape[0]
-    n_h = u_com.shape[1]
-    inv_sub = wp.float64(1.0) / wp.float64(sub)
-    # h·z (parte das saídas que vem do estado), atualizada junto com z
-    hz_a = wp.float64(0.0)
-    hz_o = wp.float64(0.0)
-    zl = vec_m()
-    bl = vec_m()
-    for k in range(nm):
-        zl[k] = z[k, v]
-        hz_a += h[0, k, v] * zl[k]
-        hz_o += h[1, k, v] * zl[k]
-    for ps in range(passadas):
-        for hh in range(n_h):
-            # parte constante na hora (sol, cargas internas, solo): calculada uma vez
-            ya_c = gout[0, 1, v] * u_com[1, hh]
-            yo_c = gout[1, 1, v] * u_com[1, hh]
-            for c in range(u_var.shape[0]):
-                uc = u_var[c, hh, v]
-                ya_c += gout[0, N_COM + c, v] * uc
-                yo_c += gout[1, N_COM + c, v] * uc
-            for k in range(nm):
-                acc = gm[k, 1, v] * u_com[1, hh]
-                for c in range(u_var.shape[0]):
-                    acc += gm[k, N_COM + c, v] * u_var[c, hh, v]
-                bl[k] = acc
-            # θ_e e céu: interpolados entre o fim da hora anterior e o fim desta
-            hp = hh - 1
-            if hp < 0:
-                hp = n_h - 1          # o ano é periódico (as passadas o repetem)
-            e0 = u_com[0, hp]
-            de = u_com[0, hh] - e0
-            c0 = u_com[2, hp]
-            dc = u_com[2, hh] - c0
-            s_pot = wp.float64(0.0)
-            s_ar = wp.float64(0.0)
-            s_op = wp.float64(0.0)
-            for j in range(sub):
-                f = wp.float64(j + 1) * inv_sub
-                te = e0 + f * de
-                tc = c0 + f * dc
-                ya = ya_c + gout[0, 0, v] * te + gout[0, 2, v] * tc + hz_a
-                yo = yo_c + gout[1, 0, v] * te + gout[1, 2, v] * tc + hz_o
-                pot = wp.float64(0.0)
-                if climatizar != 0:
-                    if ya < t_aq[hh]:
-                        pot = (t_aq[hh] - ya) / kout[0, v]
-                    if ya > t_rf[hh]:
-                        pot = (t_rf[hh] - ya) / kout[0, v]
-                hz_a = wp.float64(0.0)
-                hz_o = wp.float64(0.0)
+@functools.cache
+def _kernel_rc(n_var: int):
+    """Kernel do RC para `n_var` entradas variáveis (7 + grupos de faces, 4g3). O nº entra como
+    constante de compilação (wp.static): o laço nas entradas fica desenrolado, como era com o
+    nº fixo (com o limite lido do array na execução, 960 variantes iam de 0,31 a 0,39 s)."""
+    @wp.kernel(module="unique")
+    def _k_rc(lam: wp.array2d(dtype=wp.float64), gm: wp.array3d(dtype=wp.float64),
+              cm: wp.array2d(dtype=wp.float64), h: wp.array3d(dtype=wp.float64),
+              gout: wp.array3d(dtype=wp.float64), kout: wp.array2d(dtype=wp.float64),
+              z: wp.array2d(dtype=wp.float64), u_var: wp.array3d(dtype=wp.float64),
+              u_com: wp.array2d(dtype=wp.float64), t_aq: wp.array(dtype=wp.float64),
+              t_rf: wp.array(dtype=wp.float64), climatizar: int, passadas: int, sub: int,
+              phi_hc: wp.array2d(dtype=wp.float64), t_ar: wp.array2d(dtype=wp.float64),
+              t_op: wp.array2d(dtype=wp.float64)):
+        # layout com a variante por último (threads vizinhas leem endereços vizinhos)
+        v = wp.tid()
+        nm = lam.shape[0]
+        n_h = u_com.shape[1]
+        inv_sub = wp.float64(1.0) / wp.float64(sub)
+        # h·z (parte das saídas que vem do estado), atualizada junto com z
+        hz_a = wp.float64(0.0)
+        hz_o = wp.float64(0.0)
+        zl = vec_m()
+        bl = vec_m()
+        for k in range(nm):
+            zl[k] = z[k, v]
+            hz_a += h[0, k, v] * zl[k]
+            hz_o += h[1, k, v] * zl[k]
+        for ps in range(passadas):
+            for hh in range(n_h):
+                # parte constante na hora (sol, cargas internas, solo): calculada uma vez
+                ya_c = gout[0, 1, v] * u_com[1, hh]
+                yo_c = gout[1, 1, v] * u_com[1, hh]
+                for c in range(wp.static(n_var)):
+                    uc = u_var[c, hh, v]
+                    ya_c += gout[0, N_COM + c, v] * uc
+                    yo_c += gout[1, N_COM + c, v] * uc
                 for k in range(nm):
-                    zk = lam[k, v] * zl[k] + cm[k, v] * pot + bl[k] + \
-                        gm[k, 0, v] * te + gm[k, 2, v] * tc
-                    zl[k] = zk
-                    hz_a += h[0, k, v] * zk
-                    hz_o += h[1, k, v] * zk
-                s_pot += pot
-                s_ar += ya + kout[0, v] * pot
-                s_op += yo + kout[1, v] * pot
-            if ps == passadas - 1:
-                phi_hc[hh, v] = s_pot * inv_sub
-                t_ar[hh, v] = s_ar * inv_sub
-                t_op[hh, v] = s_op * inv_sub
+                    acc = gm[k, 1, v] * u_com[1, hh]
+                    for c in range(wp.static(n_var)):
+                        acc += gm[k, N_COM + c, v] * u_var[c, hh, v]
+                    bl[k] = acc
+                # θ_e e céu: interpolados entre o fim da hora anterior e o fim desta
+                hp = hh - 1
+                if hp < 0:
+                    hp = n_h - 1          # o ano é periódico (as passadas o repetem)
+                e0 = u_com[0, hp]
+                de = u_com[0, hh] - e0
+                c0 = u_com[2, hp]
+                dc = u_com[2, hh] - c0
+                s_pot = wp.float64(0.0)
+                s_ar = wp.float64(0.0)
+                s_op = wp.float64(0.0)
+                for j in range(sub):
+                    f = wp.float64(j + 1) * inv_sub
+                    te = e0 + f * de
+                    tc = c0 + f * dc
+                    ya = ya_c + gout[0, 0, v] * te + gout[0, 2, v] * tc + hz_a
+                    yo = yo_c + gout[1, 0, v] * te + gout[1, 2, v] * tc + hz_o
+                    pot = wp.float64(0.0)
+                    if climatizar != 0:
+                        if ya < t_aq[hh]:
+                            pot = (t_aq[hh] - ya) / kout[0, v]
+                        if ya > t_rf[hh]:
+                            pot = (t_rf[hh] - ya) / kout[0, v]
+                    hz_a = wp.float64(0.0)
+                    hz_o = wp.float64(0.0)
+                    for k in range(nm):
+                        zk = lam[k, v] * zl[k] + cm[k, v] * pot + bl[k] + \
+                            gm[k, 0, v] * te + gm[k, 2, v] * tc
+                        zl[k] = zk
+                        hz_a += h[0, k, v] * zk
+                        hz_o += h[1, k, v] * zk
+                    s_pot += pot
+                    s_ar += ya + kout[0, v] * pot
+                    s_op += yo + kout[1, v] * pot
+                if ps == passadas - 1:
+                    phi_hc[hh, v] = s_pot * inv_sub
+                    t_ar[hh, v] = s_ar * inv_sub
+                    t_op[hh, v] = s_op * inv_sub
+
+
+    return _k_rc
 
 
 def simular(z: Zonas, t_aq: torch.Tensor, t_rf: torch.Tensor, climatizar: bool = True,
@@ -713,7 +722,7 @@ def simular(z: Zonas, t_aq: torch.Tensor, t_rf: torch.Tensor, climatizar: bool =
     estado = z.z0.to(**f64).t().contiguous()
     # blocos de 32: o laço no tempo é sequencial por thread, então espalhar as variantes por mais
     # multiprocessadores rende mais que blocos cheios (medido: ~1,7× mais rápido com V = 960)
-    wp.launch(_k_rc, dim=nv, block_dim=32, device=str(dev) if dev.type == "cuda" else "cpu", inputs=[
+    wp.launch(_kernel_rc(int(z.u_var.shape[1])), dim=nv, block_dim=32, device=str(dev) if dev.type == "cuda" else "cpu", inputs=[
         a(z.lam), a(z.gm), a(z.cm), a(z.h), a(z.gout), a(z.kout),
         wp.from_torch(estado, dtype=wp.float64), a(z.u_var),
         c(z.u_com), c(t_aq.expand(h) if t_aq.dim() == 0 else t_aq),

@@ -310,8 +310,8 @@ Ordem sugerida: 4g1 → 4g2 → 4g5 (já dá para otimizar material no TCC) → 
   `construcao_parede_N/L/S/O` (orientação real da normal, depois de girar).
 - **RC**: cada grupo é mais um elemento da rede (`Conjunto.extras`, mesmas regras do tipo) com a
   sua área e um canal de entrada próprio para o sol absorvido (α do grupo × irradiância só das
-  faces do grupo; `zona.irradiancias` soma por grupo). O kernel lê o nº de entradas do array (não
-  é mais fixo em 10); lotes com grupos diferentes completam modos e entradas com zeros (exato).
+  faces do grupo; `zona.irradiancias` soma por grupo). O kernel recebe o nº de entradas como constante de compilação (não
+  é mais fixo em 10; um kernel por nº, ver 10.1); lotes com grupos diferentes completam modos e entradas com zeros (exato).
   A arquitetura (rede linear, matriz simétrica, modal, um thread por variante) não muda.
 - **Norma e métricas**: U e α ponderados pela área (NBR 15575-4, paredes com características
   distintas); CT = a menor entre as paredes (cada uma precisa atender; interpretação nossa).
@@ -320,3 +320,26 @@ Ordem sugerida: 4g1 → 4g2 → 4g5 (já dá para otimizar material no TCC) → 
   misturado = separado; U/α/CT e carbono à mão; protocolo) e o caso "misto" do EnergyPlus
   (N/S bloco cerâmico, L drywall com lã, O concreto 10 cm; A e B) em
   `test_construcoes_da_biblioteca_contra_energyplus`, mesmas tolerâncias da 4b.
+
+### 10.1 Rodado no PC (RTX 5070, 2026-12-12)
+
+- 1ª rodada: misto_A falhou (livre Δmédia +0,42 °C, limite 0,4; resfriamento 2234 × E+ 1812).
+  O agrupamento estava exato (4 fachadas por grupo = a mesma parede como base, bit a bit; áreas e
+  irradiâncias por grupo somam o total). Rodando à parte no E+ "todas as paredes em drywall" e
+  "todas em concreto": o drywall batia, o concreto não (RC 2764/2725 × E+ 3291/1793). **Causa:
+  defeito do script do gabarito, não do RC.** No `construcao_hb`, numa construção de **uma camada
+  só** (concreto 10 cm) a camada 0 é também a última, e o α interno (0,5) sobrescrevia o externo
+  (0,725). O E+ usa o α da camada de fora na face externa e o da de dentro na interna, então as
+  duas faces ficavam com 0,5. Conferido nas saídas do E+: sol absorvido nas paredes = 20 118 kWh,
+  α efetivo ≈ 0,47. Correção: camada única vira duas metades iguais (mesma condução e massa), a de
+  fora com o α externo e a de dentro com o interno. br/leve não mudam (várias camadas; gabarito
+  idêntico, conferido caso a caso). Todo concreto, caso A, depois da correção: RC 2764/2725 ×
+  E+ 2843/2686 (total −0,7%).
+- Depois (climatizado; livre Δmédia e rms °C): misto_A aquecimento 2245 × E+ 2291, resfriamento
+  2234 × 2126, total +1,4%, livre +0,05 / 0,56; misto_B 3895 × 3721, 1214 × 1232, +3,1%,
+  −0,01 / 0,34. br/leve como na 8.1/8.2.
+- Kernel: com o nº de entradas lido do array na execução, o laço nas entradas (dentro do laço dos
+  modos) deixou de ser desenrolado e o RC ficou ~25% mais lento (960 variantes sem grupos: 0,31 →
+  0,39 s). Agora `rc._kernel_rc(n)` gera um kernel por nº de entradas (`wp.static`, em cache):
+  0,32 s, resultado idêntico. Tempo da 4f5 (`scripts/medir_nativo.py`, sala 48 × 20, só sol_luz):
+  1,95 s.
