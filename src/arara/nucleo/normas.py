@@ -14,7 +14,10 @@ Zoneamento novo (NBR 15220-3:2024, 12 zonas) segundo o projeto da emenda de 2025
   parede U: 1R/1M/2R/2M como as antigas 1–2; 3A…6B como as 3–8. CT ≥ 130 nas zonas 1–4.
   cobertura: 1–2 = 2,3; 3–4 por absortância (0,6); 5–6 com FT (0,4).
 Fontes: projetos de emenda da NBR 15575-4/-5 (LabEEE/UFSC, 2020–2021) e resumo da emenda de
-12/2025 (UGREEN, CBIC). A CONFERIR com o texto publicado da ABNT antes de citar no TCC.
+12/2025 (UGREEN, CBIC). Conferido em 12/12/2026 (linha a linha, docs/decisoes/4g-materiais.md §13)
+contra o texto pós-consulta nacional da Emenda 1 (mar/2021, o que virou a NBR 15575-4/-5:2021) e
+o projeto da emenda de 2025 (seção 11, zonas da NBR 15220-3:2024): todos os valores batem. O texto
+final da ABNT é pago e não foi lido; cite a norma pelo número e confira o exemplar da biblioteca.
 
 CT da parede com isolante (NBR 15575-4, nota da Tab. 14): se houver uma camada com λ ≤ 0,065 e
 R > 0,5, desconsidera-se o que fica dela para fora (inclusive ela).

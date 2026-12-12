@@ -449,3 +449,21 @@ Ordem sugerida: 4g1 → 4g2 → 4g5 (já dá para otimizar material no TCC) → 
   `.venv` (o código continua o da raiz, pelo PYTHONPATH).
 - Depois: `rhino/grasshopper/conferir_materiais.py` + `scripts/conferir_materiais.py` = TUDO CERTO
   (Arthur, Rhino 8). Com isto a 4g fica completa.
+
+## 13. Conferência dos limites da NBR 15575 (2026-12-12, pedido do Arthur)
+
+Comparados, valor a valor, com `nucleo/normas.py` (o texto foi lido linha a linha nos PDFs do LabEEE):
+- **Paredes, Tab. 13** (projeto de Emenda 1 da NBR 15575-4, pós-consulta nacional, mar/2021):
+  "Zonas bioclimáticas 1 e 2: Upar ≤ 2,7 · Zonas 3 a 8: αpar ≤ 0,6 → Upar ≤ 3,7; αpar > 0,6 → Upar ≤ 2,5". Igual.
+- **Paredes, Tab. 14**: CTpar ≥ 130 kJ/(m²K) nas zonas 1 a 7; zona 8 sem exigência. Igual. Nota do
+  isolante (11.2.4: λ ≤ 0,065 W/(mK) e R > 0,5 m²K/W → desconsiderar o que fica para fora). Igual.
+- **Coberturas, Tab. 1/5** (projeto de emenda da NBR 15575-5, out/2020): zonas 1–2 Ucob ≤ 2,30; zonas 3–6
+  α ≤ 0,6 → 2,3, α > 0,6 → 1,5; zonas 7–8 α ≤ 0,4 → 2,3·FT, α > 0,4 → 1,5·FT; FT = 1,17 − 1,07·h^−1,04
+  (h = altura da abertura em dois beirais opostos, cm). Igual.
+- **Emenda de 2025** (projeto da seção 11, zonas da NBR 15220-3:2024; publicada em 05/12/2025 segundo a
+  CBIC): paredes com os mesmos valores (zonas 1–2 e 3–6), CT ≥ 130 nas zonas 1 a 4; coberturas 2,30 nas
+  1–2, por α (0,6) nas 3–4 e com FT (α 0,4) nas 5–6. Igual.
+- Não lido: o texto final da ABNT (pago). Os projetos acima são os que viraram as emendas; para citar no
+  TCC, confira o exemplar da biblioteca. Nada mudou no código.
+- Fontes: labeee.ufsc.br (P_ABNTNBR15575_4_2020CNGPR_PosCN_SiteLabEEE.pdf, DT_NBR-15575-5_Emenda_Out2020.pdf,
+  Emenda_NBR15575-4_Secao11.pdf, Emenda_NBR15575-5_Secao11.pdf) e ugreen.com.br (resumos de 2021 e 2025).
