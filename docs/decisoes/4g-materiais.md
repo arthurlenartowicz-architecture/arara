@@ -440,3 +440,12 @@ Ordem sugerida: 4g1 → 4g2 → 4g5 (já dá para otimizar material no TCC) → 
   Materiais desenha (o edifício usa, biblioteca por elemento, U/CT/atraso) sem erro de JavaScript.
 - **Suíte completa**: 414 passam, 3 xfail (os do vento, já marcados), em 432 s.
 - Falta: a conferência no Rhino (`rhino/grasshopper/conferir_materiais.py`), feita pelo Arthur.
+
+### 12.2 Conferido no Rhino (2026-12-12)
+
+- 1ª tentativa: a aba não achava o Python ("biblioteca de materiais: … .mat4g\.venv\Scripts\python.exe"
+  não existe). O plugin procurava o `.venv` só na raiz do código; num worktree (`.mat4g` dentro da pasta
+  principal) o `.venv` é o da pasta de cima. `Servidor.Python(raiz)` agora sobe as pastas até achar um
+  `.venv` (o código continua o da raiz, pelo PYTHONPATH).
+- Depois: `rhino/grasshopper/conferir_materiais.py` + `scripts/conferir_materiais.py` = TUDO CERTO
+  (Arthur, Rhino 8). Com isto a 4g fica completa.
