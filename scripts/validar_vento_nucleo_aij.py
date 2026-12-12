@@ -69,12 +69,15 @@ if __name__ == "__main__":
     ap.add_argument("--semente", type=int, default=0, help="predio: semente da turbulência de entrada (ruído entre rodadas)")
     ap.add_argument("--fachada", action="store_true", help="(padrão) lei de parede nas fachadas e no teto do prédio")
     ap.add_argument("--sem-fachada", action="store_true", help="bounce-back puro nas fachadas (como até a v3)")
+    ap.add_argument("--escala-entrada", type=float, default=None, help="fator das escalas integrais da entrada (0.56 = semelhança com o protótipo 1:400)")
     ap.add_argument("--sgs", choices=["smagorinsky", "wale"], default=None, help="modelo de submalha do túnel")
     ap.add_argument("--de-novo-das-medias", action="store_true", help="predio: só refaz o pós-processamento")
     a = ap.parse_args()
     if a.sgs is not None:
         tunel_warp.SGS = a.sgs
     tunel_warp.FACHADA = not a.sem_fachada
+    if a.escala_entrada is not None:
+        tunel_warp.ESCALA_ENTRADA_AIJ = a.escala_entrada
     etapa = a.etapa
     sys.stdout.reconfigure(encoding="utf-8")
     suf = ("" if a.passo is None else f"_b{round(10.0 / a.passo)}") + a.rotulo     # b = 10 m

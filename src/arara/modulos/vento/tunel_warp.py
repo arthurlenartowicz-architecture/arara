@@ -30,6 +30,11 @@ SEM_ECO = 5e-5
 # modelo de submalha do túnel (item 2, "vento mais realista"): "smagorinsky" | "wale". Com o comprimento de
 # mistura (módulo) fica sempre o Smagorinsky.
 SGS = "smagorinsky"
+# escalas da turbulência de entrada no túnel do AIJ: a fórmula do AIJ (L_x = 100·(z/30)^0,5 m) é de escala
+# real; o b = 10 m do túnel virtual equivale a b ≈ 32 m no protótipo (1:400, b = 0,08 m no túnel). Em
+# semelhança geométrica, L/b no túnel virtual = L_real(z·3,2)/(3,2·b) = 0,56 × o que a fórmula dá em metros
+# do túnel virtual. 1,0 = como até 2026-12-11. (5-vento-ia.md, "turbulência de entrada")
+ESCALA_ENTRADA_AIJ = 1.0
 FACHADA = True                        # lei de parede de Reichardt nas fachadas e no teto (item 3; padrão
                                       # desde 2026-12-10, escolha do usuário)
 MAX_CELULAS = int(os.environ.get("ARARA_MAX_CELULAS", 60_000_000))
@@ -141,9 +146,10 @@ def preparar(t: dominio.Tunel, ganhos=(1.0, 1.0, 1.0), semente: int = 0, re_h: f
 
     dev = "cuda"
     sig = [torch.as_tensor(s, dtype=torch.float32).to(dev) * g for s, g in zip(alvo["sig"], ganhos)]
+    fe = ESCALA_ENTRADA_AIJ if d is not None else 1.0               # só no túnel do AIJ
     uw = torch.as_tensor(alvo["uw"], dtype=torch.float32).to(dev)
-    ger = entrada.Gerador(ny, nz, sig, uw, alvo["T"].to(dev) / 2.0,   # atualiza por par
-                          alvo["l_yz"], alvo["l_yz"], alvo["janela"].to(dev), semente, dev,
+    ger = entrada.Gerador(ny, nz, sig, uw, fe * alvo["T"].to(dev) / 2.0,   # atualiza por par
+                          fe * alvo["l_yz"], fe * alvo["l_yz"], alvo["janela"].to(dev), semente, dev,
                           v_sem_media_y=V_SEM_MEDIA_Y)
     escala = u.to(dev).view(1, 1, -1)
     sigma = max(ZONA_SIGMA_MIN, ZONA_SIGMA_H * t.altura / t.passo)

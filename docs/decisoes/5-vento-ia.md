@@ -1779,3 +1779,20 @@ para b/20 perto do prédio pode dar. Se a b/20 não melhorar U e V/W, o refino t
     V e W) não vem da resolução. O suspeito principal é a turbulência de entrada: as razões σ são as mesmas de
     b/10 a b/20, e os ganhos corrigem só a amplitude, não as escalas (comprimento integral, espectro).
 - Testes do vento depois do merge da correção do Kaggle: 74 passam.
+
+## Turbulência de entrada: escalas integrais (2026-12-12; o usuário aprovou investigar)
+- **Achado:** o gerador usa a fórmula do AIJ para o vento real, L_x = 100·(z/30)^0,5 m (L_y = L_z = L_x(10 m)/3),
+  direto nos metros do túnel virtual (b = 10 m). O prédio do experimento (b = 0,08 m no túnel) corresponde a
+  b ≈ 32 m no protótipo (1:400; uma fonte cita B = 32 m, H = 64 m, U_H = 4,49 m/s). Em semelhança geométrica
+  a fórmula tem de ser aplicada na altura do protótipo e escalada de volta: L/b no túnel virtual =
+  L_real(3,2·z)/(3,2·b) = 0,56 × o valor de hoje. A escala da meia-medida do Meng & Hibi (1998) não está na
+  planilha; outra fonte cita 1:500, que daria 0,50. Fica 0,56 (1:400).
+- **Medido no túnel vazio b/10** (calibração `_v3`, 3000 amostras a cada 2 passos depois de 2 passagens):
+  no prédio, L_x/b de u = 2,9 / 5,9 / 8,3 a z = 0,125b / 1b / 2b (pedido em 2b: 8,1); L_y/b de u ≈ 1,3, de v ≈
+  2,1, de w ≈ 1,1. O gerador entrega o que pede, e o que pede é ~2× maior que o do experimento. σw a 0,125b é
+  ~1/3 do alvo (I_w 0,028 × 0,080), efeito da 1ª célula junto ao chão.
+- **Teste (fixado antes de rodar):** `ESCALA_ENTRADA_AIJ = 0,56` (`--escala-entrada 0.56`), só no túnel do AIJ:
+  escala no tempo (L_x) e em y, z do gerador × 0,56. Com escalas menores a turbulência decai mais antes do
+  prédio, então a calibração é refeita do zero (rótulo `_esc`), depois perfil incidente e prédio b/10 com a
+  lei nas fachadas, sementes 0 e 1. Comparar com o b/10 com a lei (U antigo 74, Gousseau 69,5/47/40,
+  X_w/b 1,77). Ganho só acima do ruído entre sementes (V e W ±11–14 pontos). Critérios sem mudança.
