@@ -64,9 +64,23 @@ namespace Arara.Plugin
             return RaizPadrao;
         }
 
+        /// <summary>Python do servidor: o .venv da raiz ou, num worktree do git (ex.: .mat4g dentro da pasta
+        /// principal), o da 1ª pasta acima que tiver um; por último o da pasta padrão. O código continua o da raiz.</summary>
+        public static string Python(string raiz)
+        {
+            for (var dir = raiz; !string.IsNullOrEmpty(dir); dir = Path.GetDirectoryName(dir))
+            {
+                var py = Path.Combine(dir, ".venv", "Scripts", "python.exe");
+                if (File.Exists(py)) return py;
+            }
+            var padrao = Path.Combine(RaizPadrao, ".venv", "Scripts", "python.exe");
+            if (File.Exists(padrao)) return padrao;
+            throw new ErroServidor("não achei o .venv\\Scripts\\python.exe em " + raiz + " nem nas pastas acima");
+        }
+
         public static void Subir(string raiz, int porta)
         {
-            var info = new ProcessStartInfo(Path.Combine(raiz, ".venv", "Scripts", "python.exe"),
+            var info = new ProcessStartInfo(Python(raiz),
                                             "-m arara.servidor --porta " + porta)
             {
                 WorkingDirectory = raiz, UseShellExecute = false, CreateNoWindow = false,
