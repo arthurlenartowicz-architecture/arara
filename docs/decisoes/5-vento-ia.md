@@ -1805,3 +1805,8 @@ para b/20 perto do prédio pode dar. Se a b/20 não melhorar U e V/W, o refino t
     não compensa tudo perto do chão (σu/σu_ref 0,67 na 1ª camada).
   - Fica opcional (`ESCALA_ENTRADA_AIJ = 1,0` por padrão) até o usuário decidir. A b/20 completa não foi
     repetida com 0,56.
+- **Pendente (2026-12-12, decisão do usuário): validação b/16 com `ESCALA_ENTRADA_AIJ = 0,56`.** A rodada no
+  Kaggle (calibração, incidente e prédio, `--rotulo _esc16 --escala-entrada 0.56 --passagens 26`, ~13,5 h
+  numa T4, ~5,7 h na RTX 5070) foi cancelada para mesclar o trabalho no main. Até ela rodar, o fator fica
+  desligado (1,0) e a b/10 é a única evidência. Comparar com a b/16 com a lei (U antigo 80, Gousseau 75/47/41,
+  X_w/b 1,83).
