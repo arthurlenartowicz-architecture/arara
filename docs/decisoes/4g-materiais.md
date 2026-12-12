@@ -265,7 +265,7 @@ Ordem sugerida: 4g1 → 4g2 → 4g5 (já dá para otimizar material no TCC) → 
 - Não adotado (não aprovado): subpassos de 10 min com saída média da hora e θ_e interpolada
   como o E+; melhora 0,05–0,15 de rms em todos os casos.
 
-## 9. 4g5 (otimização e normas), feito na noite de 2026-12-12
+## 9. 4g5 (otimização e normas), feito na noite de 2026-12-12; rodado no PC: 100 testes dos 9 arquivos afetados passam (o GA acha o ótimo da enumeração)
 
 - **Métricas novas no termico** (sem clima, sem GPU; `Termico._construcoes`): `u_parede`,
   `ct_parede` (pela NBR 15575-4: sem o lado de fora de um isolante com λ ≤ 0,065 e R > 0,5),
