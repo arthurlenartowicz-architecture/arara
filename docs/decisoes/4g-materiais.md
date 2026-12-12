@@ -344,7 +344,7 @@ Ordem sugerida: 4g1 → 4g2 → 4g5 (já dá para otimizar material no TCC) → 
   0,32 s, resultado idêntico. Tempo da 4f5 (`scripts/medir_nativo.py`, sala 48 × 20, só sol_luz):
   1,95 s.
 
-## 11. 4g4 — superfícies externas (2026-12-12, código pronto; falta rodar no PC)
+## 11. 4g4 — superfícies externas (2026-12-12; rodado no PC, ver 11.1)
 
 - **O que muda**: o acabamento do chão externo (α/ρ solar) entra no UTCI ao ar livre. Antes o
   ρ do chão era 0,25 fixo para todo ponto (`conforto_externo.RHO_PISO`, o padrão do Ladybug).
@@ -367,3 +367,25 @@ Ordem sugerida: 4g1 → 4g2 → 4g5 (já dá para otimizar material no TCC) → 
   `testes/referencias/curitiba/mrt_solo_ladybug.json` (MRT, UTCI e % de conforto).
   `testes/test_superficies_externas.py`: MRT contra o Ladybug (1e-4 °C), UTCI de campo aberto por
   acabamento (tolerâncias da 4a), protocolo/padrão e a leitura dos acabamentos de chão.
+
+### 11.1 Rodado no PC (RTX 5070, 2026-12-12)
+
+- Gabarito gerado com o Python do Ladybug Tools (`C:\Program Files\ladybug_tools\python`), sem
+  mudar o script. % de horas no LB (conforto / calor / frio): ρ 0,085 → 81,23 / 10,95 / 7,82;
+  0,15 → 80,25 / 11,96 / 7,79; 0,25 → 78,86 / 13,44 / 7,71; 0,30 → 78,26 / 14,08 / 7,66.
+- MRT hora a hora × LB: diferença máxima 5,3 × 10⁻⁶ °C nos quatro ρ (limite do teste 10⁻⁴).
+- UTCI do campo aberto no módulo (sol no meio da hora × hora cheia do LB), RC × LB:
+  asfalto (0,085) calor 11,46 × 10,95, conforto 80,54 × 81,23, frio 8,00 × 7,82; asfalto
+  envelhecido (0,15) 12,32 × 11,96, 79,70 × 80,25; grama (0,25) 13,70 × 13,44, 78,39 × 78,86,
+  frio 7,91 × 7,71; concreto (0,30) 14,37 × 14,08, 77,75 × 78,26, frio 7,88 × 7,66. Tudo
+  dentro das tolerâncias da 4a (1 ponto em conforto/calor, 0,3 em frio). A tendência bate: chão
+  claro devolve mais sol, mais horas de calor.
+- Sem acabamento = grama (ρ 0,25): conforto/calor/frio idênticos (78,3904 / 13,6986 / 7,9110),
+  ou seja, o resultado antigo se mantém.
+- Defeito encontrado (nos testes, não no modelo): os `print` dentro de `capsys.disabled()` com
+  "ρ" (test_superficies_externas) e "Δ" (test_termico_rc, da 4g3) quebravam com
+  UnicodeEncodeError no console cp1252 do Windows. Trocados por texto ASCII; nenhuma tolerância
+  mudou.
+- Testes: os 9 arquivos afetados, 59 passam em 47 s. Suíte completa: 409 passam, 3 xfail, em
+  ~7 min 7 s (a única falha da 1ª rodada era o print do test_termico_rc; depois da troca os 20
+  testes desse arquivo passam, com os mesmos números da 10.1).

@@ -70,8 +70,9 @@ def test_utci_campo_aberto_por_acabamento(capsys):
                 "rapido")
     for i, c in enumerate(ref["casos"]):
         with capsys.disabled():
-            print(f"\nρ {c['rho']:.3f}: calor {r['termico.utci_calor'][i].item():.2f} × LB {c['calor_pct']:.2f}; "
-                  f"conforto {r['termico.utci_conforto'][i].item():.2f} × {c['conforto_pct']:.2f}")
+            # só ASCII: o console do Windows (cp1252) não imprime ρ e quebra o teste
+            print(f"\nrho {c['rho']:.3f}: calor {r['termico.utci_calor'][i].item():.2f} x LB {c['calor_pct']:.2f}; "
+                  f"conforto {r['termico.utci_conforto'][i].item():.2f} x {c['conforto_pct']:.2f}")
         assert r["termico.utci_conforto"][i].item() == pytest.approx(c["conforto_pct"], abs=1.0)
         assert r["termico.utci_calor"][i].item() == pytest.approx(c["calor_pct"], abs=1.0)
         assert r["termico.utci_frio"][i].item() == pytest.approx(c["frio_pct"], abs=0.3)

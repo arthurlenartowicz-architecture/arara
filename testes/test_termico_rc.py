@@ -317,7 +317,7 @@ def test_construcoes_da_biblioteca_contra_energyplus(clima, capsys):
         d = livre - e_top
         with capsys.disabled():
             print(f"\n{c['nome']}: aquecimento {aq:.0f} × E+ {e_aq:.0f}; resfriamento {rf:.0f} × {e_rf:.0f}; "
-                  f"total {(aq + rf) / (e_aq + e_rf) - 1:+.1%}; livre: Δmédia {d.mean():+.2f}, rms {d.pow(2).mean().sqrt():.2f}")
+                  f"total {(aq + rf) / (e_aq + e_rf) - 1:+.1%}; livre: dif. media {d.mean():+.2f}, rms {d.pow(2).mean().sqrt():.2f}")
         assert abs(aq - e_aq) < 0.03 * (e_aq + e_rf) or aq == pytest.approx(e_aq, rel=0.25)
         assert aq + rf == pytest.approx(e_aq + e_rf, rel=0.10)
         assert d.mean().abs().item() < 0.4
