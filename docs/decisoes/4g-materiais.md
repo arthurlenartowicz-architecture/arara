@@ -236,5 +236,29 @@ Ordem sugerida: 4g1 → 4g2 → 4g5 (já dá para otimizar material no TCC) → 
 - Antes → depois (livre rms °C; carga total): 4b A 0,49 → 0,44 (+2,0% → +3,3%; aquecimento
   +10% → +17%, limite 25%); 4b B 0,45 = 0,45; br_A 0,68 → 0,49 (−1,5% → +2,2%); br_B 0,37 =;
   leve_A 1,23 → 0,63 (−7,2% → −2,7%); leve_B 0,54 =. Casos B não têm piso interno.
-- Não adotado (não aprovado): subpassos de 10 min com saída média da hora e θ_e interpolada
-  como o E+; melhora 0,05–0,15 de rms em todos os casos.
+- Subpassos de 10 min: adotados depois (aprovados pelo Arthur), ver 8.2.
+
+### 8.2 Subpassos de 10 min (2026-12-12)
+
+- `rc.SUBPASSOS = 6`: Euler implícito com Δt = 600 s (o timestep padrão do E+/Honeybee), mesmas
+  matrizes simétricas e método modal. θ_e e a troca com o céu são interpoladas linearmente
+  dentro da hora entre o valor do EPW da hora anterior e o da hora (como o E+); θ_solo é mensal.
+  Sol e cargas internas ficam constantes na hora (o nosso sol já é a média da hora e as agendas
+  do E+ são horárias). O termostato age em cada subpasso; a saída horária é a média dos 6
+  (= a saída "Hourly" do E+). Nenhuma tolerância nem gabarito mudou.
+- Antes → depois (carga total vs E+; aquecimento; livre: rms °C):
+  | caso | total | aquecimento | resfriamento | livre rms (Δmédia) |
+  |---|---|---|---|---|
+  | 4b A | +3,3% → +2,0% | +17,0% → +12,6% | +2,0% → +1,0% | 0,44 → 0,42 (−0,17 =) |
+  | 4b B | +1,5% → +0,2% | +19,4% → +16,0% | −1,0% → −2,0% | 0,45 = 0,45 (−0,28 =) |
+  | br_A | +2,2% → +1,8% | −0,2% → −0,7% | +5,6% → +5,3% | 0,49 → 0,44 (+0,00) |
+  | br_B | +3,2% → +3,5% | +4,7% → +4,8% | −2,3% → −1,3% | 0,37 → 0,30 (−0,03) |
+  | leve_A | −2,7% → −2,8% | −9,0% → −9,3% | +1,4% → +1,5% | 0,63 → 0,52 (+0,16) |
+  | leve_B | −5,0% → −3,1% | −4,9% → −3,6% | −5,3% → −2,3% | 0,54 → 0,44 (+0,10) |
+- Kernel: a parte constante na hora (sol, cargas, solo) é somada uma vez por hora; nos
+  subpassos entram só θ_e, céu e termostato. O estado modal fica na memória local da thread
+  (`NM_MAX = 64` modos; a pior combinação da biblioteca tem ~31) e o lançamento usa blocos de 32
+  (o laço no tempo é sequencial por thread; espalhar as variantes por mais multiprocessadores
+  rende ~1,7×). Tempo de `simular` (climatizado + livre) com V = 960 (48 × 20) na RTX 5070,
+  medido com outro processo de vento ocupando a GPU: 0,94 s → 1,21 s (~1,3×). Sem os dois
+  ajustes do kernel, os 6 subpassos custavam ~5×.

@@ -207,7 +207,18 @@ def padrao() -> Conjunto:
 # no vidro (entra pela face interna), 8 radiante interno, 9 convectivo interno
 N_U = 10
 N_COM = 3
+# Passo de tempo: 6 subpassos de 10 min por hora (como o timestep padrão do EnergyPlus/Honeybee).
+# θ_e e o céu (u0, u2) são interpolados linearmente dentro da hora entre o valor do EPW da hora
+# anterior e o da hora (o EPW dá o valor no fim da hora; o E+ interpola assim). θ_solo é mensal
+# (constante). Sol e cargas internas ficam constantes na hora: o nosso sol já é a média da hora
+# (posição no meio da hora) e as agendas do E+ são horárias. O termostato age em cada subpasso e
+# a saída horária é a média dos subpassos (= saída "Hourly" do E+).
+SUBPASSOS = 6
 vec_u = wp.types.vector(length=N_U, dtype=wp.float64)
+# modos guardados na memória local da thread (bem mais rápido que reler o estado global a cada
+# subpasso); a pior combinação da biblioteca tem ~31 nós com massa
+NM_MAX = 64
+vec_m = wp.types.vector(length=NM_MAX, dtype=wp.float64)
 
 
 @dataclass
@@ -364,8 +375,8 @@ def rede_de(conj: Conjunto) -> Rede:
 class Zonas:
     """Sistema de V zonas em coordenadas modais (pronto para simular).
 
-    Euler implícito M·x(t+1) = D·x(t) + B·u(t+1) + e_ar·P(t+1), D = C/Δt. Só os nós com massa
-    têm memória; em y = √D·x_m a matriz de transição é simétrica, S = √D·(M⁻¹)_mm·√D = Q·Λ·Qᵀ,
+    Euler implícito M·x(t+1) = D·x(t) + B·u(t+1) + e_ar·P(t+1), D = C/Δt (Δt = 3600 s/SUBPASSOS).
+    Só os nós com massa têm memória; em y = √D·x_m a matriz de transição é simétrica, S = √D·(M⁻¹)_mm·√D = Q·Λ·Qᵀ,
     e cada modo z = Qᵀ·y evolui sozinho: z(t+1) = Λ·z(t) + Gm·u(t+1) + cm·P(t+1). As saídas
     (ar e operativa) são y(t+1) = h·z(t) + g·u(t+1) + k·P(t+1). Exato (sem truncar modos)."""
     lam: torch.Tensor      # (V, nm)
@@ -508,7 +519,7 @@ def _montar_grupo(geo: dict, clima, programa: Programa, irr: dict, fator_luz, de
     K[:, r.ar, r.ar] += h_ve
     B[:, r.ar, 0] += h_ve
 
-    dt = 3600.0
+    dt = 3600.0 / SUBPASSOS
     minv = torch.linalg.inv(K + torch.diag_embed(C / dt))
     w = torch.zeros(nv, r.n, **f64)    # operativa = ½ ar + ½ média (pela área) das superfícies
     a_tot = sum(area[el] for el in ELEMENTOS)
@@ -567,49 +578,81 @@ def _k_rc(lam: wp.array2d(dtype=wp.float64), gm: wp.array3d(dtype=wp.float64),
           gout: wp.array3d(dtype=wp.float64), kout: wp.array2d(dtype=wp.float64),
           z: wp.array2d(dtype=wp.float64), u_var: wp.array3d(dtype=wp.float64),
           u_com: wp.array2d(dtype=wp.float64), t_aq: wp.array(dtype=wp.float64),
-          t_rf: wp.array(dtype=wp.float64), climatizar: int, passadas: int,
+          t_rf: wp.array(dtype=wp.float64), climatizar: int, passadas: int, sub: int,
           phi_hc: wp.array2d(dtype=wp.float64), t_ar: wp.array2d(dtype=wp.float64),
           t_op: wp.array2d(dtype=wp.float64)):
     # layout com a variante por último (threads vizinhas leem endereços vizinhos)
     v = wp.tid()
     nm = lam.shape[0]
     n_h = u_com.shape[1]
+    inv_sub = wp.float64(1.0) / wp.float64(sub)
+    # h·z (parte das saídas que vem do estado), atualizada junto com z
+    hz_a = wp.float64(0.0)
+    hz_o = wp.float64(0.0)
+    zl = vec_m()
+    bl = vec_m()
+    for k in range(nm):
+        zl[k] = z[k, v]
+        hz_a += h[0, k, v] * zl[k]
+        hz_o += h[1, k, v] * zl[k]
     for ps in range(passadas):
         for hh in range(n_h):
-            u = vec_u()
-            for c in range(N_COM):
-                u[c] = u_com[c, hh]
+            # parte constante na hora (sol, cargas internas, solo): calculada uma vez
+            ya_c = gout[0, 1, v] * u_com[1, hh]
+            yo_c = gout[1, 1, v] * u_com[1, hh]
             for c in range(N_U - N_COM):
-                u[N_COM + c] = u_var[c, hh, v]
-            ya = wp.float64(0.0)
-            yo = wp.float64(0.0)
-            for c in range(N_U):
-                ya += gout[0, c, v] * u[c]
-                yo += gout[1, c, v] * u[c]
+                uc = u_var[c, hh, v]
+                ya_c += gout[0, N_COM + c, v] * uc
+                yo_c += gout[1, N_COM + c, v] * uc
             for k in range(nm):
-                zk = z[k, v]
-                ya += h[0, k, v] * zk
-                yo += h[1, k, v] * zk
-            pot = wp.float64(0.0)
-            if climatizar != 0:
-                if ya < t_aq[hh]:
-                    pot = (t_aq[hh] - ya) / kout[0, v]
-                if ya > t_rf[hh]:
-                    pot = (t_rf[hh] - ya) / kout[0, v]
-            for k in range(nm):
-                acc = lam[k, v] * z[k, v] + cm[k, v] * pot
-                for c in range(N_U):
-                    acc += gm[k, c, v] * u[c]
-                z[k, v] = acc
+                acc = gm[k, 1, v] * u_com[1, hh]
+                for c in range(N_U - N_COM):
+                    acc += gm[k, N_COM + c, v] * u_var[c, hh, v]
+                bl[k] = acc
+            # θ_e e céu: interpolados entre o fim da hora anterior e o fim desta
+            hp = hh - 1
+            if hp < 0:
+                hp = n_h - 1          # o ano é periódico (as passadas o repetem)
+            e0 = u_com[0, hp]
+            de = u_com[0, hh] - e0
+            c0 = u_com[2, hp]
+            dc = u_com[2, hh] - c0
+            s_pot = wp.float64(0.0)
+            s_ar = wp.float64(0.0)
+            s_op = wp.float64(0.0)
+            for j in range(sub):
+                f = wp.float64(j + 1) * inv_sub
+                te = e0 + f * de
+                tc = c0 + f * dc
+                ya = ya_c + gout[0, 0, v] * te + gout[0, 2, v] * tc + hz_a
+                yo = yo_c + gout[1, 0, v] * te + gout[1, 2, v] * tc + hz_o
+                pot = wp.float64(0.0)
+                if climatizar != 0:
+                    if ya < t_aq[hh]:
+                        pot = (t_aq[hh] - ya) / kout[0, v]
+                    if ya > t_rf[hh]:
+                        pot = (t_rf[hh] - ya) / kout[0, v]
+                hz_a = wp.float64(0.0)
+                hz_o = wp.float64(0.0)
+                for k in range(nm):
+                    zk = lam[k, v] * zl[k] + cm[k, v] * pot + bl[k] + \
+                        gm[k, 0, v] * te + gm[k, 2, v] * tc
+                    zl[k] = zk
+                    hz_a += h[0, k, v] * zk
+                    hz_o += h[1, k, v] * zk
+                s_pot += pot
+                s_ar += ya + kout[0, v] * pot
+                s_op += yo + kout[1, v] * pot
             if ps == passadas - 1:
-                phi_hc[hh, v] = pot
-                t_ar[hh, v] = ya + kout[0, v] * pot
-                t_op[hh, v] = yo + kout[1, v] * pot
+                phi_hc[hh, v] = s_pot * inv_sub
+                t_ar[hh, v] = s_ar * inv_sub
+                t_op[hh, v] = s_op * inv_sub
 
 
 def simular(z: Zonas, t_aq: torch.Tensor, t_rf: torch.Tensor, climatizar: bool = True,
             passadas: int = 2) -> dict[str, torch.Tensor]:
-    """Roda o ano. Saída (V, H): phi_hc (W, + aquecimento, − resfriamento), t_ar, t_op."""
+    """Roda o ano em SUBPASSOS por hora. Saída (V, H), médias da hora: phi_hc (W, + aquecimento,
+    − resfriamento), t_ar, t_op."""
     dev = z.lam.device
     nv = z.lam.shape[0]
     h = z.u_com.shape[1]
@@ -622,12 +665,16 @@ def simular(z: Zonas, t_aq: torch.Tensor, t_rf: torch.Tensor, climatizar: bool =
     def c(t):
         return wp.from_torch(t.to(**f64).contiguous(), dtype=wp.float64)
 
+    if z.lam.shape[1] > NM_MAX:
+        raise ValueError(f"{z.lam.shape[1]} modos térmicos; o kernel aceita até NM_MAX = {NM_MAX}")
     saida = {k: torch.empty(h, nv, **f64) for k in ("phi_hc", "t_ar", "t_op")}
     estado = z.z0.to(**f64).t().contiguous()
-    wp.launch(_k_rc, dim=nv, device=str(dev) if dev.type == "cuda" else "cpu", inputs=[
+    # blocos de 32: o laço no tempo é sequencial por thread, então espalhar as variantes por mais
+    # multiprocessadores rende mais que blocos cheios (medido: ~1,7× mais rápido com V = 960)
+    wp.launch(_k_rc, dim=nv, block_dim=32, device=str(dev) if dev.type == "cuda" else "cpu", inputs=[
         a(z.lam), a(z.gm), a(z.cm), a(z.h), a(z.gout), a(z.kout),
         wp.from_torch(estado, dtype=wp.float64), a(z.u_var),
         c(z.u_com), c(t_aq.expand(h) if t_aq.dim() == 0 else t_aq),
-        c(t_rf.expand(h) if t_rf.dim() == 0 else t_rf), int(climatizar), int(passadas),
+        c(t_rf.expand(h) if t_rf.dim() == 0 else t_rf), int(climatizar), int(passadas), SUBPASSOS,
         wp.from_torch(saida["phi_hc"]), wp.from_torch(saida["t_ar"]), wp.from_torch(saida["t_op"])])
     return {k: v.t() for k, v in saida.items()}
