@@ -1796,3 +1796,12 @@ para b/20 perto do prédio pode dar. Se a b/20 não melhorar U e V/W, o refino t
   prédio, então a calibração é refeita do zero (rótulo `_esc`), depois perfil incidente e prédio b/10 com a
   lei nas fachadas, sementes 0 e 1. Comparar com o b/10 com a lei (U antigo 74, Gousseau 69,5/47/40,
   X_w/b 1,77). Ganho só acima do ruído entre sementes (V e W ±11–14 pontos). Critérios sem mudança.
+- **Resultado b/10 com escalas × 0,56** (com a lei nas fachadas; sementes 0 / 1; antes, com escala 1,0, entre parênteses):
+  antigo U 76 / 77 (74 / 74), U_0125 77 / 78 (~74), U_esteira 67 / 67 (63 / 64); Gousseau U 73 / 71 (69 / 70),
+  V 58 / 48 (47), W 44 / 44 (40); VDI U 75 / 75, V 87 / 81, W 83 / 83; X_w/b 1,95 / 1,81 (1,74 / 1,79).
+  - Todos os U sobem 2–4 pontos nas duas sementes, acima do ruído de U (±1). V e W sobem, mas dentro do ruído.
+  - Piora: X_w/b 1,88 em média (passa de 1,9 com a semente 0). O portão do perfil incidente sem correção
+    piora (σu 33% contra 22%): com turbilhões menores, a turbulência decai mais no caminho e a calibração
+    não compensa tudo perto do chão (σu/σu_ref 0,67 na 1ª camada).
+  - Fica opcional (`ESCALA_ENTRADA_AIJ = 1,0` por padrão) até o usuário decidir. A b/20 completa não foi
+    repetida com 0,56.
