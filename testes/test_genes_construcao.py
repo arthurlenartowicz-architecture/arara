@@ -122,8 +122,8 @@ def test_otimizador_escolhe_a_construcao():
     todos = [{"construcao_parede": p, "construcao_cobertura": c}
              for p, c in itertools.product(paredes, coberturas)]
     r = avaliar(cena_de(g, todos), ["carbono_custo.carbono_incorporado", "termico.nbr15575_folga"], "rapido")
-    co2 = r["carbono_custo.carbono_incorporado"].double().numpy()
-    ok = r["termico.nbr15575_folga"].double().numpy() >= 0
+    co2 = r["carbono_custo.carbono_incorporado"].double().cpu().numpy()
+    ok = r["termico.nbr15575_folga"].double().cpu().numpy() >= 0
     assert 0 < ok.sum() < len(todos)
     i_best = int(np.argmin(np.where(ok, co2, np.inf)))
     esperado = todos[i_best]
