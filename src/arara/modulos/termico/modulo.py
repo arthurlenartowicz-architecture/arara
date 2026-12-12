@@ -35,6 +35,8 @@ _UTCI_LOCAL = {f"{m}_local" for m in _UTCI}       # 5a4: com o vento local do m�
 _RC_CLIM = {"carga_aquecimento", "carga_resfriamento", "carga_termica", "eui", "consumo",
             "balanco_zero", "ppd"}
 _RC_LIVRE = {"conforto_adaptativo", "graus_hora_calor", "graus_hora_frio"}
+_CONSTR = {"u_parede", "ct_parede", "atraso_parede", "alfa_parede", "u_cobertura", "alfa_cobertura",
+           "u_vidro", "nbr15575_simplificado", "nbr15575_folga"}
 PROGRAMA = rc.Programa()
 
 
@@ -69,6 +71,18 @@ class Termico(Modulo):
                                        "ASHRAE 55 (80%), sem climatização"),
         "graus_hora_calor": Metrica("°C·h", "min", "graus-hora acima da faixa adaptativa (ocupadas)"),
         "graus_hora_frio": Metrica("°C·h", "min", "graus-hora abaixo da faixa adaptativa (ocupadas)"),
+        # 4g5: propriedades das construções escolhidas (biblioteca de materiais) e NBR 15575
+        "u_parede": Metrica("W/m²K", "min", "transmitância da parede externa (NBR 15220-2)"),
+        "ct_parede": Metrica("kJ/m²K", "max", "capacidade térmica da parede (NBR 15575-4: sem o lado de fora do isolante)"),
+        "atraso_parede": Metrica("h", "max", "atraso térmico da parede (NBR 15220-2)"),
+        "alfa_parede": Metrica("-", "min", "absortância solar externa da parede"),
+        "u_cobertura": Metrica("W/m²K", "min", "transmitância da cobertura (fluxo descendente)"),
+        "alfa_cobertura": Metrica("-", "min", "absortância solar externa da cobertura"),
+        "u_vidro": Metrica("W/m²K", "min", "transmitância do vidro"),
+        "nbr15575_simplificado": Metrica("-", "max", "1 = parede e cobertura atendem ao procedimento "
+                                         "simplificado da NBR 15575 (U, CT, α) na zona; 0 = não"),
+        "nbr15575_folga": Metrica("-", "max", "menor folga relativa dos critérios da NBR 15575 "
+                                  "(≥ 0 atende; use como restrição ≥ 0)"),
     }
 
     campos_info = {
@@ -118,6 +132,8 @@ class Termico(Modulo):
             r.update(self._utci(cena, cache, cfg, local=True, nivel=nivel))
         if metricas & (_RC_CLIM | _RC_LIVRE):
             r.update(self._rc(cena, cache, cfg, metricas))
+        if metricas & _CONSTR:
+            r.update(self._construcoes(cena))
         return {m: r[m].to(cena.device) for m in metricas}
 
     # ------------------------------------------------------------------ modelo RC
@@ -167,6 +183,35 @@ class Termico(Modulo):
             r.update(conforto_adaptativo=a["conforto"], graus_hora_calor=a["calor"],
                      graus_hora_frio=a["frio"])
         return r
+
+    # ------------------------------------------------------------------ 4g5: construções e norma
+    def _construcoes(self, cena):
+        """Propriedades das construções de cada variante (padrão = brasileiras) e NBR 15575.
+        Opções em cena.opcoes["termico"]: "zona_bioclimatica" (1–8 ou 1R…6B; padrão "1",
+        Curitiba) e "h_ventilacao_atico_cm" (FT da cobertura nas zonas quentes)."""
+        from arara.nucleo import normas
+
+        op = dict((getattr(cena, "opcoes", None) or {}).get("termico") or {})
+        zona_b = str(op.get("zona_bioclimatica", normas.ZONA_PADRAO))
+        h_vent = op.get("h_ventilacao_atico_cm")
+        bib = rc._biblioteca()
+        memo, linhas = {}, []
+        for v in cena.variantes:
+            ids = dict(v.construcoes or {})
+            chave = tuple(sorted(ids.items()))
+            if chave not in memo:
+                par = bib.construcao(ids.get("parede", bib.padroes["parede"]))
+                cob = bib.construcao(ids.get("cobertura", bib.padroes["cobertura"]))
+                ver = normas.verificar(par, cob, zona_b, rc.ALFA_PADRAO, h_vent)
+                conj = rc.conjunto_de(ids)
+                memo[chave] = (ver.u_parede, ver.ct_parede, par.atraso_nbr(), ver.alfa_parede,
+                               ver.u_cobertura, ver.alfa_cobertura, conj.u_vidro,
+                               float(ver.ok), ver.folga())
+            linhas.append(memo[chave])
+        nomes = ("u_parede", "ct_parede", "atraso_parede", "alfa_parede", "u_cobertura",
+                 "alfa_cobertura", "u_vidro", "nbr15575_simplificado", "nbr15575_folga")
+        t = torch.tensor(linhas, dtype=torch.float64).reshape(len(linhas), len(nomes))
+        return {n: t[:, i] for i, n in enumerate(nomes)}
 
     # ------------------------------------------------------------------ geometria
     def _geometria(self, cena):

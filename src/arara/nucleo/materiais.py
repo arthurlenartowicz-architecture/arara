@@ -53,6 +53,7 @@ class Camada:
     c: float = 0.0
     r: float | None = None      # câmara de ar (ou camada só resistiva)
     nome: str = ""
+    material: str = ""          # id do material na biblioteca ("" = camada avulsa ou câmara)
 
     @property
     def resistencia(self) -> float:
@@ -217,6 +218,19 @@ class Construcao:
         return {"decremento": abs(y12) / u, "atraso": atraso, "transmitancia_periodica": abs(y12),
                 "admitancia_int": abs(y_int), "kappa_int": kappa}
 
+    def massas(self) -> dict[str, float]:
+        """kg/m² por material da biblioteca (4g5, carbono): média das seções ponderada pela área
+        (massa é aditiva, não harmônica). O modelo equivalente preserva a CT com o c do material,
+        logo preserva a massa do bloco. Camada avulsa (sem id de material) entra como ""."""
+        a_tot = sum(s.area for s in self.secoes)
+        r: dict[str, float] = {}
+        for s in self.secoes:
+            for c in s.camadas:
+                if c.camara or c.rho <= 0:
+                    continue
+                r[c.material] = r.get(c.material, 0.0) + c.e * c.rho * s.area / a_tot
+        return r
+
     def resumo(self) -> dict:
         r = {"id": self.id, "nome": self.nome, "tipo": self.tipo, "U": self.transmitancia(),
              "CT": self.capacidade_termica(), "Rt": self.resistencia_termica(),
@@ -301,8 +315,9 @@ class Biblioteca:
                 raise ErroMaterial(f"material desconhecido {m!r}")
             p = self.materiais[m]
             if "R" in p:      # material só resistivo (câmara, manta fina): R fixo, sem massa
-                return Camada(float(d.get("e", 0.0)), r=float(p["R"]), nome=m)
-            return Camada(float(d["e"]), float(p["lambda"]), float(p["rho"]), float(p["c"]), nome=m)
+                return Camada(float(d.get("e", 0.0)), r=float(p["R"]), nome=m, material=m)
+            return Camada(float(d["e"]), float(p["lambda"]), float(p["rho"]), float(p["c"]), nome=m,
+                          material=m)
         return Camada(float(d["e"]), float(d["lambda"]), float(d["rho"]), float(d["c"]),
                       nome=d.get("nome", "camada"))
 
@@ -362,8 +377,9 @@ class Biblioteca:
             rho_eq = c_nuc * 1000.0 / (c * esp)
             if rho_eq > 1.5 * rho:   # mais massa do que cabe no núcleo: U e CT não combinam
                 raise ErroMaterial(f"{i}: CT grande demais para o núcleo de {esp} m de {eq['nucleo']}")
-            nuc = Camada(esp, esp / r_nuc, rho_eq, c, nome=f"{eq['nucleo']} (equivalente)")
+            nuc = Camada(esp, esp / r_nuc, rho_eq, c, nome=f"{eq['nucleo']} (equivalente)",
+                         material=eq["nucleo"])
             return ext + [nuc] + inn
-        face = Camada(e_face, lam, rho, c, nome=f"{eq['nucleo']} (equivalente)")
+        face = Camada(e_face, lam, rho, c, nome=f"{eq['nucleo']} (equivalente)", material=eq["nucleo"])
         return ext + [face, Camada(esp - 2 * e_face, r=r_cam, nome="câmara equivalente"),
                       copy.copy(face)] + inn

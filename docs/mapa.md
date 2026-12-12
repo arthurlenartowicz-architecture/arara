@@ -12,6 +12,7 @@ Onde fica cada coisa. Leia só a parte que interessa à tarefa; os porquês de c
 | `nucleo/sol.py`, `clima.py`, `ceu.py`, `matriz_ceu.py` | posição solar, leitor de EPW, patches do céu, matriz de Perez |
 | `nucleo/geometria.py`, `raios.py` | sensores por sub-triângulo, BVH e raios no Warp (`Cena`) |
 | `nucleo/parametros.py`, `prototipos.py` | `Continuo/Inteiro/Categorico/Espaco`; prédio paramétrico `predio_de` |
+| `nucleo/normas.py` | 4g5: procedimento simplificado da NBR 15575 (U, CT, α de parede e cobertura por zona; zonas de 2005 e 2024); testes em `testes/test_normas.py` e `testes/test_genes_construcao.py` |
 | `nucleo/cache.py` | sol e matrizes de céu por clima |
 | `nucleo/materiais.py`, `materiais.json` | 4g: biblioteca de materiais, acabamentos, construções e vidros; U, CT, atraso (NBR 15220-2) e ISO 13786; testes em `testes/test_materiais.py`. `materiais_energyplus.json` é gerado por `scripts/importar_energyplus_materiais.py` (ASHRAE + janelas do LBNL); vidros do CB3E em `data/materiais/cb3e_vidros_2015.csv` |
 | `modulos/sol_luz/` | `motor_a` (radiação, horas de sol, FV), `motor_b` (DA, sDA, UDI, ASE, DF, m-EDI), `motor_c` (DGP/GA), `modulo` |

@@ -63,7 +63,7 @@ PhysicsNeMo (IA) · pymoo (otimização) · C# / RhinoCommon / Eto.Forms + WebVi
   - [x] 4f3 componentes de cena e análise, campos, Cores (`4f3-cena-analise.md`)
   - [x] 4f4 painel no Rhino (`4f4-painel.md`)
   - [x] 4f5 parâmetros nativos: o servidor gera e avalia, sem o GH; sala 48 × 20 em ~2,6 s (`4f5-nativos.md`)
-  - [ ] 4g materiais e construções (`4g-materiais.md`): [x] 4g1 biblioteca + U/CT/atraso validados · [x] 4g2 térmico lê a construção (validado contra o E+; piso adiabático em espelho) · [ ] 4g5 gene e normas · [ ] 4g3 · [ ] 4g4 · [ ] 4g6
+  - [ ] 4g materiais e construções (`4g-materiais.md`): [x] 4g1 biblioteca + U/CT/atraso validados · [x] 4g2 térmico lê a construção (validado contra o E+; piso adiabático em espelho) · [~] 4g5 gene e normas (código pronto, falta rodar no PC) · [ ] 4g3 · [ ] 4g4 · [ ] 4g6
 - [ ] 5. Vento (XLB) + IA substituta (plano em `5-vento-ia.md`)
   - [x] 5.0 ambiente nas versões mais recentes: Python 3.14, PyTorch 2.15 cu132, Warp 1.20
   - [x] 5a1 LBM (XLB 0.3.2) validado: cavidade × Ghia 1982, Poiseuille; ~2500 MLUPS em D3Q27

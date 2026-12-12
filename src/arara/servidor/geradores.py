@@ -26,6 +26,29 @@ def _i(nome, minimo, maximo, padrao, descricao):
                 descricao=descricao)
 
 
+# 4g5: genes de construção (ids da biblioteca de materiais); "padrao" = padrão da biblioteca
+GENES_CONSTRUCAO = {"construcao_parede": "parede", "construcao_cobertura": "cobertura",
+                    "construcao_piso_solo": "piso_solo", "construcao_piso_interno": "piso_interno",
+                    "vidro": "vidro"}
+
+
+def _genes_construcao() -> list[dict]:
+    from arara.nucleo.materiais import Biblioteca
+    bib = Biblioteca.carregar()
+    r = []
+    for nome, el in GENES_CONSTRUCAO.items():
+        # as ASHRAE (EUA) ficam fora do gene: sem absortância nem fator de carbono (dá para usá-las
+        # por materiais.construcoes); as honeybee_* ficam (são as da 4b/4d)
+        ids = bib.vidros() if el == "vidro" else [i for i in bib.construcoes(el)
+                                                  if not i.startswith("ashrae")]
+        r.append(dict(nome=nome, tipo="categorico", opcoes=["padrao", *ids], padrao="padrao",
+                      descricao=f"{el}: id da biblioteca de materiais (nucleo/materiais.json); "
+                                "'padrao' = o padrão da biblioteca" +
+                                (" (vidro de antes, FS da variante)" if el == "vidro" else
+                                 " (construção brasileira)")))
+    return r
+
+
 def _catalogo() -> dict:
     from arara.modulos.estrutura.prototipos import TUBOS
     fachadas = (("N", "norte"), ("L", "leste"), ("S", "sul"), ("O", "oeste"))
@@ -44,7 +67,8 @@ def _catalogo() -> dict:
                         _c("profundidade", 2.0, 40.0, 2, 12.0, "m, ao longo de y (antes de girar)"),
                         _c("altura", 2.4, 8.0, 2, 3.0, "m, pé-direito"),
                         _c("origem_x", -500.0, 500.0, 2, 0.0, "m, deslocamento depois de girar"),
-                        _c("origem_y", -500.0, 500.0, 2, 0.0, "m, deslocamento depois de girar")]),
+                        _c("origem_y", -500.0, 500.0, 2, 0.0, "m, deslocamento depois de girar"),
+                        *_genes_construcao()]),
         "trelica": dict(
             titulo="Treliça Pratt",
             descricao="Treliça plana biapoiada no plano xz, carga em cada nó do banzo inferior "
@@ -100,6 +124,8 @@ class Gerador:
         self.valores.update({n: _valor(self.desc[n], v) for n, v in fixos.items()})
         self.rho, self.tau = pr.materiais_de(materiais)
         self.fs = ((materiais or {}).get("vidro") or {}).get("fs")
+        self.tau_explicito = "tau" in ((materiais or {}).get("vidro") or {})
+        self.construcoes = pr.construcoes_de(materiais) or {}
         self.contexto, self.entorno = [], []
         if fixas:
             extra = set(fixas) - set(self.info["fixas"])
@@ -128,11 +154,23 @@ class Gerador:
             return trelica_pratt_de(q)
         from arara.nucleo.prototipos import predio_de
         origem = (float(q.pop("origem_x")), float(q.pop("origem_y")))
-        v = predio_de(q, origem=origem, tau_vidro=self.tau, rho=self.rho,
+        cons = dict(self.construcoes)
+        for nome, el in GENES_CONSTRUCAO.items():
+            i = str(q.pop(nome, "padrao"))
+            if i != "padrao":
+                cons[el] = i
+        tau, fs = self.tau, self.fs
+        if "vidro" in cons:          # vidro da biblioteca: τ visível e FS dele (tau/fs explícitos mandam)
+            from arara.modulos.termico import rc
+            vb = rc._biblioteca().vidro(cons["vidro"])
+            tau = self.tau if self.tau_explicito else vb.tau_vis
+            fs = self.fs if self.fs is not None else vb.FS
+        v = predio_de(q, origem=origem, tau_vidro=tau, rho=self.rho,
                       contexto=self.contexto if com_fixas else (),
                       entorno=self.entorno if com_fixas else ())
-        if self.fs is not None:
-            v.fator_solar = float(self.fs)
+        if fs is not None:
+            v.fator_solar = float(fs)
+        v.construcoes = cons or None
         return v
 
     def exportar(self, p: dict):

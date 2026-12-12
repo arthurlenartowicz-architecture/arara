@@ -35,8 +35,8 @@ def _combinar(base: dict, extra: dict, caminho: str = "") -> None:
             continue
         onde = f"{caminho}{k}"
         if k not in base:
-            if caminho == "materiais.":       # material novo
-                base[k] = {"kgco2e_kg": 0.0}
+            if caminho in ("materiais.", "biblioteca.por_material.", "biblioteca.por_categoria."):
+                base[k] = {"kgco2e_kg": 0.0}  # material (ou categoria) novo
             else:
                 raise ValueError(f"carbono_custo: chave desconhecida {onde!r} "
                                  f"(tem: {sorted(x for x in base if not x.startswith('_'))})")
@@ -68,18 +68,58 @@ def _validar(f: dict) -> None:
 
 
 def fatores_de(opcoes: dict | None) -> dict:
-    """Tabela final: padrão ← arquivo ← resto das opções."""
+    """Tabela final: padrão ← arquivo ← resto das opções. f["_trocadas"] = elementos cujas
+    camadas o usuário trocou (esses usam as camadas de "construcoes" em vez da biblioteca)."""
     f = padrao()
     opcoes = dict(opcoes or {})
     arq = opcoes.pop("arquivo", None)
+    trocadas = set()
     if arq:
         p = Path(arq)
         if not p.is_file():
             raise ValueError(f"carbono_custo: arquivo de fatores não encontrado: {arq}")
-        _combinar(f, json.loads(p.read_text(encoding="utf-8-sig")))
+        extra = json.loads(p.read_text(encoding="utf-8-sig"))
+        _combinar(f, extra)
+        trocadas |= _trocadas(extra)
     _combinar(f, opcoes)
+    trocadas |= _trocadas(opcoes)
     _validar(f)
+    f["_trocadas"] = sorted(trocadas)
     return f
+
+
+def _trocadas(d: dict) -> set:
+    """Elementos com camadas trocadas (iguais às do padrão não contam: um arquivo copiado do
+    fatores.json traz as camadas do Honeybee sem querer trocar nada)."""
+    c = d.get("construcoes") or {}
+    base = _padrao()["construcoes"]
+    return {k for k in CONSTRUCOES if k in c and c[k] != base[k]}
+
+
+def fator_biblioteca(f: dict, bib, material: str) -> float:
+    """kgCO2e/kg de um material da biblioteca: por id, senão pela categoria (4g5)."""
+    b = f["biblioteca"]
+    if material in b["por_material"]:
+        return float(b["por_material"][material]["kgco2e_kg"])
+    cat = (bib.materiais.get(material) or {}).get("categoria")
+    if cat in b["por_categoria"]:
+        return float(b["por_categoria"][cat]["kgco2e_kg"])
+    raise ValueError(f"carbono_custo: o material {material!r} (categoria {cat!r}) da biblioteca não tem "
+                     "fator de carbono; acrescente em carbono_custo.biblioteca.por_material")
+
+
+def por_m2_construcao(f: dict, elemento: str, con, bib) -> tuple[float, float]:
+    """(kg/m², kgCO2e/m²) do elemento com a construção `con` da biblioteca (4g5). Construção sem
+    ids de material (honeybee_*), vidro, ou elemento trocado pelo usuário: camadas de "construcoes"."""
+    if con is None or elemento == "vidro" or elemento in f.get("_trocadas", ()):
+        return por_m2(f, elemento)
+    m = con.massas()
+    if "" in m:
+        if len(m) > 1:
+            raise ValueError(f"carbono_custo: {con.id} mistura camadas com e sem material da biblioteca")
+        return por_m2(f, elemento)
+    massa = sum(m.values())
+    return massa, sum(kg * fator_biblioteca(f, bib, mat) for mat, kg in m.items())
 
 
 def por_m2(f: dict, construcao: str) -> tuple[float, float]:

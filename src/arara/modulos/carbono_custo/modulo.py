@@ -1,8 +1,11 @@
 """Módulo carbono_custo (Etapa 4d): carbono incorporado e operacional, custo de construção,
 de operação e do ciclo de vida.
 
-- Incorporado (A1–A3): Σ área de cada elemento × kgCO2e/m² da construção (camadas × densidade
-  × fator do material, fatores.json) + barras da `cena.estruturas`: massa × fator do aço.
+- Incorporado (A1–A3): Σ área de cada elemento × kgCO2e/m² da construção + barras da
+  `cena.estruturas`: massa × fator do aço. 4g5: a construção é a da variante na biblioteca de
+  materiais (padrão = brasileiras, as mesmas do térmico): massa de cada material × fator
+  (fatores.json, seção "biblioteca"). Vidro, construções honeybee_* e elementos trocados pelo
+  usuário usam as camadas de "construcoes" do fatores.json.
   Elementos pelas mesmas áreas do modelo RC (`termico.zona.geometria_rc`): parede = fachada,
   vidro, cobertura, piso na base = piso no solo, pisos acima = lajes (área contada 1×).
   Faces "interno", "contexto" e "entorno" não entram; esquadrias também não.
@@ -16,7 +19,7 @@ from __future__ import annotations
 
 import torch
 
-from arara.modulos.carbono_custo.fatores import CONSTRUCOES, fator_anuidade, fatores_de, por_m2
+from arara.modulos.carbono_custo.fatores import CONSTRUCOES, fator_anuidade, fatores_de, por_m2_construcao
 from arara.nucleo.contrato import Metrica, Modulo, registrar
 
 _OPERACIONAL = {"carbono_operacional", "carbono_total", "custo_operacional", "custo_ciclo_vida"}
@@ -45,6 +48,27 @@ def massa_estrutura(cena) -> torch.Tensor:
     return torch.tensor([float(s.massa()) for s in cena.estruturas], dtype=torch.float64)
 
 
+def carbono_por_m2(cena, f: dict) -> dict[str, torch.Tensor]:
+    """(V,) kgCO2e/m² de cada elemento, pela construção da variante na biblioteca de materiais
+    (4g5; padrão = construções brasileiras, as mesmas do térmico)."""
+    from arara.modulos.termico import rc
+    bib = rc._biblioteca()
+    n = cena.n
+    if not cena.variantes:
+        return {c: torch.zeros(n, dtype=torch.float64) for c in CONSTRUCOES}
+    memo, linhas = {}, []
+    for v in cena.variantes:
+        ids = dict(v.construcoes or {})
+        chave = tuple(sorted(ids.items()))
+        if chave not in memo:
+            memo[chave] = [por_m2_construcao(f, el, None if el == "vidro" else
+                                             bib.construcao(ids.get(el, bib.padroes[el])), bib)[1]
+                           for el in CONSTRUCOES]
+        linhas.append(memo[chave])
+    t = torch.tensor(linhas, dtype=torch.float64)
+    return {c: t[:, i] for i, c in enumerate(CONSTRUCOES)}
+
+
 class CarbonoCusto(Modulo):
     nome = "carbono_custo"
     depende_de = ("termico",)
@@ -69,8 +93,9 @@ class CarbonoCusto(Modulo):
         fator_aco = float(f["materiais"][f["estrutura"]["material"]]["kgco2e_kg"])
         incorporado = m_aco * fator_aco
         construcao = m_aco * float(f["custo"]["aco_kg"])
+        co2_m2 = carbono_por_m2(cena, f)
         for c in CONSTRUCOES:
-            incorporado = incorporado + a[c] * por_m2(f, c)[1]
+            incorporado = incorporado + a[c] * co2_m2[c]
             construcao = construcao + a[c] * float(f["custo"][c])
         piso = a["area_piso"]
 

@@ -288,10 +288,26 @@ class Config:
                 self.opcoes["vento"] = opcoes_vento(d["vento"])
             except ValueError as e:
                 raise pr.ErroProtocolo(str(e)) from None
+        # termico (4g5): zona bioclimática da NBR 15575 e abertura do ático (FT)
+        if d.get("termico") is not None:
+            from arara.nucleo import normas
+            t = d["termico"]
+            if not isinstance(t, dict) or set(t) - {"zona_bioclimatica", "h_ventilacao_atico_cm"}:
+                raise pr.ErroProtocolo("termico: use {'zona_bioclimatica': '1'…'8' ou '1R'…'6B', "
+                                       "'h_ventilacao_atico_cm': número}")
+            try:
+                normas.u_max_parede(str(t.get("zona_bioclimatica", normas.ZONA_PADRAO)), 0.5)
+                if t.get("h_ventilacao_atico_cm") is not None:
+                    float(t["h_ventilacao_atico_cm"])
+            except (ValueError, TypeError) as e:
+                raise pr.ErroProtocolo(f"termico: {e}") from None
+            self.opcoes["termico"] = dict(t)
         precisa_rosa = "vento" in (d.get("detalhes") or [])
         from arara.modulos.carbono_custo.modulo import SEM_CLIMA
+        from arara.modulos.termico.modulo import _CONSTR
         precisa_clima = any(not (c.startswith("estrutura.") or c.startswith("programa.") or
-                                 (c.startswith("carbono_custo.") and c.split(".")[1] in SEM_CLIMA))
+                                 (c.startswith("carbono_custo.") and c.split(".")[1] in SEM_CLIMA) or
+                                 (c.startswith("termico.") and c.split(".")[1] in _CONSTR))
                             for c in chaves) or bool(self.campos) or precisa_rosa
         self.clima, self.cache = servico.clima(d.get("epw")) if precisa_clima else (None, None)
         if self.cache is None:

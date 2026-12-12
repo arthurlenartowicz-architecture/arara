@@ -317,6 +317,11 @@ def geometria_de(g: dict, escala: float = 1.0, materiais: dict | None = None,
         e = estrutura_de(g["estrutura"], escala)
         return e, e
     if "malhas" in g:
+        if g.get("construcoes"):     # 4g5: construções desta geometria (gene), sobre as gerais
+            if not isinstance(g["construcoes"], dict):
+                raise ErroProtocolo("geometria.construcoes precisa ser {elemento: id}")
+            gerais = (materiais or {}).get("construcoes") or {}
+            materiais = {**(materiais or {}), "construcoes": {**gerais, **g["construcoes"]}}
         v = variante_de(g["malhas"], escala, materiais, fixas)
         return v, (variante_de(g["malhas"], escala, materiais) if fixas else v)
     raise ErroProtocolo("geometria precisa de 'malhas' ou 'estrutura'")

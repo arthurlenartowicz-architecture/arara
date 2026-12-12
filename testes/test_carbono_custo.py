@@ -31,6 +31,15 @@ VIDRO = 2 * 0.006 * 2500 * 1.44                                                 
 COBERTURA = 0.01 * 1120 * 0.43 + 0.05 * 43 * 3.29 + 0.1 * 1280 * 0.28 + 0.02 * 368 * 1.28  # 57,15
 PISO_SOLO = 0.05 * 43 * 3.29 + 0.2 * 2240 * 0.103                                          # 53,22
 PISO_INTERNO = 0.02 * 368 * 1.28 + 0.1 * 1280 * 0.28                                       # 45,26
+# 4g5: padrão = construções brasileiras da biblioteca (massa × fator, fatores.json "biblioteca")
+#   parede bloco cerâmico 9: argamassa 2 × 0,025 × 2000 = 100 kg × 0,34; cerâmica (CT do núcleo
+#   145 − 100 = 45 kJ/m²K) 45/0,92 kg × 0,17
+BR_PAREDE = 100 * 0.34 + 45 / 0.92 * 0.17                                                 # 42,32
+BR_COBERTURA = 0.01 * 2000 * 0.17 + 0.10 * 2200 * 0.12                                    # 29,8
+BR_PISO_SOLO = 0.10 * 2200 * 0.12 + 0.03 * 2000 * 0.34 + 0.01 * 2000 * 0.17               # 50,2
+BR_PISO_INTERNO = 0.045 * 2000 * 0.34 + 0.10 * 2200 * 0.12 + 0.01 * 2000 * 0.17           # 60,4
+HB = {"parede": "honeybee_parede", "cobertura": "honeybee_cobertura",
+      "piso_solo": "honeybee_piso_solo", "piso_interno": "honeybee_piso_interno"}
 ANUIDADE_50_4 = 21.482185   # Σ_{t=1..50} 1,04^−t (tabela de matemática financeira)
 TOL = 1e-9
 
@@ -38,6 +47,12 @@ TOL = 1e-9
 def _cena(variantes=(), estruturas=None, opcoes=None):
     return CenaLote(variantes=list(variantes), clima=None, estruturas=estruturas, device="cpu",
                     opcoes=opcoes or {})
+
+
+def hb(v):
+    """Variante com as construções genéricas do Honeybee (as camadas da 4d)."""
+    v.construcoes = dict(HB)
+    return v
 
 
 def _avaliar(cena, mets, consumo=None):
@@ -60,7 +75,7 @@ def test_camadas_iguais_as_do_termico():
 
 def test_caixa_conta_a_mao():
     """Sala 6×8×3, janela N 40%: parede 84 − 7,2 m², vidro 7,2, cobertura 48, piso 48."""
-    r = _avaliar(_cena([predio(), predio(rotacao_graus=30)]),
+    r = _avaliar(_cena([hb(predio()), hb(predio(rotacao_graus=30))]),
                  {"carbono_incorporado", "carbono_incorporado_m2", "custo_construcao",
                   "custo_construcao_m2"})
     co2 = 76.8 * PAREDE + 7.2 * VIDRO + 48 * COBERTURA + 48 * PISO_SOLO
@@ -74,13 +89,13 @@ def test_caixa_conta_a_mao():
 
 def test_laje_interna_conta_uma_vez():
     """Um piso a meia altura (laje) soma 48 m² × piso interno, e a área de piso dobra."""
-    v = predio()
+    v = hb(predio())
     lv, lf = retangulo(0, 0, 6, 8, z=1.5)
     n = v.vertices.shape[0]
     v2 = Variante(torch.cat([v.vertices, lv]), torch.cat([v.faces, lf + n]),
                   torch.cat([v.rotulos, torch.full((2,), CODIGO["piso"])]),
                   torch.cat([v.refletancia, torch.full((2,), 0.2)]),
-                  torch.cat([v.transmitancia, torch.zeros(2)]))
+                  torch.cat([v.transmitancia, torch.zeros(2)]), construcoes=dict(HB))
     r = _avaliar(_cena([v, v2]), {"carbono_incorporado", "carbono_incorporado_m2"})
     assert (r["carbono_incorporado"][1] - r["carbono_incorporado"][0]).item() == \
         pytest.approx(48 * PISO_INTERNO, rel=TOL)
@@ -106,7 +121,7 @@ def test_trelica_massa_vezes_fator():
 def test_operacao_e_ciclo_de_vida():
     """Consumo dado (kWh/ano): 0,0385 kgCO2e/kWh, R$ 0,85/kWh, 50 anos a 4%."""
     consumo = [5000.0, 12000.0]
-    r = _avaliar(_cena([predio(), predio()]), set(modulo("carbono_custo").metricas), consumo)
+    r = _avaliar(_cena([hb(predio()), hb(predio())]), set(modulo("carbono_custo").metricas), consumo)
     co2 = 76.8 * PAREDE + 7.2 * VIDRO + 48 * COBERTURA + 48 * PISO_SOLO
     custo = 76.8 * 250 + 7.2 * 1200 + 48 * 350 + 48 * 200
     for i, c in enumerate(consumo):
@@ -116,7 +131,7 @@ def test_operacao_e_ciclo_de_vida():
         assert r["custo_ciclo_vida"][i].item() == pytest.approx(custo + ANUIDADE_50_4 * c * 0.85,
                                                                  rel=1e-6)
     # sem desconto: ciclo de vida = construção + N × operação
-    r = _avaliar(_cena([predio()], opcoes={"carbono_custo": {"taxa_desconto": 0, "anos": 10}}),
+    r = _avaliar(_cena([hb(predio())], opcoes={"carbono_custo": {"taxa_desconto": 0, "anos": 10}}),
                  {"custo_ciclo_vida", "carbono_total"}, [1000.0])
     assert r["custo_ciclo_vida"][0].item() == pytest.approx(custo + 10 * 850, rel=TOL)
     assert r["carbono_total"][0].item() == pytest.approx(co2 + 10 * 38.5, rel=TOL)
@@ -132,7 +147,7 @@ def test_trocas_do_usuario(tmp_path):
     assert f["anos"] == 30 and f["custo"]["parede"] == 100
     assert por_m2(f, "parede") == pytest.approx((50.0, 25.0))
     assert f["materiais"]["vidro"]["kgco2e_kg"] == 1.44       # o resto continua o padrão
-    r = _avaliar(_cena([predio()], opcoes={"carbono_custo": {"arquivo": str(arq)}}),
+    r = _avaliar(_cena([hb(predio())], opcoes={"carbono_custo": {"arquivo": str(arq)}}),
                  {"carbono_incorporado"})
     assert r["carbono_incorporado"][0].item() == pytest.approx(
         76.8 * 25 + 7.2 * VIDRO + 48 * COBERTURA + 48 * PISO_SOLO, rel=TOL)
@@ -141,6 +156,53 @@ def test_trocas_do_usuario(tmp_path):
         with pytest.raises(ValueError):
             fatores_de(ruim)
     assert fatores_de(None) == fatores_de({})
+
+
+def test_padrao_e_a_biblioteca_brasileira():
+    """4g5: sem escolha, as mesmas construções brasileiras do térmico, à mão (massa × fator)."""
+    co2 = 76.8 * BR_PAREDE + 7.2 * VIDRO + 48 * BR_COBERTURA + 48 * BR_PISO_SOLO
+    r = _avaliar(_cena([predio()]), {"carbono_incorporado"})
+    assert r["carbono_incorporado"][0].item() == pytest.approx(co2, rel=1e-9)
+    # laje interna: + 48 m² × piso interno brasileiro
+    v = predio()
+    lv, lf = retangulo(0, 0, 6, 8, z=1.5)
+    n = v.vertices.shape[0]
+    v2 = Variante(torch.cat([v.vertices, lv]), torch.cat([v.faces, lf + n]),
+                  torch.cat([v.rotulos, torch.full((2,), CODIGO["piso"])]),
+                  torch.cat([v.refletancia, torch.full((2,), 0.2)]),
+                  torch.cat([v.transmitancia, torch.zeros(2)]))
+    r = _avaliar(_cena([v, v2]), {"carbono_incorporado"})
+    assert (r["carbono_incorporado"][1] - r["carbono_incorporado"][0]).item() == \
+        pytest.approx(48 * BR_PISO_INTERNO, rel=1e-9)
+
+
+def test_construcao_por_variante_muda_o_carbono():
+    """Gene de construção: drywall com lã (gesso 2 × 0,0125 × 750 × 0,39 + lã 0,05 × 50 × 1,35)
+    no lugar do bloco; mistura de variantes no mesmo lote."""
+    dw = 2 * 0.0125 * 750 * 0.39 + 0.05 * 50 * 1.35
+    a, b = predio(), predio()
+    b.construcoes = {"parede": "parede_drywall_la"}
+    r = _avaliar(_cena([a, b, hb(predio())]), {"carbono_incorporado"})["carbono_incorporado"]
+    assert (r[0] - r[1]).item() == pytest.approx(76.8 * (BR_PAREDE - dw), rel=1e-9)
+    assert r[2].item() == pytest.approx(76.8 * PAREDE + 7.2 * VIDRO + 48 * COBERTURA + 48 * PISO_SOLO,
+                                        rel=TOL)
+    # material sem fator (ASHRAE) dá erro claro; com o fator nas opções, passa
+    c = predio()
+    c.construcoes = {"parede": "parede_tijolo_macico"}
+    _avaliar(_cena([c]), {"carbono_incorporado"})
+    d = predio()
+    d.construcoes = {"parede": "ashrae_heavy_exterior_wall"}
+    with pytest.raises(ValueError, match="fator de carbono"):
+        _avaliar(_cena([d]), {"carbono_incorporado"})
+
+
+def test_arquivo_copiado_do_padrao_nao_troca_construcoes(tmp_path):
+    """Um fatores.json copiado sem mudar as camadas não desliga a biblioteca."""
+    arq = tmp_path / "copia.json"
+    arq.write_text(json.dumps(padrao()), encoding="utf-8")
+    assert fatores_de({"arquivo": str(arq)})["_trocadas"] == []
+    assert fatores_de({"construcoes": {"parede": [["madeira", 0.1, 500]]},
+                       "materiais": {"madeira": {"kgco2e_kg": 0.5}}})["_trocadas"] == ["parede"]
 
 
 def test_incorporado_nao_roda_o_termico():

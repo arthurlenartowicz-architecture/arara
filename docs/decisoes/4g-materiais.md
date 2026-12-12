@@ -238,3 +238,38 @@ Ordem sugerida: 4g1 → 4g2 → 4g5 (já dá para otimizar material no TCC) → 
   leve_A 1,23 → 0,63 (−7,2% → −2,7%); leve_B 0,54 =. Casos B não têm piso interno.
 - Não adotado (não aprovado): subpassos de 10 min com saída média da hora e θ_e interpolada
   como o E+; melhora 0,05–0,15 de rms em todos os casos.
+
+## 9. 4g5 (otimização e normas), feito na noite de 2026-12-12
+
+- **Métricas novas no termico** (sem clima, sem GPU; `Termico._construcoes`): `u_parede`,
+  `ct_parede` (pela NBR 15575-4: sem o lado de fora de um isolante com λ ≤ 0,065 e R > 0,5),
+  `atraso_parede`, `alfa_parede`, `u_cobertura`, `alfa_cobertura`, `u_vidro`,
+  `nbr15575_simplificado` (1/0) e `nbr15575_folga` (menor folga relativa; usar como restrição ≥ 0).
+  Zona em `opcoes.termico.zona_bioclimatica` (padrão "1" = Curitiba; aceita 1–8 de 2005 e
+  1R…6B de 2024) e `h_ventilacao_atico_cm` (FT). No protocolo: campo `"termico"` (acréscimo).
+- **Norma** (`nucleo/normas.py`): parede U ≤ 2,7 (zonas 1–2) ou 3,7/2,5 conforme α ≤/> 0,6;
+  CT ≥ 130 (zonas 1–7); cobertura U ≤ 2,3 (1–2), 2,3/1,5 por α (3–6), × FT com α 0,4 (7–8).
+  Fontes: projetos de emenda 1 da NBR 15575-4/-5 (LabEEE, 2020–21) e resumo da emenda de
+  12/2025 (12 zonas da NBR 15220-3:2024). **A conferir no texto publicado da ABNT.**
+  Conferência manual em 2 casos (`testes/test_normas.py`).
+- **Gene de construção**: o gerador nativo `predio` ganhou os categóricos `construcao_parede`,
+  `construcao_cobertura`, `construcao_piso_solo`, `construcao_piso_interno` e `vidro`
+  ("padrao" + ids da biblioteca; as ASHRAE ficam fora do gene por não terem α nem fator de
+  carbono). Modo GH: `"construcoes"` opcional em cada geometria, sobre `materiais.construcoes`.
+  O painel já mostra categóricos (4f5); escolher só algumas opções fica para a 4g6.
+- **Carbono pela biblioteca**: `carbono_custo` usa a construção de cada variante (padrão =
+  brasileiras, as mesmas do térmico): massa de cada material (`Construcao.massas`, média por
+  área das seções; o equivalente preserva a massa) × fator (`fatores.json`, seção
+  `biblioteca`: por id do material, senão pela categoria). Fontes: Tavares & Bragança (2016,
+  índices brasileiros: argamassa 0,34, cerâmica 0,17, concreto 0,12, fibrocimento 0,72,
+  madeira 0,11, vidro 0,99, plásticos 5,02, aço 2,73, alumínio 10,19) e ICE (resumo da v4.1)
+  onde não há dado brasileiro (placa de gesso 0,39, lãs 1,28/1,35, EPS 3,29, XPS, PU, OSB,
+  compensado, betume). Vidro, construções honeybee_* e elementos trocados pelo usuário
+  continuam nas camadas de `construcoes` (resultado igual à 4d). Material sem fator → erro
+  claro. **Muda o padrão do carbono incorporado** (antes Honeybee): sala 6 × 8 × 3 m,
+  parede 87,8 → 42,3 kgCO2e/m², cobertura 57,2 → 29,8, piso no solo 53,2 → 50,2.
+  Pendentes: o vidro da biblioteca não tem camadas (carbono do vidro fica o duplo 6 mm);
+  custo continua por elemento (R$/m², ordem de grandeza), não por construção; o aço da
+  estrutura segue o ICE (1,55) e o da biblioteca o índice brasileiro (2,73).
+- **Otimizador**: teste de resposta conhecida (mínimo carbono com a NBR 15575 atendida, GA
+  contra a enumeração das 22 × 17 combinações) em `testes/test_genes_construcao.py`.
