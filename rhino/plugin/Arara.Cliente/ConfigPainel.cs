@@ -61,6 +61,24 @@ namespace Arara.Cliente
         bool? Sim(string secao, string chave) => Valor(secao, chave) is JsonValue jv && jv.TryGetValue<bool>(out var b) ? b : (bool?)null;
         static string F(double x) => x.ToString("R", Inv);
 
+        // ------------------------------------------------------------ 4g6: aba Materiais
+        /// <summary>Seção "materiais": {"construcoes": {elemento: id}, "acabamentos": {rótulo: id}} → linhas
+        /// "construcao_parede = id" e "acabamento_entorno = id" (as mesmas do painel opcoes; vale para todo o
+        /// edifício; o que estiver marcado em cada objeto, na etiqueta, manda sobre isto).</summary>
+        public List<string> LinhasMateriais()
+        {
+            var l = new List<string>();
+            if (Valor("materiais", "construcoes") is JsonObject c)
+                foreach (var kv in c.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+                    if (Biblioteca.Elementos.Contains(kv.Key) && J.Texto(kv.Value) is string id && id.Trim() != "")
+                        l.Add(Biblioteca.Linha(kv.Key, id));
+            if (Valor("materiais", "acabamentos") is JsonObject a)
+                foreach (var kv in a.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+                    if (Etiquetas.Valido(kv.Key) && J.Texto(kv.Value) is string id && id.Trim() != "")
+                        l.Add(Biblioteca.LinhaAcabamento(kv.Key, id));
+            return l;
+        }
+
         // ------------------------------------------------------------ como o painel opcoes do GH
         /// <summary>Linhas "chave = valor" equivalentes ao painel opcoes de um componente de análise:
         /// gerais (porta, malha, caso, raiz), as do módulo e, por último, o texto livre (que manda).</summary>
@@ -77,6 +95,7 @@ namespace Arara.Cliente
                 foreach (var kv in mat.OrderBy(kv => kv.Key, StringComparer.Ordinal))
                     if ((kv.Key.StartsWith("rho_") || kv.Key == "tau_vidro") && kv.Value is JsonValue v && v.TryGetValue<double>(out var x))
                         Add(kv.Key, F(x));
+            if (modulo != "estrutura" && modulo != "programa") l.AddRange(LinhasMateriais());   // 4g6: aba Materiais
             switch (modulo)
             {
                 case "carbono_custo":
@@ -271,6 +290,11 @@ namespace Arara.Cliente
     {
         public const string Rotulo = "arara.rotulo";
         public const string Ambiente = "arara.ambiente";
+        /// <summary>4g6: construção da biblioteca só deste objeto, uma chave por elemento ("arara.construcao.parede"
+        /// vale nas faces de fachada, "arara.construcao.cobertura" nas de cobertura; um objeto "automático" pode ter
+        /// as duas), e o acabamento (pele) do objeto.</summary>
+        public static string Construcao(string elemento) => "arara.construcao." + elemento;
+        public const string Acabamento = "arara.acabamento";
         /// <summary>Chave antiga (antes do nome Arara: "otimiza.rotulo", "otimiza.ambiente"), ainda lida.</summary>
         public static string Antiga(string chave) => chave.StartsWith("arara.") ? "otimiza." + chave.Substring(6) : chave;
         public static readonly string[] Edificio = { "automatico", "fachada", "vidro", "cobertura", "piso", "interno" };

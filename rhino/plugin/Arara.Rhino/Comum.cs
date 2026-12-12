@@ -22,6 +22,22 @@ namespace Arara.Plugin
         public override string ToString() => "Ambiente " + Nome;
     }
 
+    /// <summary>4g6: superfície com construção da biblioteca só dela (fachada ou cobertura, 4g3) e/ou acabamento
+    /// (pele; o do chão do entorno entra no UTCI, 4g4). Geometria intacta; vira um item próprio da malha do rótulo.</summary>
+    public sealed class Pele
+    {
+        public GeometryBase Geometria { get; }
+        public string? Construcao { get; }
+        public string? Acabamento { get; }
+        public Pele(GeometryBase geometria, string? construcao, string? acabamento)
+        {
+            Geometria = geometria;
+            Construcao = string.IsNullOrWhiteSpace(construcao) ? null : construcao!.Trim();
+            Acabamento = string.IsNullOrWhiteSpace(acabamento) ? null : acabamento!.Trim();
+        }
+        public override string ToString() => "Pele " + (Construcao ?? "—") + (Acabamento != null ? " · " + Acabamento : "");
+    }
+
     public static class Unidades
     {
         public static double ParaMetro(RhinoDoc? doc = null) =>

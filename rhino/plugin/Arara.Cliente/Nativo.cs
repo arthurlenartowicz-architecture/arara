@@ -40,7 +40,7 @@ namespace Arara.Cliente
         }
 
         // ------------------------------------------------------------ painel do Rhino
-        /// <summary>Linhas da tabela: [{id, nome, tipo, min, max, casas, valor, usar, opcoes?, descricao}].
+        /// <summary>Linhas da tabela: [{id, nome, tipo, min, max, casas, valor, usar, opcoes?, todas?, descricao}].
         /// Sem nada salvo: genoma = `genoma_padrao` do catálogo, faixas e valores = os do catálogo.</summary>
         public static JsonArray Genes(JsonObject? catalogoGerador, JsonArray? salvos)
         {
@@ -60,7 +60,14 @@ namespace Arara.Cliente
                     ["valor"] = (s?["valor"] ?? p["padrao"])?.DeepClone(),
                 };
                 if (tipo == "categorico")
-                    g["opcoes"] = p["opcoes"]?.DeepClone();
+                {
+                    // 4g6: o otimizador pode usar só parte das opções (ex.: 3 paredes da biblioteca); "todas" = as do catálogo
+                    var todas = (p["opcoes"] as JsonArray ?? new JsonArray()).Select(J.Texto).Where(x => x != null).ToList();
+                    var escolhidas = (s?["opcoes"] as JsonArray)?.Select(J.Texto).Where(x => x != null && todas.Contains(x)).ToHashSet();
+                    g["todas"] = new JsonArray(todas.Select(x => (JsonNode)JsonValue.Create(x)!).ToArray());
+                    g["opcoes"] = new JsonArray(todas.Where(x => escolhidas == null || escolhidas.Count == 0 || escolhidas.Contains(x))
+                                                     .Select(x => (JsonNode)JsonValue.Create(x)!).ToArray());
+                }
                 else
                 {
                     g["min"] = J.Num(s?["min"], J.Num(p["minimo"]));
@@ -79,7 +86,7 @@ namespace Arara.Cliente
             var l = new JsonArray((salvos ?? new JsonArray()).OfType<JsonObject>()
                 .Where(s => J.Texto(s["nome"]) != nome).Select(s => s.DeepClone()).ToArray());
             var n = new JsonObject { ["nome"] = nome };
-            foreach (var k in new[] { "usar", "min", "max", "valor" })
+            foreach (var k in new[] { "usar", "min", "max", "valor", "opcoes" })
                 if (gene[k] != null) n[k] = gene[k]!.DeepClone();
             l.Add(n);
             return l;
@@ -101,6 +108,8 @@ namespace Arara.Cliente
                 }
                 if (tipo == "categorico")
                 {
+                    if ((g["opcoes"] as JsonArray)?.Count < 2)
+                        throw new ArgumentException(nome + ": escolha pelo menos 2 opções (ou desmarque e deixe um valor fixo)");
                     par.Add(new JsonObject { ["nome"] = nome, ["tipo"] = tipo, ["opcoes"] = g["opcoes"]?.DeepClone() });
                     continue;
                 }

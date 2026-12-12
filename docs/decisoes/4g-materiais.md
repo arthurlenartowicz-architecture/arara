@@ -389,3 +389,42 @@ Ordem sugerida: 4g1 → 4g2 → 4g5 (já dá para otimizar material no TCC) → 
 - Testes: os 9 arquivos afetados, 59 passam em 47 s. Suíte completa: 409 passam, 3 xfail, em
   ~7 min 7 s (a única falha da 1ª rodada era o print do test_termico_rc; depois da troca os 20
   testes desse arquivo passam, com os mesmos números da 10.1).
+
+## 12. 4g6 — interface dos materiais (2026-12-12; código pronto, falta compilar e conferir no Rhino)
+
+- **Servidor** (acréscimo ao v1): `GET /materiais` (`servidor/biblioteca.py`) = a biblioteca resumida
+  para a interface: construções por elemento (U, CT, Rt, atraso NBR e ISO, amortecimento, α, FSo,
+  espessura e as camadas da seção de maior área, de fora para dentro, com a categoria de cada material),
+  vidros (U, FS, τ e ρ visíveis), acabamentos (α, ε, ρ do chão), padrões. Tudo calculado pela mesma
+  `nucleo/materiais.py` do térmico: a interface só mostra. Grupos: brasileiras (padrão) primeiro, depois
+  Honeybee e ASHRAE; vidros do CB3E primeiro; acabamentos do chão primeiro.
+- **Gene com parte das opções**: um categórico do genoma pode trazer só algumas opções do catálogo
+  (ex.: 3 paredes); o `Gerador` recusa opção que o catálogo não tem. No painel (modo nativo), "k de N"
+  abre a lista para marcar; menos de 2 marcadas com o parâmetro ligado = erro claro.
+- **Escolha do edifício todo**: seção `materiais` da config do painel (`construcoes` {elemento: id},
+  `acabamentos` {rótulo: id}) → linhas `construcao_<elemento> = id` e `acabamento_<rótulo> = id` (as
+  mesmas do painel opcoes do GH; `Opcoes.Materiais` as leva a `materiais.construcoes` e
+  `materiais[rótulo].acabamento`). Vale para todos os módulos menos estrutura e programa, e para o
+  modo nativo.
+- **Por objeto** (UserText, como os rótulos; geometria intacta, Ctrl+Z desfaz):
+  `arara.construcao.parede`, `arara.construcao.cobertura` (uma chave por elemento: um objeto
+  "automático" pode ter as duas) e `arara.acabamento`. Comandos `-AraraConstrucao <parede|cobertura>
+  <id|nenhum>` e `-AraraAcabamento <id|nenhum>` (botões "Aplicar/Tirar da seleção"). A cena vira
+  `Pele` (geometria + construção + acabamento) e a malha do rótulo ganha um item por par
+  (construção, acabamento), com os campos da 4g3/4g4. Construção só em fachada/cobertura (o protocolo
+  só aceita lá); pisos e vidro só para o edifício todo (o RC tem um piso por zona).
+- **Aba Materiais** (`web/painel.js`, cor tijolo `#A65E46`): "o edifício usa" (escolha e nº de objetos
+  por etiqueta), lista por elemento com busca, miniatura (corte das camadas, cor pela categoria; vidro
+  pela τ; acabamento em cinza pela refletância), U/CT/atraso, detalhe com as propriedades e a tabela
+  das camadas, "Usar em todo o edifício", "Voltar ao padrão", "Aplicar/Tirar da seleção" e
+  "⌖ n objetos" (seleciona no Rhino). Busca o catálogo ao abrir (liga o servidor se preciso).
+- **Grasshopper**: componente **Construção** (Arara → Cena): elemento + id → linha opcoes, U, CT,
+  atraso, resumo e a lista de ids; com geometria, sai `Pele` para as entradas do Edifício/Entorno
+  (encadeia: parede de um, acabamento de outro). `-AraraAjuste` aceita chave com ponto
+  (`materiais construcoes.parede <id>`).
+- **Validação**: `testes/test_materiais_interface.py` (rota; valores = biblioteca; as camadas mostradas
+  fecham o U pela NBR 15220-2 em todas as construções de uma seção; gene com parte das opções) e o
+  bloco 4g6 do `test_cliente_cs.py` (painel → pedido → servidor: `termico.u_parede` = U do catálogo;
+  linhas opcoes; genes com subconjunto). Conferência no Rhino: `rhino/grasshopper/conferir_materiais.py`
+  + `scripts/conferir_materiais.py` (hash da geometria; itens por objeto com as áreas à mão; U, α e CT
+  da parede = média pela área das três construções; o acabamento por objeto muda o UTCI).

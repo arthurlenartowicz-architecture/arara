@@ -148,6 +148,15 @@ class Gerador:
             if n not in self.desc:
                 raise pr.ErroProtocolo(f"o gerador {nome!r} não tem o parâmetro {n!r} "
                                        f"(tem: {list(self.desc)})")
+        for p in (espaco.parametros if espaco is not None else []):
+            # 4g6: um categórico do genoma pode usar só parte das opções do catálogo (o painel
+            # deixa escolher quais construções entram), nunca uma opção que o catálogo não tem
+            opc = self.desc[p.nome].get("opcoes")
+            if opc is not None and hasattr(p, "opcoes"):
+                fora = [str(o) for o in p.opcoes if str(o) not in opc]
+                if fora:
+                    raise pr.ErroProtocolo(f"{p.nome}: {fora} não são opções do gerador {nome!r} "
+                                           f"(há {opc})")
         self.valores = {n: d["padrao"] for n, d in self.desc.items()}
         self.valores.update({n: _valor(self.desc[n], v) for n, v in fixos.items()})
         self.rho, self.tau = pr.materiais_de(materiais)

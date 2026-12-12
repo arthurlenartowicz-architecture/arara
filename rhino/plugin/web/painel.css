@@ -15,6 +15,7 @@
   --tema: #1E1E1E;
   --t-cena: #8C8A85; --t-sol_luz: #F0B400; --t-termico: #E0782F; --t-carbono_custo: #3E8E5E;
   --t-programa: #2E5EAA; --t-estrutura: #6D5F8A; --t-otimizacao: #E30613; --t-vento: #5BA3B5;
+  --t-materiais: #A65E46;   /* 4g6: tijolo */
   /* Mundial (Adobe Fonts, ativada no Creative Cloud); sem ela, Helvetica/Arial */
   --fonte: "Mundial", "Helvetica Neue", Helvetica, Arial, sans-serif;
   --trilho: 56px;
@@ -207,3 +208,7 @@ tr.total td { border-bottom: 0; font-weight: 700; }
 .rosa { margin-top: 10px; }
 .legenda-rosa { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11px; color: var(--cinza); margin-top: 4px; }
 .legenda-rosa .amostra { display: inline-block; width: 9px; height: 9px; margin-right: 4px; vertical-align: -1px; }
+
+/* ------------------------------------------------------------------ 4g6: aba Materiais */
+.btn.destaque { background: var(--vermelho); border-color: var(--vermelho); color: #fff; }
+.btn.destaque:hover { background: #c00511; }

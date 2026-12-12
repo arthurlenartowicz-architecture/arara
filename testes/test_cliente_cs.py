@@ -315,3 +315,28 @@ def test_cliente_cs_contra_servidor(programa, servidor, tmp_path):
     assert nt["ida_volta"]["gerador"] == "predio" and len(nt["ida_volta"]["nativo"]) == 3
     assert nt["antiga"] == "gh"
     assert any("trabalhador" in x for x in nt["trabalhador_nativo"])
+
+    # ---- 4g6 · biblioteca na interface (aba Materiais e componente Construção)
+    from arara.nucleo.materiais import Biblioteca
+    from arara.servidor.geradores import CATALOGO, Gerador
+    bib = Biblioteca.carregar()
+    mt = rel["materiais"]
+    assert mt["padrao_parede"] == "parede_bloco_ceramico_9"
+    u_conc = bib.construcao("parede_concreto_10").transmitancia()
+    assert mt["u_catalogo"] == pytest.approx(u_conc, rel=1e-12)
+    assert mt["linhas"] == ["construcao_parede = parede_concreto_10", "acabamento_entorno = grama"]
+    assert mt["linhas_estrutura"] == []
+    assert mt["pedido_materiais"] == {"construcoes": {"parede": "parede_concreto_10"}, "entorno": {"acabamento": "grama"}}
+    # o servidor usou a construção escolhida no painel: U da parede = o do catálogo; cobertura = o padrão
+    assert mt["valores"]["termico.u_parede"][0] == pytest.approx(u_conc, rel=1e-5)
+    assert mt["valores"]["termico.u_cobertura"][0] == pytest.approx(bib.padrao("cobertura").transmitancia(), rel=1e-5)
+    assert mt["opcoes"] == {"construcoes": {"parede": "parede_concreto_10", "vidro": "vidro_simples_incolor_6"},
+                            "entorno": {"acabamento": "grama"}}
+    todas = next(p_ for p_ in CATALOGO["predio"]["parametros"] if p_["nome"] == "construcao_parede")["opcoes"]
+    assert mt["gene_opcoes"] == ["padrao", "parede_concreto_10"] and mt["gene_todas"] == len(todas)
+    assert mt["gene_parametro"] == {"nome": "construcao_parede", "tipo": "categorico",
+                                    "opcoes": ["padrao", "parede_concreto_10"]}
+    Gerador("predio", espaco=pr.espaco_de([mt["gene_parametro"]]))        # o servidor aceita a escolha
+    assert mt["erros"] == 2
+    assert mt["resumo"][0] == "Parede de concreto maciço 10 cm" and any(x.startswith("U = ") for x in mt["resumo"])
+    assert mt["achar_nada"] and mt["acabamento"] == 0.25

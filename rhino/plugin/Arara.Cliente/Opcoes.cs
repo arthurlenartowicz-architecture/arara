@@ -48,7 +48,9 @@ namespace Arara.Cliente
             return new[] { "sim", "s", "true", "1", "yes", "verdadeiro" }.Contains(v.Trim().ToLowerInvariant());
         }
 
-        /// <summary>rho_&lt;rótulo&gt; e tau_vidro → {"fachada": {"rho": 0.5}, "vidro": {"tau": 0.64}}.</summary>
+        /// <summary>rho_&lt;rótulo&gt; e tau_vidro → {"fachada": {"rho": 0.5}, "vidro": {"tau": 0.64}}.
+        /// 4g6: construcao_&lt;elemento&gt; = id → {"construcoes": {"parede": id}} (parede, cobertura, piso_solo,
+        /// piso_interno, vidro) e acabamento_&lt;rótulo&gt; = id → {"entorno": {"acabamento": id}}. O servidor valida os ids.</summary>
         public JsonObject Materiais()
         {
             var mat = new JsonObject();
@@ -66,6 +68,14 @@ namespace Arara.Cliente
             }
             if (d.TryGetValue("tau_vidro", out var t))
                 De("vidro")["tau"] = double.Parse(t, CultureInfo.InvariantCulture);
+            foreach (var kv in d.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+            {
+                if (kv.Value.Trim() == "") continue;
+                if (kv.Key.StartsWith("construcao_") && Biblioteca.Elementos.Contains(kv.Key.Substring(11)))
+                    De("construcoes")[kv.Key.Substring(11)] = kv.Value.Trim();
+                else if (kv.Key.StartsWith("acabamento_") && kv.Key.Length > 11)
+                    De(kv.Key.Substring(11))["acabamento"] = kv.Value.Trim();
+            }
             return mat;
         }
 

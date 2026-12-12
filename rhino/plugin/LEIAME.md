@@ -189,6 +189,11 @@ Instalar (uma vez): com o Rhino aberto, arraste `rhino\plugin\bin\Arara.Rhino.rh
   desfaz. **Automático** separa as faces de um sólido pela normal (parede entre 60° e 130° do zênite,
   acima cobertura, abaixo piso). A cena é lida pelas etiquetas: objetos escondidos, trancados ou em layer
   desligada continuam nela. EPW e local; "mostrar os rótulos na vista".
+- **Materiais** (4g6): a biblioteca (construções brasileiras, Honeybee e ASHRAE; vidros; acabamentos) com
+  busca, miniatura do corte e U, CT e atraso calculados pelo servidor. **Usar em todo o edifício** vale
+  para todo o prédio (parede, cobertura, pisos, vidro; chão do entorno); **Aplicar à seleção** põe a
+  construção só nos objetos escolhidos (UserText `arara.construcao.parede`/`.cobertura`, só fachada e
+  cobertura) ou o acabamento (`arara.acabamento`, ex.: grama aqui, asfalto ali no entorno). Ctrl+Z desfaz.
 - **Uma aba por módulo**: métricas, precisão, materiais (`rho_*`, `tau_vidro`), campo, mín./máx., paleta
   (as do componente Cores), faixas, inverter, cores próprias, opções avançadas (`chave = valor`, como o
   painel opcoes), **Calcular** (em segundo plano), "recalcular ao mudar a cena", resultado e a malha
@@ -217,7 +222,7 @@ Instalar (uma vez): com o Rhino aberto, arraste `rhino\plugin\bin\Arara.Rhino.rh
   Ctrl+Z tira). A configuração fica no `.3dm`; o resultado em `resultados/nativo/`.
 
 Comandos (também para scripts): `Arara` (abre o painel), `-AraraRotulo <rótulo|nenhum>`,
-`-AraraAmbiente <uso|nenhum>`, `-AraraCalcular <módulo>`, `-AraraAjuste <seção> <chave> <valor>`,
+`-AraraAmbiente <uso|nenhum>`, (4g6) `-AraraConstrucao <parede|cobertura> <id|nenhum>`, `-AraraAcabamento <id|nenhum>`, `-AraraCalcular <módulo>`, `-AraraAjuste <seção> <chave> <valor>`,
 `-AraraCena <caso> <arquivo>` (grava a cena lida), `AraraLimpar` e (4f5) `-AraraNativo <ação>`:
 `modo gh|nativo`, `gerador predio|trelica`, `config <arquivo.json>`, `pedido` (grava o `/iniciar` em
 `resultados/nativo/pedido_painel.json`), `iniciar` (espera o fim), `mostrar <i>`, `criar <i>`, `limpar`.
@@ -234,3 +239,9 @@ Conferência do modo nativo (4f5): num arquivo novo (metros), `_-RunPythonScript
 `rhino/grasshopper/conferir_nativo.py` (roteiro no arquivo: painel nativo, mostrar, Criar no Rhino, sala do
 GH com os mesmos genomas e o componente Otimizar nos dois modos, com tempos). Depois:
 `.venv\Scripts\python.exe scripts\conferir_nativo.py` (precisa dizer TUDO CERTO).
+
+Conferência da aba Materiais (4g6): num arquivo novo (metros), `_-RunPythonScript` em
+`rhino/grasshopper/conferir_materiais.py`; depois `.venv\Scripts\python.exe scripts\conferir_materiais.py`
+(precisa dizer TUDO CERTO). Componente **Construção** (Arara → Cena): elemento (parede, cobertura,
+piso_solo, piso_interno, vidro, acabamento) e id → linha para o painel opcoes, U, CT, atraso e os ids; com
+geometria, a mesma geometria com a construção só dela, para o Edifício (ou o acabamento, para o Entorno).

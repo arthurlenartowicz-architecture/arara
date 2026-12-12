@@ -24,17 +24,17 @@ Onde fica cada coisa. Leia só a parte que interessa à tarefa; os porquês de c
 | `modulos/programa/` | `necessidades.py` (programa.json), `modulo` (índices, adjacências, `detalhes_programa`) |
 | `otimizacao/otimizador.py` | `otimizar`, `Sessao` (ask/tell), GA, CMA-ES, NSGA-II/III, RVEA, `Resultado` |
 | `otimizacao/pareto.py`, `progresso.py` | frente, hipervolume, clusters, `exportar`; progresso por geração |
-| `servidor/` | `protocolo.py` (JSON ↔ objetos, v1), `servico.py` (fila, thread da GPU, `/avaliar`, `/gerar`), `rede.py` (HTTP 127.0.0.1:8765), `geradores.py` (4f5: catálogo e `Gerador` nativo, prédio e treliça) |
+| `servidor/` | `protocolo.py` (JSON ↔ objetos, v1), `servico.py` (fila, thread da GPU, `/avaliar`, `/gerar`), `rede.py` (HTTP 127.0.0.1:8765), `geradores.py` (4f5: catálogo e `Gerador` nativo, prédio e treliça), `biblioteca.py` (4g6: `GET /materiais`; teste `testes/test_materiais_interface.py`) |
 
 Rodar o servidor: `.venv\Scripts\python.exe -m arara.servidor` (com `PYTHONPATH=src`; o Rhino sobe sozinho).
 
 ## Rhino / Grasshopper (`rhino/`)
 | pasta | o que faz |
 |---|---|
-| `plugin/Arara.Cliente/` | C# sem Rhino: protocolo (`Cliente.cs`), `Ciclo.cs` (laço da otimização), `Opcoes`, `Configuracao` (janela 4f2), `Analise`, `Paletas`, `ProgramaJson`, `ConfigPainel` (4f4), `Nativo` (4f5: tabela de parâmetros e pedido nativo) |
+| `plugin/Arara.Cliente/` | C# sem Rhino: protocolo (`Cliente.cs`), `Ciclo.cs` (laço da otimização), `Opcoes`, `Configuracao` (janela 4f2), `Analise`, `Paletas`, `ProgramaJson`, `ConfigPainel` (4f4), `Nativo` (4f5: tabela de parâmetros e pedido nativo), `Biblioteca` (4g6: catálogo de materiais, linhas opcoes) |
 | `plugin/Arara.UI/` | janela de Otimização (Eto) |
 | `plugin/Arara.Rhino/` | `.rhp`: painel (`Painel.cs`, `Estado.cs`), cena por etiquetas (`Cena.cs`), `Calculo.cs`, `Conduit.cs`, `Comandos.cs`, `Nativo.cs` (4f5: modo nativo, desenho e "Criar no Rhino"), comum (`Geometria.cs`, `Comum.cs`) |
-| `plugin/Arara.GH/` | `.gha`: Otimizar, componentes de cena/análise/programa/Cores, genoma |
+| `plugin/Arara.GH/` | `.gha`: Otimizar, componentes de cena/análise/programa/Cores, genoma, Construção (4g6, `ComponentesMateriais.cs`) |
 | `plugin/Arara.Testes/` | console C# que faz o papel do Rhino (rodado por `testes/test_cliente_cs.py`) |
 | `plugin/web/` | página do painel (`painel.*`), gráficos da janela (`janela.html`, `graficos.js`), plotly local, maquete |
 | `plugin/LEIAME.md` | compilar, instalar, usar cada componente e o painel |
