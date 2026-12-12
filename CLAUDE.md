@@ -69,7 +69,7 @@ PhysicsNeMo (IA) · pymoo (otimização) · C# / RhinoCommon / Eto.Forms + WebVi
   - [x] 5a5 vento no servidor, aba Vento no painel e componente Vento no GH; conferido no Rhino
   - [x] 5a4 UTCI com vento local (`termico.utci_*_local`), validado contra o ladybug_comfort
   - [x] 5a6 visualização do vento: setas, linhas de corrente (espessura ajustável), cortes; conferido no Rhino
-  - [ ] validação b/16 do núcleo atual (pendente, o Arthur roda depois; b/20 já rodada no Kaggle em `5-vento-ia.md`)
+  - [ ] validação b/16 com `ESCALA_ENTRADA_AIJ = 0,56` (pendente, o Arthur roda depois; ver o fim de `5-vento-ia.md`)
 
 ## Regras de trabalho
 - Sempre em português (código e nomes de variáveis podem ser em português)

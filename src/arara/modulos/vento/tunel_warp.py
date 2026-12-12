@@ -27,6 +27,16 @@ ESPONJA_H = 3.0                       # comprimento da esponja, em H [sem fonte]
 V_SEM_MEDIA_Y = True                  # tira o modo uniforme em y de v' (5-vento-ia.md, falhas aceitas)
 # entrada sem eco (5-vento-ia.md, "vento mais realista", item 1): ρ_ref com constante de 20 000 passos
 SEM_ECO = 5e-5
+# modelo de submalha do túnel (item 2, "vento mais realista"): "smagorinsky" | "wale". Com o comprimento de
+# mistura (módulo) fica sempre o Smagorinsky.
+SGS = "smagorinsky"
+# escalas da turbulência de entrada no túnel do AIJ: a fórmula do AIJ (L_x = 100·(z/30)^0,5 m) é de escala
+# real; o b = 10 m do túnel virtual equivale a b ≈ 32 m no protótipo (1:400, b = 0,08 m no túnel). Em
+# semelhança geométrica, L/b no túnel virtual = L_real(z·3,2)/(3,2·b) = 0,56 × o que a fórmula dá em metros
+# do túnel virtual. 1,0 = como até 2026-12-11. (5-vento-ia.md, "turbulência de entrada")
+ESCALA_ENTRADA_AIJ = 1.0
+FACHADA = True                        # lei de parede de Reichardt nas fachadas e no teto (item 3; padrão
+                                      # desde 2026-12-10, escolha do usuário)
 MAX_CELULAS = int(os.environ.get("ARARA_MAX_CELULAS", 60_000_000))
                                       # núcleo: 110 B/célula + médias (12 GB na RTX 5070); o kernel do
                                       # Kaggle sobe para 90 M (T4 de 15 GiB: b/20 = 84 M células)
@@ -40,9 +50,12 @@ class Retomada:
     a rodada para e grava o checkpoint. Retomar dá o mesmo resultado que rodar direto (mesma sequência de
     passos e de sorteios; teste em test_vento_nucleo.py)."""
 
-    def __init__(self, arq=None, prazo: float | None = None):
+    def __init__(self, arq=None, prazo: float | None = None, cada: float | None = None):
         self.arq = Path(arq) if arq is not None else None
         self.prazo = prazo
+        # `cada` (s): também grava um checkpoint a cada tanto, sem parar (PC que pode reiniciar sozinho)
+        self.cada = cada if cada is not None else _cada_do_ambiente()
+        self._ultimo = time.time()
         if prazo is not None and self.arq is None:
             raise ValueError("prazo sem arquivo de checkpoint")
 
@@ -58,6 +71,13 @@ class Retomada:
     def esgotado(self) -> bool:
         return self.prazo is not None and time.time() > self.prazo
 
+    def periodico(self) -> bool:
+        """Hora de gravar um checkpoint de segurança (e seguir rodando)."""
+        if self.arq is None or not self.cada or time.time() - self._ultimo < self.cada:
+            return False
+        self._ultimo = time.time()
+        return True
+
     def salvar(self, sim: Simulacao, **extra):
         tmp = self.arq.with_name(self.arq.name + ".tmp")
         torch.save({"sim": sim.estado(), "gerador": sim.gerador.estado(), **extra}, tmp)
@@ -67,6 +87,12 @@ class Retomada:
     def apagar(self):
         if self.arq is not None and self.arq.exists():
             self.arq.unlink()
+
+
+def _cada_do_ambiente() -> float | None:
+    """ARARA_SALVAR_CADA (s): checkpoint de segurança periódico nas rodadas longas do PC."""
+    v = os.environ.get("ARARA_SALVAR_CADA")
+    return float(v) if v else None
 
 
 def prazo_do_ambiente() -> float | None:
@@ -110,7 +136,8 @@ def preparar(t: dominio.Tunel, ganhos=(1.0, 1.0, 1.0), semente: int = 0, re_h: f
                      topo="tensao", tau_topo=tau_topo)
     L = ESPONJA_H * t.altura / t.passo
     sim = Simulacao(t.forma, nu, solido=t.solido.cpu().numpy(), contornos=cont, cs=cs,
-                    esponja=(nx - L, L), mistura=mistura,
+                    esponja=(nx - L, L), mistura=mistura, sgs="smagorinsky" if mistura is not None else SGS,
+                    fachada=FACHADA and mistura is None,       # só no túnel do AIJ; o módulo fica como antes
                     sem_eco=SEM_ECO if sem_eco is None else sem_eco)
     perfil = np.zeros((3, nz), dtype=np.float32)
     perfil[0] = u.numpy()
@@ -119,9 +146,10 @@ def preparar(t: dominio.Tunel, ganhos=(1.0, 1.0, 1.0), semente: int = 0, re_h: f
 
     dev = "cuda"
     sig = [torch.as_tensor(s, dtype=torch.float32).to(dev) * g for s, g in zip(alvo["sig"], ganhos)]
+    fe = ESCALA_ENTRADA_AIJ if d is not None else 1.0               # só no túnel do AIJ
     uw = torch.as_tensor(alvo["uw"], dtype=torch.float32).to(dev)
-    ger = entrada.Gerador(ny, nz, sig, uw, alvo["T"].to(dev) / 2.0,   # atualiza por par
-                          alvo["l_yz"], alvo["l_yz"], alvo["janela"].to(dev), semente, dev,
+    ger = entrada.Gerador(ny, nz, sig, uw, fe * alvo["T"].to(dev) / 2.0,   # atualiza por par
+                          fe * alvo["l_yz"], fe * alvo["l_yz"], alvo["janela"].to(dev), semente, dev,
                           v_sem_media_y=V_SEM_MEDIA_Y)
     escala = u.to(dev).view(1, 1, -1)
     sigma = max(ZONA_SIGMA_MIN, ZONA_SIGMA_H * t.altura / t.passo)
@@ -193,10 +221,14 @@ def tunel_vazio_aij(ganhos=(1.0, 1.0, 1.0), passagens: float = 8.0, transiente: 
     while sim.passos < n_trans:
         if ret.esgotado():
             return pausar(0)
+        if ret.periodico():
+            pausar(0)
         sim.avancar(min(BLOCO, n_trans - sim.passos))
     for k in range(k0, n_media):
         if k > k0 and k % 100 == 0 and ret.esgotado():
             return pausar(k)
+        if k > k0 and k % 100 == 0 and ret.periodico():
+            pausar(k)
         sim.avancar(intervalo)
         sim._macros()
         uc = wp.to_torch(sim._u).view(nz, ny, nx, 3)[:, :, ix, :].permute(2, 1, 0).double()   # (3, ny, nz)
@@ -250,8 +282,9 @@ def tunel_predio_aij(ganhos=(1.0, 1.0, 1.0), passagens: float = 14.0, transiente
     n_media = int(passagem * (passagens - transiente)) // intervalo
     ret = Retomada(checkpoint, prazo)
     c = ret.carregar(sim)
+    i0, i1, j0, j1, k1 = cx = caixa_medias(t)                       # médias só em volta do prédio
     somas = ([s.cuda() for s in c["somas"]] if c else
-             [torch.zeros((nz, ny, nx, 3), device="cuda", dtype=torch.float32) for _ in range(2)])
+             [torch.zeros((k1, j1 - j0, i1 - i0, 3), device="cuda", dtype=torch.float32) for _ in range(2)])
     cont, k0, seg0 = (list(c["cont"]), int(c["k"]), float(c["segundos"])) if c else ([0, 0], 0, 0.0)
     del c
     t0 = time.perf_counter()
@@ -264,16 +297,20 @@ def tunel_predio_aij(ganhos=(1.0, 1.0, 1.0), passagens: float = 14.0, transiente
     while sim.passos < n_trans:
         if ret.esgotado():
             return pausar(0)
+        if ret.periodico():
+            pausar(0)
         sim.avancar(min(BLOCO, n_trans - sim.passos))
     for k in range(k0, n_media):
         if k > k0 and k % 100 == 0 and ret.esgotado():
             return pausar(k)
+        if k > k0 and k % 100 == 0 and ret.periodico():
+            pausar(k)
         sim.avancar(intervalo)
         sim._macros()
         u = wp.to_torch(sim._u).view(nz, ny, nx, 3)
         if k % 200 == 0 and not torch.isfinite(u).all():
             return {**info, "divergiu": f"{sim.passos} passos"}
-        somas[0 if k < n_media // 2 else 1] += u
+        somas[0 if k < n_media // 2 else 1] += u[:k1, j0:j1, i0:i1]
         cont[0 if k < n_media // 2 else 1] += 1
     torch.cuda.synchronize()
     seg = seg0 + time.perf_counter() - t0
@@ -286,16 +323,41 @@ def tunel_predio_aij(ganhos=(1.0, 1.0, 1.0), passagens: float = 14.0, transiente
     passos, rho_ext = sim.passos, (float(rho.min()), float(rho.max()))   # cópia em float64 (2026-12-11)
     del sim, rho
     if salvar is not None:
-        torch.save({**medias, "passos": passos, "segundos": seg, "rho": rho_ext}, salvar)
+        torch.save({**medias, "passos": passos, "segundos": seg, "rho": rho_ext, "caixa": cx}, salvar)
     ret.apagar()                                     # as médias já estão salvas
     return {**info, "passos": passos, "segundos": seg, "mlups": t.celulas * passos / seg / 1e6,
-            "rho_min": rho_ext[0], "rho_max": rho_ext[1], **pos_predio(t, medias)}
+            "rho_min": rho_ext[0], "rho_max": rho_ext[1], **pos_predio(t, medias, cx)}
 
 
-def pos_predio(t: dominio.Tunel, medias: dict) -> dict:
-    """Pontos do AIJ (espelhados em y) e U no eixo a 0,125b, a partir dos campos médios
-    {nome: (nz, ny, nx, 3)} em unidades da grade. Velocidades ÷ U_H."""
+# caixa das médias do prédio, em b (x, |y|, z): cobre os pontos do AIJ (x −0,75..3,25b, |y| ≤ 2b,
+# z ≤ 3,5b) com folga de 1b, e o eixo da esteira até 6b para o recolamento. Em b/20 (84 M células) as médias
+# do campo todo pediriam 2 GB na GPU; a caixa, ~40 MB.
+CAIXA_B = ((-1.75, 6.0), 3.0, 4.5)
+
+
+def caixa_medias(t: dominio.Tunel) -> tuple[int, int, int, int, int]:
+    """(i0, i1, j0, j1, k1) da caixa `CAIXA_B` na grade (k de 0, com a camada fantasma)."""
     b = aij.B_PADRAO
+    nx, ny, nz = t.forma
+    (xa, xb), ym, zm = CAIXA_B
+    i0 = max(0, int(math.floor((xa * b - t.origem[0]) / t.passo)))
+    i1 = min(nx, int(math.ceil((xb * b - t.origem[0]) / t.passo)) + 1)
+    j0 = max(0, int(math.floor((-ym * b - t.origem[1]) / t.passo)))
+    j1 = min(ny, int(math.ceil((ym * b - t.origem[1]) / t.passo)) + 1)
+    k1 = min(nz, int(math.ceil(zm * b / t.passo)) + 2)
+    return i0, i1, j0, j1, k1
+
+
+def pos_predio(t: dominio.Tunel, medias: dict, caixa=None) -> dict:
+    """Pontos do AIJ (espelhados em y) e U no eixo a 0,125b, a partir dos campos médios
+    {nome: (nz, ny, nx, 3)} em unidades da grade (ou só da `caixa` (i0, i1, j0, j1, k1)). Velocidades ÷ U_H."""
+    b = aij.B_PADRAO
+    if caixa is not None:                                          # sub-grade com a mesma convenção de índices
+        from types import SimpleNamespace
+        i0, i1, j0, j1, k1 = caixa
+        perfil = t.perfil
+        t = SimpleNamespace(passo=t.passo, forma=(i1 - i0, j1 - j0, k1), perfil=perfil,
+                            origem=(t.origem[0] + i0 * t.passo, t.origem[1] + j0 * t.passo, t.origem[2]))
     nx = t.forma[0]
     u_h = float(t.perfil(2 * b))
     pts = aij.pontos()
