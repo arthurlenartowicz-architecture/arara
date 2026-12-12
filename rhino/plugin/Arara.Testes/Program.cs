@@ -411,6 +411,46 @@ static class Programa
             ["trabalhador_nativo"] = Lista(new Configuracao { Gerador = "predio", Modo = "trabalhador", Objetivos = { new Objetivo { Chave = "sol_luz.da" } } }.Validar().ToArray()),
         };
 
+        // 4g6 · biblioteca na interface: catálogo → escolha (aba Materiais / componente Construção) → pedido → servidor
+        {
+            var bib = cli.Materiais();
+            var cpM = new ConfigPainel();
+            cpM.Mudar("materiais", "construcoes", new JsonObject { ["parede"] = "parede_concreto_10", ["cobertura"] = "",
+                                                                   ["xyz"] = "abc" });
+            cpM.Mudar("materiais", "acabamentos", new JsonObject { ["entorno"] = "grama" });
+            var pedM = cpM.Pedido("termico", new JsonObject { ["malhas"] = Caixa(6, 8, 3, false) }, null, epw, 1.0 / Mm, null, null);
+            pedM["metricas"] = Lista("termico.u_parede", "termico.u_cobertura");
+            var rM = cli.Avaliar(pedM);
+            var opM = Opcoes.De(new[] { Biblioteca.Linha("parede", "parede_concreto_10"), Biblioteca.LinhaAcabamento("entorno", "grama"),
+                                        "construcao_vidro = vidro_simples_incolor_6", "construcao_janela = x", "acabamento_entorno = grama" });
+            var catPredioM = cli.Geradores()["geradores"]!["predio"] as JsonObject;
+            var subM = Nativo.Mudar(null, new JsonObject { ["nome"] = "construcao_parede", ["usar"] = true,
+                                                          ["opcoes"] = Lista("padrao", "parede_concreto_10", "nao_existe") });
+            var genesM = Nativo.Genes(catPredioM, subM);
+            var gp = genesM.OfType<JsonObject>().First(g => J.Texto(g["nome"]) == "construcao_parede");
+            int errosM = 0;
+            try { Nativo.Pedido(Nativo.Genes(catPredioM, Nativo.Mudar(null, new JsonObject { ["nome"] = "construcao_parede", ["usar"] = true, ["opcoes"] = Lista("padrao") }))); }
+            catch (ArgumentException) { errosM++; }
+            try { Biblioteca.Linha("janela", "x"); } catch (ArgumentException) { errosM++; }
+            var item = Biblioteca.Achar(bib, "parede", "parede_concreto_10")!;
+            rel["materiais"] = new JsonObject
+            {
+                ["padrao_parede"] = Biblioteca.Padrao(bib, "parede"),
+                ["u_catalogo"] = J.Num(item["U"]),
+                ["linhas"] = Lista(cpM.LinhasOpcoes("termico").ToArray()),
+                ["linhas_estrutura"] = Lista(cpM.LinhasOpcoes("estrutura").ToArray()),
+                ["pedido_materiais"] = pedM["materiais"]!.DeepClone(),
+                ["valores"] = rM["valores"]!.DeepClone(),
+                ["opcoes"] = opM.Materiais(),
+                ["gene_opcoes"] = gp["opcoes"]!.DeepClone(), ["gene_todas"] = gp["todas"]!.AsArray().Count,
+                ["gene_parametro"] = Nativo.Pedido(genesM).parametros.OfType<JsonObject>().First(x => J.Texto(x["nome"]) == "construcao_parede").DeepClone(),
+                ["erros"] = errosM,
+                ["resumo"] = Lista(Biblioteca.Resumo(item, "parede").ToArray()),
+                ["achar_nada"] = Biblioteca.Achar(bib, "vidro", "parede_concreto_10") == null,
+                ["acabamento"] = Biblioteca.Achar(bib, "acabamento", "grama")?["rho_solo"]?.DeepClone(),
+            };
+        }
+
         // otimização: 1 principal + 2 trabalhadores, cada um com o seu cliente e a sua thread
         var parametros = new JsonArray(
             new JsonObject { ["nome"] = "largura", ["tipo"] = "continuo", ["minimo"] = 4.0, ["maximo"] = 12.0, ["casas"] = 2 },

@@ -12,6 +12,14 @@ temperatura radiante média (estrela radiante: cada superfície interna troca h_
            EnergyPlus) e radiação ~5,2·A
   vidro    um nó: 1/(1/U − 1/h_int) para fora, convecção + radiação para dentro
   solo     face externa do piso na temperatura do solo (mensal, cabeçalho do EPW)
+  laje     piso interno/adiabático em espelho (4g2): a face de baixo da laje fica na mesma
+           temperatura da de cima (o "Adiabatic" do EnergyPlus; pavimento sobre outro igual). Com
+           as duas faces na mesma temperatura, a laje se divide num plano neutro (fluxo nulo no
+           ciclo de 24 h; o meio, se a laje é simétrica): a parte de cima troca com esta face e a
+           de baixo com a outra. O RC usa só a parte de cima, com fluxo zero no plano neutro, e a
+           área de faces da geometria (laje entre andares = 2 faces = 2× a área, cada face com a
+           sua parte: a massa da laje conta uma vez; piso adiabático da base = 1 face).
+           Exato para laje simétrica; aproximado para a assimétrica.
   ar       infiltração ρ·c·vazão (ρ médio do ano pela T e pressão do EPW)
 Ganhos: convectivos no ar; radiantes no nó radiante. Sol pelos vidros (FS × I com o fator
 angular): a parte transmitida (τ = 0,84·FS) direta cai no piso (como o EnergyPlus), que
@@ -26,6 +34,8 @@ kernel do Warp (uma thread por variante). O ano roda duas vezes (a 1ª é o aque
 from __future__ import annotations
 
 import datetime
+import cmath
+import functools
 import math
 from dataclasses import dataclass, field
 
@@ -61,12 +71,177 @@ ALFA_PISO = 0.8            # absortância solar da face interna do piso (concret
 # absortância solar das faces internas (Honeybee genérico: gesso 0,5, forro acústico 0,2,
 # concreto 0,8): o sol difuso que entra é repartido por área × absortância (como o EnergyPlus)
 ALFA_INT = {"parede": 0.5, "cobertura": 0.2, "piso_solo": 0.8, "piso_interno": 0.8, "vidro": 0.05}
+ALFA_PADRAO = 0.65   # α externa quando a construção não diz (a das genéricas do Honeybee)
+
+
+@dataclass(frozen=True)
+class Conjunto:
+    """As construções de uma zona (4g2): camadas de cada elemento opaco (de fora para dentro:
+    espessura m, λ, ρ, c J/kgK), α externa da parede e da cobertura, α interna de cada
+    elemento, U do vidro e τ_sol/FS do vidro. `fs` = FS do vidro escolhido (None = o da
+    variante, `Variante.fator_solar`). Imutável e comparável: variantes com o mesmo conjunto
+    dividem a mesma rede."""
+    camadas: tuple          # ((elemento, ((d, λ, ρ, c), ...)), ...)
+    alfa: tuple             # (("parede", α), ("cobertura", α))
+    alfa_int: tuple         # ((elemento, α), ...)
+    u_vidro: float = U_VIDRO
+    tau_fs: float = TAU_FS
+    fs: float | None = None
+    nome: str = ""
+    extras: tuple = ()      # 4g3: grupos de faces com construção própria, chaves "tipo:id"
+
+    def elementos(self) -> tuple:
+        return ELEMENTOS + tuple(self.extras)
+
+    def camadas_de(self, el):
+        return dict(self.camadas)[el]
+
+    def alfa_de(self, el):
+        return dict(self.alfa)[el]
+
+    def alfa_int_de(self, el):
+        return dict(self.alfa_int)[el]
+
+
+def tipo_de(el: str) -> str:
+    """Tipo do elemento (4g3: "parede:id" → "parede")."""
+    return el.split(":", 1)[0]
+
+
+HONEYBEE = Conjunto(
+    camadas=tuple((el, tuple(tuple(c) for c in CONSTRUCOES[el]["camadas"])) for el in CONSTRUCOES),
+    alfa=(("parede", CONSTRUCOES["parede"]["alfa"]), ("cobertura", CONSTRUCOES["cobertura"]["alfa"])),
+    alfa_int=tuple(ALFA_INT.items()), nome="honeybee")
+
+
+def _camadas_rc(con) -> tuple:
+    """Camadas de uma Construcao da biblioteca no formato do RC. Câmara de ar (R fixo, sem
+    massa) vira uma camada com λ = d/R e ρ = c = 0 (o RC trata ρ·c·d < 1000 como só resistência)."""
+    out = []
+    for c in con.camadas_homogeneas():
+        if c.camara:
+            d = c.e if c.e > 0 else 0.01
+            out.append((d, d / c.r, 0.0, 0.0))
+        else:
+            out.append((c.e, c.lam, c.rho, c.c))
+    return tuple(out)
+
+
+def plano_neutro(camadas, periodo_h: float = 24.0, n: int = 400):
+    """Laje com as duas faces na mesma temperatura (regime periódico, ISO 13786): devolve as
+    camadas acima do plano de menor fluxo (a parte que troca com a face de cima). Camadas de
+    baixo para cima: (d, λ, ρ, c); câmara (ρ·c·d < 1000) = só resistência."""
+    w = 2 * math.pi / (periodo_h * 3600)
+
+    def passo(d, lam, rho, c, t, q):
+        if rho * c * d < 1e3:                       # só resistência
+            return t - q * d / lam, q
+        k = complex(0, w * rho * c / lam) ** 0.5
+        ch, sh = cmath.cosh(k * d), cmath.sinh(k * d)
+        return t * ch - q * sh / (lam * k), q * ch - lam * k * t * sh
+
+    def fim(q0):
+        t, q = 1.0, q0
+        for cam in camadas:
+            t, q = passo(*cam, t, q)
+        return t
+    a, b = fim(0.0), fim(1.0) - fim(0.0)
+    q0 = (1 - a) / b                                # T(topo) = T(base) = 1
+    melhor, t, q = (abs(q0), 0, 0.0), 1.0, q0
+    for i, (d, lam, rho, c) in enumerate(camadas):
+        for j in range(1, n + 1):
+            tj, qj = passo(d * j / n, lam, rho, c, t, q)
+            if abs(qj) < melhor[0]:
+                melhor = (abs(qj), i, d * j / n)
+        t, q = passo(d, lam, rho, c, t, q)
+    _, i, x = melhor
+    d, lam, rho, c = camadas[i]
+    resto = d - x
+    cima = list(camadas[i + 1:])
+    if resto > 1e-9 * max(d, 1e-9):
+        cima.insert(0, (resto, lam, rho, c))
+    return tuple(cima)
+
+
+def conjunto_de(ids: dict | None = None, biblioteca=None, grupos=()) -> Conjunto:
+    """Conjunto a partir dos ids da biblioteca de materiais ({"parede": id, "cobertura": id,
+    "piso_solo": id, "piso_interno": id, "vidro": id}). Elemento opaco que falta = o padrão
+    da biblioteca (construções brasileiras). Sem "vidro", o vidro continua o de antes (Generic
+    Double Pane do Honeybee, com o FS da variante), igual ao que o sol_luz usa por padrão.
+    `grupos` (4g3): chaves "parede:id"/"cobertura:id" das faces com construção própria
+    (`zona.grupos_de`); cada uma vira um elemento a mais na rede, com a sua área."""
+    from arara.nucleo.materiais import Biblioteca
+
+    bib = biblioteca or _biblioteca()
+    ids = dict(ids or {})
+    desconhecidos = set(ids) - set(ELEMENTOS)
+    if desconhecidos:
+        raise ValueError(f"elemento desconhecido {sorted(desconhecidos)} (use {ELEMENTOS})")
+    camadas, alfa, alfa_int, nomes = [], {}, dict(ALFA_INT), []
+    for el in ("parede", "cobertura", "piso_solo", "piso_interno"):
+        i = ids.get(el, bib.padroes[el])
+        con = bib.construcao(i)
+        if con.tipo != el:
+            raise ValueError(f"{i} é {con.tipo}, não {el}")
+        camadas.append((el, _camadas_rc(con)))
+        if el in ("parede", "cobertura"):
+            alfa[el] = con.alfa_ext if con.alfa_ext is not None else ALFA_PADRAO
+        if con.alfa_int is not None:
+            alfa_int[el] = con.alfa_int
+        nomes.append(i)
+    for chave in grupos:
+        tipo, _, i = chave.partition(":")
+        if tipo not in ("parede", "cobertura"):
+            raise ValueError(f"grupo {chave!r}: só parede ou cobertura")
+        con = bib.construcao(i)
+        if con.tipo != tipo:
+            raise ValueError(f"{i} é {con.tipo}, não {tipo}")
+        camadas.append((chave, _camadas_rc(con)))
+        alfa[chave] = con.alfa_ext if con.alfa_ext is not None else ALFA_PADRAO
+        alfa_int[chave] = con.alfa_int if con.alfa_int is not None else ALFA_INT[tipo]
+        nomes.append(chave)
+    kw = {}
+    if "vidro" in ids:
+        v = bib.vidro(ids["vidro"])
+        kw = dict(u_vidro=v.U, fs=v.FS, tau_fs=(v.tau_sol / v.FS) if v.tau_sol else TAU_FS)
+        nomes.append(ids["vidro"])
+    return Conjunto(tuple(camadas), tuple(alfa.items()), tuple(alfa_int.items()),
+                    nome="+".join(nomes), extras=tuple(grupos), **kw)
+
+
+_BIB = None
+
+
+def _biblioteca():
+    global _BIB
+    if _BIB is None:
+        from arara.nucleo.materiais import Biblioteca
+        _BIB = Biblioteca.carregar()
+    return _BIB
+
+
+def padrao() -> Conjunto:
+    """O conjunto padrão (construções brasileiras da biblioteca, vidro de antes)."""
+    return conjunto_de()
+
+
 # entradas horárias u: 0 θ_e, 1 θ_solo, 2 h_r·(θ_céu − θ_e) em W/m², 3 α·I parede, 4 α·I cobertura,
 # 5 sol direto absorvido no piso, 6 sol radiante (difuso + refletido no piso), 7 sol absorvido
 # no vidro (entra pela face interna), 8 radiante interno, 9 convectivo interno
 N_U = 10
 N_COM = 3
+# Passo de tempo: 6 subpassos de 10 min por hora (como o timestep padrão do EnergyPlus/Honeybee).
+# θ_e e o céu (u0, u2) são interpolados linearmente dentro da hora entre o valor do EPW da hora
+# anterior e o da hora (o EPW dá o valor no fim da hora; o E+ interpola assim). θ_solo é mensal
+# (constante). Sol e cargas internas ficam constantes na hora: o nosso sol já é a média da hora
+# (posição no meio da hora) e as agendas do E+ são horárias. O termostato age em cada subpasso e
+# a saída horária é a média dos subpassos (= saída "Hourly" do E+).
+SUBPASSOS = 6
 vec_u = wp.types.vector(length=N_U, dtype=wp.float64)
+# modos guardados na memória local da thread (bem mais rápido que reler o estado global a cada
+# subpasso); a pior combinação da biblioteca tem ~31 nós com massa
+NM_MAX = 64
+vec_m = wp.types.vector(length=NM_MAX, dtype=wp.float64)
 
 
 @dataclass
@@ -119,12 +294,13 @@ def temperatura_solo_horaria(clima) -> torch.Tensor:
     return clima["temp_bulbo_seco"].mean().expand(clima["temp_bulbo_seco"].shape[0]).clone()
 
 
-def u_elemento(nome: str, h_e: float = 25.0) -> float:
+def u_elemento(nome: str, h_e: float = 25.0, conj: Conjunto | None = None) -> float:
     """U (W/m²K) da construção com películas (interna: convecção + radiação)."""
+    conj = conj or HONEYBEE
     if nome == "vidro":
-        return U_VIDRO
-    r = sum(d / k for d, k, _, _ in CONSTRUCOES[nome]["camadas"]) + 1 / (H_CI[nome] + H_RI)
-    if EXTERNO[nome] == "ar":
+        return conj.u_vidro
+    r = sum(d / k for d, k, _, _ in conj.camadas_de(nome)) + 1 / (H_CI[tipo_de(nome)] + H_RI)
+    if EXTERNO[tipo_de(nome)] == "ar":
         r += 1 / h_e
     return 1 / r
 
@@ -143,12 +319,14 @@ class Rede:
     g_solo: float = 0.0  # condutância por m² do solo ao 1º nó do piso
 
 
-def montar_rede() -> Rede:
+def montar_rede(conj: Conjunto | None = None) -> Rede:
+    conj = conj or HONEYBEE
     ar, mrt = 0, 1
     nos = 2
     lig, cap, ext, sup = {}, {}, {}, {}
     g_solo = 0.0
-    for el in ELEMENTOS:
+    for el in conj.elementos():
+        tp = tipo_de(el)
         ligs, caps = [], {}
         if el == "vidro":
             w = nos
@@ -158,13 +336,16 @@ def montar_rede() -> Rede:
             cap[el] = caps
             continue
         ultimo, r_acum = None, 0.0   # último nó e resistência acumulada desde ele
-        if EXTERNO[el] == "ar":
+        if EXTERNO[tp] == "ar":
             ultimo = nos
             ext[el] = nos
             nos += 1
         else:
             ext[el] = None
-        for d, lam, rho, c in CONSTRUCOES[el]["camadas"]:
+        camadas = conj.camadas_de(el)
+        if EXTERNO[tp] == "adiabatico":    # laje em espelho: só a parte acima do plano neutro
+            camadas = plano_neutro(camadas)
+        for d, lam, rho, c in camadas:
             if rho * c * d < 1e3:           # câmara de ar: só resistência
                 r_acum += d / lam
                 continue
@@ -177,18 +358,18 @@ def montar_rede() -> Rede:
                 r_acum += dx / (2 * lam)
                 if ultimo is not None:
                     ligs.append((ultimo, i, 1 / r_acum))
-                elif EXTERNO[el] == "solo":
+                elif EXTERNO[tp] == "solo":
                     ext[el] = i
                     g_solo = 1 / r_acum
                 ultimo, r_acum = i, dx / (2 * lam)
         si = nos
         nos += 1
-        ligs += [(ultimo, si, 1 / r_acum), (si, ar, H_CI[el]), (si, mrt, H_RI)]
+        ligs += [(ultimo, si, 1 / r_acum), (si, ar, H_CI[tp]), (si, mrt, H_RI)]
         sup[el] = si
         lig[el], cap[el] = ligs, caps
 
     k_el, c_el = {}, {}
-    for el in ELEMENTOS:
+    for el in conj.elementos():
         k = torch.zeros(nos, nos, dtype=torch.float64)
         c = torch.zeros(nos, dtype=torch.float64)
         for a, b, gg in lig[el]:
@@ -205,14 +386,21 @@ def montar_rede() -> Rede:
 
 
 REDE = montar_rede()
+_REDES: dict = {}
+
+
+def rede_de(conj: Conjunto) -> Rede:
+    if conj not in _REDES:
+        _REDES[conj] = montar_rede(conj)
+    return _REDES[conj]
 
 
 @dataclass
 class Zonas:
     """Sistema de V zonas em coordenadas modais (pronto para simular).
 
-    Euler implícito M·x(t+1) = D·x(t) + B·u(t+1) + e_ar·P(t+1), D = C/Δt. Só os nós com massa
-    têm memória; em y = √D·x_m a matriz de transição é simétrica, S = √D·(M⁻¹)_mm·√D = Q·Λ·Qᵀ,
+    Euler implícito M·x(t+1) = D·x(t) + B·u(t+1) + e_ar·P(t+1), D = C/Δt (Δt = 3600 s/SUBPASSOS).
+    Só os nós com massa têm memória; em y = √D·x_m a matriz de transição é simétrica, S = √D·(M⁻¹)_mm·√D = Q·Λ·Qᵀ,
     e cada modo z = Qᵀ·y evolui sozinho: z(t+1) = Λ·z(t) + Gm·u(t+1) + cm·P(t+1). As saídas
     (ar e operativa) são y(t+1) = h·z(t) + g·u(t+1) + k·P(t+1). Exato (sem truncar modos)."""
     lam: torch.Tensor      # (V, nm)
@@ -229,20 +417,101 @@ class Zonas:
 
 
 def montar_zonas(geo: dict, clima, programa: Programa, irr: dict, fator_luz=None,
-                 device="cpu") -> Zonas:
+                 device="cpu", conjuntos=None) -> Zonas:
+    """Monta as zonas de V variantes. `conjuntos`: um Conjunto para todas, uma lista com um
+    por variante, ou None = `padrao()` (construções brasileiras). Variantes com o mesmo
+    conjunto são montadas juntas; os grupos têm redes de tamanhos diferentes, então os modos
+    são completados com zeros (modo parado: λ = 0, sem entrada nem saída), o que é exato."""
+    if conjuntos is None:
+        conjuntos = padrao()
+    nv = int(torch.as_tensor(geo["volume"]).shape[0])
+    lista = [conjuntos] * nv if isinstance(conjuntos, Conjunto) else list(conjuntos)
+    if len(lista) != nv:
+        raise ValueError(f"{len(lista)} conjuntos para {nv} variantes")
+    grupos: dict = {}
+    for i, c in enumerate(lista):
+        grupos.setdefault(c, []).append(i)
+    if len(grupos) == 1:
+        return _montar_grupo(geo, clima, programa, irr, fator_luz, device, lista[0])
+
+    def sub(x, idx):
+        if x is None:
+            return None
+        if isinstance(x, dict):
+            return {k: sub(v, idx) for k, v in x.items()}
+        if isinstance(x, list):
+            return [x[i] for i in idx.tolist()]
+        return torch.as_tensor(x)[idx]
+
+    partes, ordem = [], []
+    for c, idx in grupos.items():
+        it = torch.tensor(idx)
+        partes.append(_montar_grupo(sub(geo, it), clima, programa, sub(irr, it), sub(fator_luz, it),
+                                    device, c))
+        ordem += idx
+    nm = max(z.lam.shape[1] for z in partes)
+    nk = max(z.gm.shape[2] for z in partes)       # 4g3: entradas (grupos de faces) também variam
+
+    def pad(x, eixo, alvo=None):
+        falta = (nm if alvo is None else alvo) - x.shape[eixo]
+        if falta == 0:
+            return x
+        forma = list(x.shape)
+        forma[eixo] = falta
+        return torch.cat([x, torch.zeros(forma, dtype=x.dtype, device=x.device)], dim=eixo)
+
+    inv = torch.empty(nv, dtype=torch.long)
+    inv[torch.tensor(ordem)] = torch.arange(nv)
+    inv = inv.to(partes[0].lam.device)
+
+    def junta(f, eixo=None, eixo_k=None):
+        xs = []
+        for z in partes:
+            x = getattr(z, f)
+            if eixo is not None:
+                x = pad(x, eixo)
+            if eixo_k is not None:
+                x = pad(x, eixo_k, nk if f != "u_var" else nk - N_COM)
+            xs.append(x)
+        return torch.cat(xs)[inv]
+
+    info = {}
+    for k in partes[0].info:
+        if k == "conjunto":
+            nomes = [z.info[k] for z, idx in zip(partes, grupos.values()) for _ in idx]
+            info[k] = [nomes[j] for j in inv.cpu().tolist()]
+        elif k == "u":
+            info[k] = {el: torch.cat([torch.as_tensor(z.info[k][el]).reshape(-1).expand(z.lam.shape[0])
+                                      for z in partes])[inv.cpu()] for el in partes[0].info[k]}
+        else:
+            info[k] = torch.cat([z.info[k] for z in partes])[inv]
+    return Zonas(junta("lam", 1), junta("gm", 1, 2), junta("cm", 1), junta("h", 2), junta("gout", None, 2),
+                 junta("kout"), junta("z0", 1), junta("u_var", None, 1), partes[0].u_com, junta("area_piso"),
+                 info=info)
+
+
+def _montar_grupo(geo: dict, clima, programa: Programa, irr: dict, fator_luz, device,
+                  conj: Conjunto) -> Zonas:
     """geo: (V,) parede (opaca), vidro, cobertura, solo, piso_interno, area_piso, volume, fs,
     altura_parede, altura_cobertura (m², m³, m). irr: (V, H) W (Σ área·irradiância) em parede,
     cobertura, vidro (este já com o fator angular). fator_luz: (V,) fração da iluminação
     desligada pela luz natural nas horas ocupadas (0 = sem controle)."""
     f64 = dict(dtype=torch.float64, device=device)
-    r = REDE
-    g = {k: torch.as_tensor(v).to(**f64) for k, v in geo.items()}
+    r = rede_de(conj)
+    g = {k: torch.as_tensor(v).to(**f64) for k, v in geo.items() if k not in ("grupos", "chaves")}
+    grupos = {k: torch.as_tensor(v).to(**f64) for k, v in (geo.get("grupos") or {}).items()}
+    if conj.fs is not None:          # vidro escolhido na biblioteca: o FS dele
+        g["fs"] = torch.full_like(g["volume"], conj.fs)
     nv = g["volume"].shape[0]
     te = clima["temp_bulbo_seco"].to(**f64)
     v10 = clima["vento_velocidade"].to(**f64)
     area = {"parede": g["parede"], "cobertura": g["cobertura"], "piso_solo": g["solo"],
             "piso_interno": g["piso_interno"], "vidro": g["vidro"]}
+    for k in conj.extras:          # 4g3: grupos de faces com construção própria
+        area[k] = grupos[k]
     area = {k: v.clamp(min=1e-4) for k, v in area.items()}   # elemento ausente: 1 cm², inerte
+    elems = conj.elementos()
+    n_ext = len(conj.extras)
 
     h_re = 4 * 0.9 * SIGMA_EP * (te.mean() + 273.15) ** 3
     h_e = {k: 4 + 4 * vento_local(v10, g["altura_" + ("cobertura" if k == "cobertura" else "parede")],
@@ -251,23 +520,26 @@ def montar_zonas(geo: dict, clima, programa: Programa, irr: dict, fator_luz=None
 
     K = torch.zeros(nv, r.n, r.n, **f64)
     C = torch.zeros(nv, r.n, **f64)
-    B = torch.zeros(nv, r.n, N_U, **f64)
-    for el in ELEMENTOS:
+    B = torch.zeros(nv, r.n, N_U + n_ext, **f64)
+    for el in elems:
+        tp = tipo_de(el)
         K += area[el][:, None, None] * r.k_el[el].to(**f64)
         C += area[el][:, None] * r.c_el[el].to(**f64)
         i = r.ext[el]
-        if EXTERNO[el] == "ar":
+        if EXTERNO[tp] == "ar":
             if el == "vidro":   # U do vidro já inclui as películas: o nó fica na face interna
-                ge = torch.full_like(h_e[el], 1 / (1 / U_VIDRO - 1 / (H_CI["vidro"] + H_RI)))
+                ge = torch.full_like(h_e[el], 1 / (1 / conj.u_vidro - 1 / (H_CI["vidro"] + H_RI)))
             else:
-                ge = h_e[el]
+                ge = h_e[tp]
             K[:, i, i] += area[el] * ge
             B[:, i, 0] += area[el] * ge
-            B[:, i, 2] += area[el] * F_R[el] * (ge / h_e[el])   # onda longa com o céu (u2 em W/m²)
-        elif EXTERNO[el] == "solo":
+            B[:, i, 2] += area[el] * F_R[tp] * (ge / h_e[tp])   # onda longa com o céu (u2 em W/m²)
+        elif EXTERNO[tp] == "solo":
             B[:, i, 1] += area[el] * r.g_solo
     B[:, r.ext["parede"], 3] = 1.0
     B[:, r.ext["cobertura"], 4] = 1.0
+    for j, k in enumerate(conj.extras):   # sol absorvido em cada grupo: entrada própria
+        B[:, r.ext[k], N_U + j] = 1.0
     # sol direto: na face interna dos pisos (pela área); sem piso, no nó radiante
     a_piso = g["solo"] + g["piso_interno"]
     tem = a_piso > 0
@@ -275,9 +547,9 @@ def montar_zonas(geo: dict, clima, programa: Programa, irr: dict, fator_luz=None
     B[:, r.sup_int["piso_solo"], 5] = f_solo
     B[:, r.sup_int["piso_interno"], 5] = torch.where(tem, 1 - f_solo, torch.zeros_like(a_piso))
     B[:, r.mrt, 5] = (~tem).double()
-    soma_aa = sum(area[el] * ALFA_INT[el] for el in ELEMENTOS)
-    for el in ELEMENTOS:
-        B[:, r.sup_int[el], 6] = area[el] * ALFA_INT[el] / soma_aa
+    soma_aa = sum(area[el] * conj.alfa_int_de(el) for el in elems)
+    for el in elems:
+        B[:, r.sup_int[el], 6] = area[el] * conj.alfa_int_de(el) / soma_aa
     B[:, r.sup_int["vidro"], 7] = 1.0
     B[:, r.mrt, 8] = 1.0
     B[:, r.ar, 9] = 1.0
@@ -289,11 +561,11 @@ def montar_zonas(geo: dict, clima, programa: Programa, irr: dict, fator_luz=None
     K[:, r.ar, r.ar] += h_ve
     B[:, r.ar, 0] += h_ve
 
-    dt = 3600.0
+    dt = 3600.0 / SUBPASSOS
     minv = torch.linalg.inv(K + torch.diag_embed(C / dt))
     w = torch.zeros(nv, r.n, **f64)    # operativa = ½ ar + ½ média (pela área) das superfícies
-    a_tot = sum(area[el] for el in ELEMENTOS)
-    for el in ELEMENTOS:
+    a_tot = sum(area[el] for el in elems)
+    for el in elems:
         w[:, r.sup_int[el]] += 0.5 * area[el] / a_tot
     w[:, r.ar] += 0.5
     m = (C[0] > 0).nonzero().flatten()           # nós com massa (os mesmos em todas)
@@ -327,69 +599,111 @@ def montar_zonas(geo: dict, clima, programa: Programa, irr: dict, fator_luz=None
     t_ceu = temperatura_ceu(clima["rad_infravermelha_horiz"].to(**f64), 1.0)
     fs = g["fs"][:, None]
     sol_vidro = fs * irr["vidro"].to(**f64)
-    dir_t = TAU_FS * fs * irr.get("vidro_direta", torch.zeros_like(irr["vidro"])).to(**f64)
-    tot_t = TAU_FS * sol_vidro
-    no_piso = ALFA_PISO * dir_t * tem.double()[:, None]
-    u_var = torch.stack([CONSTRUCOES["parede"]["alfa"] * irr["parede"].to(**f64),
-                         CONSTRUCOES["cobertura"]["alfa"] * irr["cobertura"].to(**f64),
-                         no_piso, tot_t - no_piso, sol_vidro - tot_t, rad, conv], dim=1)
+    dir_t = conj.tau_fs * fs * irr.get("vidro_direta", torch.zeros_like(irr["vidro"])).to(**f64)
+    tot_t = conj.tau_fs * sol_vidro
+    no_piso = conj.alfa_int_de("piso_solo") * dir_t * tem.double()[:, None]   # = ALFA_PISO no Honeybee
+    u_var = torch.stack([conj.alfa_de("parede") * irr["parede"].to(**f64),
+                         conj.alfa_de("cobertura") * irr["cobertura"].to(**f64),
+                         no_piso, tot_t - no_piso, sol_vidro - tot_t, rad, conv] +
+                        [conj.alfa_de(k) * irr[k].to(**f64) for k in conj.extras], dim=1)
     # troca com o céu linearizada hora a hora entre o céu e a superfície (~ar externo)
     h_ceu = 4 * 0.9 * SIGMA_EP * ((te + t_ceu) / 2 + 273.15) ** 3
     u_com = torch.stack([te, temperatura_solo_horaria(clima).to(**f64), h_ceu * (t_ceu - te)])
     return Zonas(lam, gm, cm, h, gout, kout, z0, u_var, u_com, g["area_piso"],
                  info={"C_total_kJ_K": C.sum(1) / 1000, "h_ve": h_ve, "luz_w": luz, "equip_w": eq,
-                       "solar_w": sol_vidro, "u": {el: u_elemento(el) for el in ELEMENTOS}})
+                       "solar_w": sol_vidro, "u": {el: u_elemento(el, conj=conj) for el in ELEMENTOS},
+                       "conjunto": conj.nome})
 
 
-@wp.kernel
-def _k_rc(lam: wp.array2d(dtype=wp.float64), gm: wp.array3d(dtype=wp.float64),
-          cm: wp.array2d(dtype=wp.float64), h: wp.array3d(dtype=wp.float64),
-          gout: wp.array3d(dtype=wp.float64), kout: wp.array2d(dtype=wp.float64),
-          z: wp.array2d(dtype=wp.float64), u_var: wp.array3d(dtype=wp.float64),
-          u_com: wp.array2d(dtype=wp.float64), t_aq: wp.array(dtype=wp.float64),
-          t_rf: wp.array(dtype=wp.float64), climatizar: int, passadas: int,
-          phi_hc: wp.array2d(dtype=wp.float64), t_ar: wp.array2d(dtype=wp.float64),
-          t_op: wp.array2d(dtype=wp.float64)):
-    # layout com a variante por último (threads vizinhas leem endereços vizinhos)
-    v = wp.tid()
-    nm = lam.shape[0]
-    n_h = u_com.shape[1]
-    for ps in range(passadas):
-        for hh in range(n_h):
-            u = vec_u()
-            for c in range(N_COM):
-                u[c] = u_com[c, hh]
-            for c in range(N_U - N_COM):
-                u[N_COM + c] = u_var[c, hh, v]
-            ya = wp.float64(0.0)
-            yo = wp.float64(0.0)
-            for c in range(N_U):
-                ya += gout[0, c, v] * u[c]
-                yo += gout[1, c, v] * u[c]
-            for k in range(nm):
-                zk = z[k, v]
-                ya += h[0, k, v] * zk
-                yo += h[1, k, v] * zk
-            pot = wp.float64(0.0)
-            if climatizar != 0:
-                if ya < t_aq[hh]:
-                    pot = (t_aq[hh] - ya) / kout[0, v]
-                if ya > t_rf[hh]:
-                    pot = (t_rf[hh] - ya) / kout[0, v]
-            for k in range(nm):
-                acc = lam[k, v] * z[k, v] + cm[k, v] * pot
-                for c in range(N_U):
-                    acc += gm[k, c, v] * u[c]
-                z[k, v] = acc
-            if ps == passadas - 1:
-                phi_hc[hh, v] = pot
-                t_ar[hh, v] = ya + kout[0, v] * pot
-                t_op[hh, v] = yo + kout[1, v] * pot
+@functools.cache
+def _kernel_rc(n_var: int):
+    """Kernel do RC para `n_var` entradas variáveis (7 + grupos de faces, 4g3). O nº entra como
+    constante de compilação (wp.static): o laço nas entradas fica desenrolado, como era com o
+    nº fixo (com o limite lido do array na execução, 960 variantes iam de 0,31 a 0,39 s)."""
+    @wp.kernel(module="unique")
+    def _k_rc(lam: wp.array2d(dtype=wp.float64), gm: wp.array3d(dtype=wp.float64),
+              cm: wp.array2d(dtype=wp.float64), h: wp.array3d(dtype=wp.float64),
+              gout: wp.array3d(dtype=wp.float64), kout: wp.array2d(dtype=wp.float64),
+              z: wp.array2d(dtype=wp.float64), u_var: wp.array3d(dtype=wp.float64),
+              u_com: wp.array2d(dtype=wp.float64), t_aq: wp.array(dtype=wp.float64),
+              t_rf: wp.array(dtype=wp.float64), climatizar: int, passadas: int, sub: int,
+              phi_hc: wp.array2d(dtype=wp.float64), t_ar: wp.array2d(dtype=wp.float64),
+              t_op: wp.array2d(dtype=wp.float64)):
+        # layout com a variante por último (threads vizinhas leem endereços vizinhos)
+        v = wp.tid()
+        nm = lam.shape[0]
+        n_h = u_com.shape[1]
+        inv_sub = wp.float64(1.0) / wp.float64(sub)
+        # h·z (parte das saídas que vem do estado), atualizada junto com z
+        hz_a = wp.float64(0.0)
+        hz_o = wp.float64(0.0)
+        zl = vec_m()
+        bl = vec_m()
+        for k in range(nm):
+            zl[k] = z[k, v]
+            hz_a += h[0, k, v] * zl[k]
+            hz_o += h[1, k, v] * zl[k]
+        for ps in range(passadas):
+            for hh in range(n_h):
+                # parte constante na hora (sol, cargas internas, solo): calculada uma vez
+                ya_c = gout[0, 1, v] * u_com[1, hh]
+                yo_c = gout[1, 1, v] * u_com[1, hh]
+                for c in range(wp.static(n_var)):
+                    uc = u_var[c, hh, v]
+                    ya_c += gout[0, N_COM + c, v] * uc
+                    yo_c += gout[1, N_COM + c, v] * uc
+                for k in range(nm):
+                    acc = gm[k, 1, v] * u_com[1, hh]
+                    for c in range(wp.static(n_var)):
+                        acc += gm[k, N_COM + c, v] * u_var[c, hh, v]
+                    bl[k] = acc
+                # θ_e e céu: interpolados entre o fim da hora anterior e o fim desta
+                hp = hh - 1
+                if hp < 0:
+                    hp = n_h - 1          # o ano é periódico (as passadas o repetem)
+                e0 = u_com[0, hp]
+                de = u_com[0, hh] - e0
+                c0 = u_com[2, hp]
+                dc = u_com[2, hh] - c0
+                s_pot = wp.float64(0.0)
+                s_ar = wp.float64(0.0)
+                s_op = wp.float64(0.0)
+                for j in range(sub):
+                    f = wp.float64(j + 1) * inv_sub
+                    te = e0 + f * de
+                    tc = c0 + f * dc
+                    ya = ya_c + gout[0, 0, v] * te + gout[0, 2, v] * tc + hz_a
+                    yo = yo_c + gout[1, 0, v] * te + gout[1, 2, v] * tc + hz_o
+                    pot = wp.float64(0.0)
+                    if climatizar != 0:
+                        if ya < t_aq[hh]:
+                            pot = (t_aq[hh] - ya) / kout[0, v]
+                        if ya > t_rf[hh]:
+                            pot = (t_rf[hh] - ya) / kout[0, v]
+                    hz_a = wp.float64(0.0)
+                    hz_o = wp.float64(0.0)
+                    for k in range(nm):
+                        zk = lam[k, v] * zl[k] + cm[k, v] * pot + bl[k] + \
+                            gm[k, 0, v] * te + gm[k, 2, v] * tc
+                        zl[k] = zk
+                        hz_a += h[0, k, v] * zk
+                        hz_o += h[1, k, v] * zk
+                    s_pot += pot
+                    s_ar += ya + kout[0, v] * pot
+                    s_op += yo + kout[1, v] * pot
+                if ps == passadas - 1:
+                    phi_hc[hh, v] = s_pot * inv_sub
+                    t_ar[hh, v] = s_ar * inv_sub
+                    t_op[hh, v] = s_op * inv_sub
+
+
+    return _k_rc
 
 
 def simular(z: Zonas, t_aq: torch.Tensor, t_rf: torch.Tensor, climatizar: bool = True,
             passadas: int = 2) -> dict[str, torch.Tensor]:
-    """Roda o ano. Saída (V, H): phi_hc (W, + aquecimento, − resfriamento), t_ar, t_op."""
+    """Roda o ano em SUBPASSOS por hora. Saída (V, H), médias da hora: phi_hc (W, + aquecimento,
+    − resfriamento), t_ar, t_op."""
     dev = z.lam.device
     nv = z.lam.shape[0]
     h = z.u_com.shape[1]
@@ -402,12 +716,16 @@ def simular(z: Zonas, t_aq: torch.Tensor, t_rf: torch.Tensor, climatizar: bool =
     def c(t):
         return wp.from_torch(t.to(**f64).contiguous(), dtype=wp.float64)
 
+    if z.lam.shape[1] > NM_MAX:
+        raise ValueError(f"{z.lam.shape[1]} modos térmicos; o kernel aceita até NM_MAX = {NM_MAX}")
     saida = {k: torch.empty(h, nv, **f64) for k in ("phi_hc", "t_ar", "t_op")}
     estado = z.z0.to(**f64).t().contiguous()
-    wp.launch(_k_rc, dim=nv, device=str(dev) if dev.type == "cuda" else "cpu", inputs=[
+    # blocos de 32: o laço no tempo é sequencial por thread, então espalhar as variantes por mais
+    # multiprocessadores rende mais que blocos cheios (medido: ~1,7× mais rápido com V = 960)
+    wp.launch(_kernel_rc(int(z.u_var.shape[1])), dim=nv, block_dim=32, device=str(dev) if dev.type == "cuda" else "cpu", inputs=[
         a(z.lam), a(z.gm), a(z.cm), a(z.h), a(z.gout), a(z.kout),
         wp.from_torch(estado, dtype=wp.float64), a(z.u_var),
         c(z.u_com), c(t_aq.expand(h) if t_aq.dim() == 0 else t_aq),
-        c(t_rf.expand(h) if t_rf.dim() == 0 else t_rf), int(climatizar), int(passadas),
+        c(t_rf.expand(h) if t_rf.dim() == 0 else t_rf), int(climatizar), int(passadas), SUBPASSOS,
         wp.from_torch(saida["phi_hc"]), wp.from_torch(saida["t_ar"]), wp.from_torch(saida["t_op"])])
     return {k: v.t() for k, v in saida.items()}

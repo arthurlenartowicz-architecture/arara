@@ -132,9 +132,10 @@ def fator_projecao(altitude: torch.Tensor) -> torch.Tensor:
 
 
 def mrt_externa(ta, ir_horiz, dhi, dni, altitude, ceu_exposto, corpo_ao_sol,
-                rho_piso: float = RHO_PISO) -> torch.Tensor:
+                rho_piso=RHO_PISO) -> torch.Tensor:
     """(S, H) MRT (°C). Séries horárias (H,); ceu_exposto (S,) entre 0 e 1 (fração do céu
-    vista, por ângulo sólido); corpo_ao_sol (S, H) fração do corpo ao sol direto."""
+    vista, por ângulo sólido); corpo_ao_sol (S, H) fração do corpo ao sol direto. rho_piso:
+    refletância solar do chão, um número ou (S,) por pessoa (4g4: acabamento do entorno)."""
     dev, tipo = corpo_ao_sol.device, corpo_ao_sol.dtype
     ta, ir, dhi, dni, alt = (torch.as_tensor(x, dtype=torch.float64).to(dev)
                              for x in (ta, ir_horiz, dhi, dni, altitude))
@@ -143,9 +144,15 @@ def mrt_externa(ta, ir_horiz, dhi, dni, altitude, ceu_exposto, corpo_ao_sol,
     k = (ABSORT / EMISS) / (FE_EM_PE * HR) * (alt >= 2)           # fluxo → ΔMRT, 0 sem sol
     gh = dhi + dni * torch.sin(torch.deg2rad(alt))
     direto = k * fator_projecao(alt) * dni                        # × fração do corpo ao sol
-    difuso = k * 0.5 * FE_EM_PE * (dhi + gh * rho_piso) + dt_ceu  # × fração do céu vista
     ceu = torch.as_tensor(ceu_exposto, dtype=tipo).to(dev)[:, None]
-    return ta.to(tipo) + corpo_ao_sol * direto.to(tipo) + ceu * difuso.to(tipo)
+    if not torch.is_tensor(rho_piso) or rho_piso.dim() == 0:
+        difuso = k * 0.5 * FE_EM_PE * (dhi + gh * float(rho_piso)) + dt_ceu  # × fração do céu vista
+        return ta.to(tipo) + corpo_ao_sol * direto.to(tipo) + ceu * difuso.to(tipo)
+    difuso = k * 0.5 * FE_EM_PE * dhi + dt_ceu                     # parte comum
+    refl = k * 0.5 * FE_EM_PE * gh                                  # × ρ de cada pessoa
+    rho = rho_piso.to(dev, torch.float64)[:, None]
+    return ta.to(tipo) + corpo_ao_sol * direto.to(tipo) + \
+        ceu * (difuso[None, :] + rho * refl[None, :]).to(tipo)
 
 
 def faixas_utci(u: torch.Tensor) -> dict[str, torch.Tensor]:

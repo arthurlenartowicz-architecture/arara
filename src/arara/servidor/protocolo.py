@@ -105,11 +105,31 @@ def problema_de(linhas) -> Problema:
 
 
 # ---------------------------------------------------------------- geometria (sol_luz)
+def acabamentos_de(d: dict | None) -> dict:
+    """4g4: {"entorno": {"acabamento": "grama"}, ...} → {rótulo: id do acabamento}."""
+    r = {}
+    for rot, m in (d or {}).items():
+        if rot == "construcoes" or not isinstance(m, dict) or not m.get("acabamento"):
+            continue
+        r[rot] = _acabamento_valido(str(m["acabamento"]))
+    return r
+
+
+def _acabamento_valido(i: str) -> str:
+    from arara.modulos.termico import rc
+    if i not in rc._biblioteca().acabamentos:
+        raise ErroProtocolo(f"acabamento desconhecido {i!r} (há {sorted(rc._biblioteca().acabamentos)})")
+    return i
+
+
 def materiais_de(d: dict | None) -> tuple[dict, float]:
-    """{"fachada": {"rho": 0.5}, "vidro": {"tau": 0.64}, ...} → (rho por rótulo, τ do vidro)."""
+    """{"fachada": {"rho": 0.5}, "vidro": {"tau": 0.64}, ...} → (rho por rótulo, τ do vidro).
+    A chave "construcoes" (4g2) é lida à parte, por `construcoes_de`."""
     from arara.nucleo.prototipos import RHO, TAU_VIDRO
     rho, tau = dict(RHO), TAU_VIDRO
     for rot, m in (d or {}).items():
+        if rot == "construcoes":
+            continue
         if rot not in CODIGO:
             raise ErroProtocolo(f"material de rótulo desconhecido {rot!r} (use {ROTULOS})")
         if "rho" in m:
@@ -119,11 +139,33 @@ def materiais_de(d: dict | None) -> tuple[dict, float]:
     return rho, tau
 
 
-def _malhas(d: dict) -> list[tuple[np.ndarray, np.ndarray, str | None]]:
-    """(vértices, faces, ambiente) de cada malha; `ambiente` = uso do piso (módulo programa)."""
+def construcoes_de(d: dict | None) -> dict | None:
+    """materiais → construcoes (4g2): {"parede": id, "cobertura": id, "piso_solo": id,
+    "piso_interno": id, "vidro": id} da biblioteca de materiais (`nucleo/materiais.json`).
+    O que faltar fica o padrão (construções brasileiras; vidro como antes)."""
+    c = (d or {}).get("construcoes")
+    if not c:
+        return None
+    if not isinstance(c, dict):
+        raise ErroProtocolo("materiais.construcoes precisa ser {elemento: id}")
+    from arara.modulos.termico import rc
+    try:
+        rc.conjunto_de(c)            # valida os ids e os tipos já aqui
+    except (ValueError, KeyError) as e:
+        raise ErroProtocolo(f"materiais.construcoes: {e}") from None
+    return {str(k): str(v) for k, v in c.items()}
+
+
+def _malhas(d: dict) -> list[tuple]:
+    """(vértices, faces, ambiente, construcao, acabamento) de cada malha; `ambiente` = uso do piso
+    (módulo programa); `construcao` (4g3) = id da biblioteca de materiais só desta malha (fachada
+    ou cobertura); `acabamento` (4g4) = id de acabamento (pele) desta malha."""
     itens = d if isinstance(d, list) else [d]
+
+    def txt(m, k):
+        return (str(m[k]).strip() or None) if m.get(k) else None
     return [(array(m["vertices"], m.get("tipo_vertices", "f4"), 3),
-             array(m["faces"], "i4", 3), (str(m["ambiente"]).strip() or None) if m.get("ambiente") else None)
+             array(m["faces"], "i4", 3), txt(m, "ambiente"), txt(m, "construcao"), txt(m, "acabamento"))
             for m in itens if m]
 
 
@@ -133,16 +175,28 @@ def variante_de(malhas: dict, escala: float = 1.0, materiais: dict | None = None
     numa Variante em metros. `escala` = unidade do modelo → metro."""
     rho, tau = materiais_de(materiais)
     vs, fs, rot, amb, usos = [], [], [], [], []
+    cface, ids_face = [], []         # 4g3: construção por malha
+    aface, ids_acab = [], []         # 4g4: acabamento por malha (ou por rótulo em `materiais`)
+    acab_rot = acabamentos_de(materiais)
     base = 0
     for grupo in (malhas or {}, fixas or {}):
         for r, d in grupo.items():
             if r not in CODIGO:
                 raise ErroProtocolo(f"rótulo desconhecido {r!r} (use {ROTULOS})")
-            for v, f, ambiente in _malhas(d):
+            for v, f, ambiente, cons_m, acab_m in _malhas(d):
                 if f.size and (f.min() < 0 or f.max() >= len(v)):
                     raise ErroProtocolo(f"{r}: face aponta para vértice inexistente")
                 if ambiente and r != "piso":
                     raise ErroProtocolo(f"'ambiente' só vale em pisos (veio em {r!r})")
+                if cons_m and r not in ("fachada", "cobertura"):
+                    raise ErroProtocolo(f"'construcao' por malha só vale em fachada ou cobertura (veio em {r!r})")
+                if cons_m and cons_m not in ids_face:
+                    ids_face.append(cons_m)
+                cface += [ids_face.index(cons_m) if cons_m else -1] * len(f)
+                acab_m = _acabamento_valido(acab_m) if acab_m else acab_rot.get(r)
+                if acab_m and acab_m not in ids_acab:
+                    ids_acab.append(acab_m)
+                aface += [ids_acab.index(acab_m) if acab_m else -1] * len(f)
                 vs.append(v.astype(np.float64) * escala)
                 fs.append(f.astype(np.int64) + base)
                 rot += [r] * len(f)
@@ -157,10 +211,30 @@ def variante_de(malhas: dict, escala: float = 1.0, materiais: dict | None = None
     trans = torch.tensor([tau if r == "vidro" else 0.0 for r in rot], dtype=torch.float32)
     from arara.nucleo.prototipos import FS_VIDRO
 
-    fs_vidro = ((materiais or {}).get("vidro") or {}).get("fs", FS_VIDRO)
-    return Variante(torch.from_numpy(np.concatenate(vs)), torch.from_numpy(np.concatenate(fs)),
-                    rotulos, refl, trans, float(fs_vidro),
-                    torch.tensor(amb, dtype=torch.int64) if usos else None, tuple(usos))
+    m_vidro = (materiais or {}).get("vidro") or {}
+    fs_vidro = m_vidro.get("fs", FS_VIDRO)
+    cons = construcoes_de(materiais)
+    if cons and "vidro" in cons:     # vidro da biblioteca: FS e τ visível dele (rho/tau/fs explícitos mandam)
+        from arara.modulos.termico import rc
+        v = rc._biblioteca().vidro(cons["vidro"])
+        fs_vidro = m_vidro.get("fs", v.FS)
+        if "tau" not in m_vidro:
+            trans = torch.where(trans > 0, torch.full_like(trans, v.tau_vis), trans)
+    v = Variante(torch.from_numpy(np.concatenate(vs)), torch.from_numpy(np.concatenate(fs)),
+                 rotulos, refl, trans, float(fs_vidro),
+                 torch.tensor(amb, dtype=torch.int64) if usos else None, tuple(usos),
+                 construcoes=cons,
+                 construcao_face=torch.tensor(cface, dtype=torch.int64) if ids_face else None,
+                 construcoes_face=tuple(ids_face),
+                 acabamento_face=torch.tensor(aface, dtype=torch.int64) if ids_acab else None,
+                 acabamentos_face=tuple(ids_acab))
+    if ids_face:                      # confere ids e tipos já na chegada
+        from arara.modulos.termico.zona import grupos_de
+        try:
+            grupos_de(v)
+        except (ValueError, KeyError) as e:
+            raise ErroProtocolo(f"construcao por malha: {e}") from None
+    return v
 
 
 def malhas_de_variante(v: Variante, b64: bool = True) -> dict:
@@ -173,17 +247,25 @@ def malhas_de_variante(v: Variante, b64: bool = True) -> dict:
             continue
         amb = (v.ambientes.cpu().numpy() if v.ambientes is not None and r == "piso"
                else np.full(len(m), -1))
+        cf = (v.construcao_face.cpu().numpy() if v.construcao_face is not None else np.full(len(m), -1))
+        af = (v.acabamento_face.cpu().numpy() if v.acabamento_face is not None else np.full(len(m), -1))
         itens = []
-        for k in np.unique(amb[m]):            # um item por ambiente (−1 = sem ambiente)
-            f = v.faces.cpu().numpy()[m & (amb == k)]
+        for k, j, q in sorted({(int(a), int(b), int(c)) for a, b, c in zip(amb[m], cf[m], af[m])}):
+            # um item por ambiente, construção (4g3) e acabamento (4g4); −1 = sem
+            f = v.faces.cpu().numpy()[m & (amb == k) & (cf == j) & (af == q)]
             usados, novo = np.unique(f, return_inverse=True)
             vv, ff = vert[usados], novo.reshape(-1, 3)
             item = ({"vertices": para_b64(vv, "f8"), "tipo_vertices": "f8", "faces": para_b64(ff, "i4")}
                     if b64 else {"vertices": vv.tolist(), "faces": ff.tolist()})
             if k >= 0:
                 item["ambiente"] = v.usos[k]
+            if j >= 0:
+                item["construcao"] = v.construcoes_face[j]
+            if q >= 0:
+                item["acabamento"] = v.acabamentos_face[q]
             itens.append(item)
-        saida[r] = itens[0] if len(itens) == 1 and "ambiente" not in itens[0] else itens
+        saida[r] = itens[0] if len(itens) == 1 and not ({"ambiente", "construcao", "acabamento"} & set(itens[0])) \
+            else itens
     return saida
 
 
@@ -288,6 +370,11 @@ def geometria_de(g: dict, escala: float = 1.0, materiais: dict | None = None,
         e = estrutura_de(g["estrutura"], escala)
         return e, e
     if "malhas" in g:
+        if g.get("construcoes"):     # 4g5: construções desta geometria (gene), sobre as gerais
+            if not isinstance(g["construcoes"], dict):
+                raise ErroProtocolo("geometria.construcoes precisa ser {elemento: id}")
+            gerais = (materiais or {}).get("construcoes") or {}
+            materiais = {**(materiais or {}), "construcoes": {**gerais, **g["construcoes"]}}
         v = variante_de(g["malhas"], escala, materiais, fixas)
         return v, (variante_de(g["malhas"], escala, materiais) if fixas else v)
     raise ErroProtocolo("geometria precisa de 'malhas' ou 'estrutura'")

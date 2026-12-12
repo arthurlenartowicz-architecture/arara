@@ -99,6 +99,60 @@ namespace Arara.Plugin
         }
     }
 
+    /// <summary>4g6: construção da biblioteca só nos objetos escolhidos (fachada ou cobertura; objeto "automático" =
+    /// nas faces daquele tipo). Só a etiqueta muda; Ctrl+Z desfaz. O servidor confere o id e o tipo ao calcular.</summary>
+    [System.Runtime.InteropServices.Guid("5c2e7a91-8d43-4b6f-a1e0-3f9b6d2c8e57")]
+    public class ComandoConstrucao : Command
+    {
+        public override string EnglishName => "AraraConstrucao";
+        protected override Result RunCommand(RhinoDoc doc, RunMode mode)
+        {
+            var el = Pegar.Texto("Elemento (" + string.Join(", ", Biblioteca.PorObjeto) + ")", "parede");
+            if (el == null) return Result.Cancel;
+            el = el.ToLowerInvariant();
+            if (!Biblioteca.PorObjeto.Contains(el))
+            {
+                RhinoApp.WriteLine("Arara: por objeto só {0} (pisos e vidro: na aba Materiais, para o edifício todo).",
+                                   string.Join(" e ", Biblioteca.PorObjeto));
+                return Result.Failure;
+            }
+            var id = Pegar.Texto("Construção (id da biblioteca; nenhum = tirar)");
+            if (id == null) return Result.Cancel;
+            bool tirar = id == "" || id.ToLowerInvariant() == "nenhum";
+            var objs = Pegar.Objetos(tirar ? "Objetos para tirar a construção" : "Objetos com a construção " + id);
+            if (objs == null) return Result.Cancel;
+            var aceitos = objs.Where(o => LeitorCena.Aceita(o, "fachada")).ToArray();
+            int n = LeitorCena.Etiquetar(doc, aceitos, Etiquetas.Construcao(el), tirar ? null : id);
+            var rot = Biblioteca.RotuloDe(el);
+            int fora = aceitos.Count(o => { var r = LeitorCena.Ler(o.Attributes, Etiquetas.Rotulo); return r != rot && r != "automatico"; });
+            RhinoApp.WriteLine("Arara: {0} objeto(s) {1}.{2} A geometria não foi alterada.", n,
+                               tirar ? "sem construção de " + el : "com " + id,
+                               !tirar && fora > 0 ? $" {fora} não é(são) '{rot}' nem 'automatico': a construção só vale nas faces de {rot}." : "");
+            EstadoPainel.Atual?.LerCena();
+            return Result.Success;
+        }
+    }
+
+    /// <summary>4g6: acabamento (pele) nos objetos escolhidos. Hoje só o chão do entorno usa (UTCI, 4g4).</summary>
+    [System.Runtime.InteropServices.Guid("a7d4f2c8-1e65-4b93-9c0a-6e8b3d5f1a24")]
+    public class ComandoAcabamento : Command
+    {
+        public override string EnglishName => "AraraAcabamento";
+        protected override Result RunCommand(RhinoDoc doc, RunMode mode)
+        {
+            var id = Pegar.Texto("Acabamento (id da biblioteca: grama, asfalto_envelhecido…; nenhum = tirar)");
+            if (id == null) return Result.Cancel;
+            bool tirar = id == "" || id.ToLowerInvariant() == "nenhum";
+            var objs = Pegar.Objetos(tirar ? "Objetos para tirar o acabamento" : "Objetos com o acabamento " + id);
+            if (objs == null) return Result.Cancel;
+            var aceitos = objs.Where(o => LeitorCena.Aceita(o, "entorno")).ToArray();
+            int n = LeitorCena.Etiquetar(doc, aceitos, Etiquetas.Acabamento, tirar ? null : id);
+            RhinoApp.WriteLine("Arara: {0} objeto(s) {1}. A geometria não foi alterada.", n, tirar ? "sem acabamento" : "com " + id);
+            EstadoPainel.Atual?.LerCena();
+            return Result.Success;
+        }
+    }
+
     [System.Runtime.InteropServices.Guid("9e3f1c75-b46d-4a28-8c19-5f0e7a2d6b43")]
     public class ComandoCalcular : Command
     {
@@ -124,7 +178,7 @@ namespace Arara.Plugin
         public override string EnglishName => "AraraAjuste";
         protected override Result RunCommand(RhinoDoc doc, RunMode mode)
         {
-            var secao = Pegar.Texto("Seção (cena, geral, sol_luz, termico, vento, carbono_custo, programa, estrutura)");
+            var secao = Pegar.Texto("Seção (cena, geral, materiais, sol_luz, termico, vento, carbono_custo, programa, estrutura)");
             var chave = secao == null ? null : Pegar.Texto("Chave");
             var valor = chave == null ? null : Pegar.Texto("Valor (JSON ou texto; vazio = apagar)");
             if (secao == null || chave == null || valor == null || secao == "" || chave == "") return Result.Cancel;
@@ -135,6 +189,15 @@ namespace Arara.Plugin
             if (valor.Contains(',') && !valor.StartsWith("[") && !valor.StartsWith("{"))
                 v = new JsonArray(valor.Split(',').Select(x => (JsonNode)x.Trim()).ToArray());
             else if (valor != "") { try { v = JsonNode.Parse(valor); } catch { v = JsonValue.Create(valor); } }
+            // 4g6: "construcoes.parede" = uma chave dentro de um objeto da seção (ex.: materiais construcoes.parede <id>)
+            if (chave.Contains('.'))
+            {
+                var k = chave.Split(new[] { '.' }, 2);
+                var obj = est.Config.Secao(secao)[k[0]] is JsonObject o0 ? (JsonObject)o0.DeepClone() : new JsonObject();
+                if (v == null) obj.Remove(k[1]); else obj[k[1]] = v;
+                chave = k[0];
+                v = obj;
+            }
             est.Receber(new JsonObject { ["tipo"] = "config", ["modulo"] = secao, ["chave"] = chave, ["valor"] = v }.ToJsonString());
             est.LerCena();
             est.EnviarTudo();

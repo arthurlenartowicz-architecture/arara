@@ -26,6 +26,37 @@ def _i(nome, minimo, maximo, padrao, descricao):
                 descricao=descricao)
 
 
+# 4g5: genes de construção (ids da biblioteca de materiais); "padrao" = padrão da biblioteca
+GENES_CONSTRUCAO = {"construcao_parede": "parede", "construcao_cobertura": "cobertura",
+                    "construcao_piso_solo": "piso_solo", "construcao_piso_interno": "piso_interno",
+                    "vidro": "vidro"}
+
+
+# 4g3: parede própria por fachada (orientação da normal: N, L, S, O); "padrao" = a construcao_parede
+GENES_FACHADA = {f"construcao_parede_{o}": o for o in ("N", "L", "S", "O")}
+
+
+def _genes_construcao() -> list[dict]:
+    from arara.nucleo.materiais import Biblioteca
+    bib = Biblioteca.carregar()
+    r = []
+    for nome, el in GENES_CONSTRUCAO.items():
+        # as ASHRAE (EUA) ficam fora do gene: sem absortância nem fator de carbono (dá para usá-las
+        # por materiais.construcoes); as honeybee_* ficam (são as da 4b/4d)
+        ids = bib.vidros() if el == "vidro" else [i for i in bib.construcoes(el)
+                                                  if not i.startswith("ashrae")]
+        r.append(dict(nome=nome, tipo="categorico", opcoes=["padrao", *ids], padrao="padrao",
+                      descricao=f"{el}: id da biblioteca de materiais (nucleo/materiais.json); "
+                                "'padrao' = o padrão da biblioteca" +
+                                (" (vidro de antes, FS da variante)" if el == "vidro" else
+                                 " (construção brasileira)")))
+    paredes = r[0]["opcoes"]
+    for nome, o in GENES_FACHADA.items():
+        r.append(dict(nome=nome, tipo="categorico", opcoes=list(paredes), padrao="padrao",
+                      descricao=f"parede opaca da fachada {o} (4g3); 'padrao' = a de construcao_parede"))
+    return r
+
+
 def _catalogo() -> dict:
     from arara.modulos.estrutura.prototipos import TUBOS
     fachadas = (("N", "norte"), ("L", "leste"), ("S", "sul"), ("O", "oeste"))
@@ -44,7 +75,8 @@ def _catalogo() -> dict:
                         _c("profundidade", 2.0, 40.0, 2, 12.0, "m, ao longo de y (antes de girar)"),
                         _c("altura", 2.4, 8.0, 2, 3.0, "m, pé-direito"),
                         _c("origem_x", -500.0, 500.0, 2, 0.0, "m, deslocamento depois de girar"),
-                        _c("origem_y", -500.0, 500.0, 2, 0.0, "m, deslocamento depois de girar")]),
+                        _c("origem_y", -500.0, 500.0, 2, 0.0, "m, deslocamento depois de girar"),
+                        *_genes_construcao()]),
         "trelica": dict(
             titulo="Treliça Pratt",
             descricao="Treliça plana biapoiada no plano xz, carga em cada nó do banzo inferior "
@@ -77,6 +109,26 @@ def _valor(desc: dict, v):
         raise pr.ErroProtocolo(f"{desc['nome']}: valor inválido {v!r}") from None
 
 
+def _por_fachada(v, escolha: dict) -> None:
+    """4g3: construção da fachada opaca pela orientação da normal de cada face."""
+    from arara.modulos.termico.envoltoria import ORIENTACOES, orientacao
+    from arara.nucleo.cena import CODIGO
+    from arara.nucleo.geometria import normais_e_areas
+
+    nrm = normais_e_areas(v.vertices.double(), v.faces)[0]
+    ori = orientacao(nrm)
+    ids, cf = [], torch.full((v.faces.shape[0],), -1, dtype=torch.long)
+    fachada = v.rotulos == CODIGO["fachada"]
+    for k, o in enumerate(ORIENTACOES):
+        i = escolha.get(o, "padrao")
+        if i == "padrao":
+            continue
+        if i not in ids:
+            ids.append(i)
+        cf[fachada & (ori == k)] = ids.index(i)
+    v.construcao_face, v.construcoes_face = cf, tuple(ids)
+
+
 class Gerador:
     """Parâmetros (dict) → Variante (prédio) ou Estrutura (treliça), em metros.
 
@@ -96,10 +148,22 @@ class Gerador:
             if n not in self.desc:
                 raise pr.ErroProtocolo(f"o gerador {nome!r} não tem o parâmetro {n!r} "
                                        f"(tem: {list(self.desc)})")
+        for p in (espaco.parametros if espaco is not None else []):
+            # 4g6: um categórico do genoma pode usar só parte das opções do catálogo (o painel
+            # deixa escolher quais construções entram), nunca uma opção que o catálogo não tem
+            opc = self.desc[p.nome].get("opcoes")
+            if opc is not None and hasattr(p, "opcoes"):
+                fora = [str(o) for o in p.opcoes if str(o) not in opc]
+                if fora:
+                    raise pr.ErroProtocolo(f"{p.nome}: {fora} não são opções do gerador {nome!r} "
+                                           f"(há {opc})")
         self.valores = {n: d["padrao"] for n, d in self.desc.items()}
         self.valores.update({n: _valor(self.desc[n], v) for n, v in fixos.items()})
         self.rho, self.tau = pr.materiais_de(materiais)
         self.fs = ((materiais or {}).get("vidro") or {}).get("fs")
+        self.tau_explicito = "tau" in ((materiais or {}).get("vidro") or {})
+        self.construcoes = pr.construcoes_de(materiais) or {}
+        self.acabamentos = pr.acabamentos_de(materiais)        # 4g4: {rótulo: acabamento}
         self.contexto, self.entorno = [], []
         if fixas:
             extra = set(fixas) - set(self.info["fixas"])
@@ -128,11 +192,33 @@ class Gerador:
             return trelica_pratt_de(q)
         from arara.nucleo.prototipos import predio_de
         origem = (float(q.pop("origem_x")), float(q.pop("origem_y")))
-        v = predio_de(q, origem=origem, tau_vidro=self.tau, rho=self.rho,
+        cons = dict(self.construcoes)
+        for nome, el in GENES_CONSTRUCAO.items():
+            i = str(q.pop(nome, "padrao"))
+            if i != "padrao":
+                cons[el] = i
+        por_fachada = {o: str(q.pop(nome, "padrao")) for nome, o in GENES_FACHADA.items()}
+        tau, fs = self.tau, self.fs
+        if "vidro" in cons:          # vidro da biblioteca: τ visível e FS dele (tau/fs explícitos mandam)
+            from arara.modulos.termico import rc
+            vb = rc._biblioteca().vidro(cons["vidro"])
+            tau = self.tau if self.tau_explicito else vb.tau_vis
+            fs = self.fs if self.fs is not None else vb.FS
+        v = predio_de(q, origem=origem, tau_vidro=tau, rho=self.rho,
                       contexto=self.contexto if com_fixas else (),
                       entorno=self.entorno if com_fixas else ())
-        if self.fs is not None:
-            v.fator_solar = float(self.fs)
+        if fs is not None:
+            v.fator_solar = float(fs)
+        v.construcoes = cons or None
+        if any(i != "padrao" for i in por_fachada.values()):
+            _por_fachada(v, por_fachada)
+        if self.acabamentos:
+            from arara.nucleo.cena import CODIGO
+            ids = list(dict.fromkeys(self.acabamentos.values()))
+            af = torch.full((v.faces.shape[0],), -1, dtype=torch.long)
+            for rot, i in self.acabamentos.items():
+                af[v.rotulos == CODIGO[rot]] = ids.index(i)
+            v.acabamento_face, v.acabamentos_face = af, tuple(ids)
         return v
 
     def exportar(self, p: dict):

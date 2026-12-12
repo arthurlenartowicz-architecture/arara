@@ -12,7 +12,10 @@ Onde fica cada coisa. Leia só a parte que interessa à tarefa; os porquês de c
 | `nucleo/sol.py`, `clima.py`, `ceu.py`, `matriz_ceu.py` | posição solar, leitor de EPW, patches do céu, matriz de Perez |
 | `nucleo/geometria.py`, `raios.py` | sensores por sub-triângulo, BVH e raios no Warp (`Cena`) |
 | `nucleo/parametros.py`, `prototipos.py` | `Continuo/Inteiro/Categorico/Espaco`; prédio paramétrico `predio_de` |
+| `nucleo/normas.py` | 4g5: procedimento simplificado da NBR 15575 (U, CT, α de parede e cobertura por zona; zonas de 2005 e 2024); testes em `testes/test_normas.py` e `testes/test_genes_construcao.py` |
+| `scripts/gerar_ref_mrt_solo.py` | 4g4: gabarito do MRT/UTCI externo com refletância do chão (Ladybug); teste em `testes/test_superficies_externas.py` |
 | `nucleo/cache.py` | sol e matrizes de céu por clima |
+| `nucleo/materiais.py`, `materiais.json` | 4g: biblioteca de materiais, acabamentos, construções e vidros; U, CT, atraso (NBR 15220-2) e ISO 13786; testes em `testes/test_materiais.py`. `materiais_energyplus.json` é gerado por `scripts/importar_energyplus_materiais.py` (ASHRAE + janelas do LBNL); vidros do CB3E em `data/materiais/cb3e_vidros_2015.csv` |
 | `modulos/sol_luz/` | `motor_a` (radiação, horas de sol, FV), `motor_b` (DA, sDA, UDI, ASE, DF, m-EDI), `motor_c` (DGP/GA), `modulo` |
 | `modulos/termico/` | `envoltoria` (compacidade, WWR), `conforto_externo` (UTCI), `rc` + `zona` (modelo RC), `conforto_interno`, `modulo` |
 | `modulos/estrutura/` | `fem` (barras em lote), `prototipos` (treliça Pratt, `TUBOS`), `modulo` |
@@ -21,17 +24,17 @@ Onde fica cada coisa. Leia só a parte que interessa à tarefa; os porquês de c
 | `modulos/programa/` | `necessidades.py` (programa.json), `modulo` (índices, adjacências, `detalhes_programa`) |
 | `otimizacao/otimizador.py` | `otimizar`, `Sessao` (ask/tell), GA, CMA-ES, NSGA-II/III, RVEA, `Resultado` |
 | `otimizacao/pareto.py`, `progresso.py` | frente, hipervolume, clusters, `exportar`; progresso por geração |
-| `servidor/` | `protocolo.py` (JSON ↔ objetos, v1), `servico.py` (fila, thread da GPU, `/avaliar`, `/gerar`), `rede.py` (HTTP 127.0.0.1:8765), `geradores.py` (4f5: catálogo e `Gerador` nativo, prédio e treliça) |
+| `servidor/` | `protocolo.py` (JSON ↔ objetos, v1), `servico.py` (fila, thread da GPU, `/avaliar`, `/gerar`), `rede.py` (HTTP 127.0.0.1:8765), `geradores.py` (4f5: catálogo e `Gerador` nativo, prédio e treliça), `biblioteca.py` (4g6: `GET /materiais`; teste `testes/test_materiais_interface.py`) |
 
 Rodar o servidor: `.venv\Scripts\python.exe -m arara.servidor` (com `PYTHONPATH=src`; o Rhino sobe sozinho).
 
 ## Rhino / Grasshopper (`rhino/`)
 | pasta | o que faz |
 |---|---|
-| `plugin/Arara.Cliente/` | C# sem Rhino: protocolo (`Cliente.cs`), `Ciclo.cs` (laço da otimização), `Opcoes`, `Configuracao` (janela 4f2), `Analise`, `Paletas`, `ProgramaJson`, `ConfigPainel` (4f4), `Nativo` (4f5: tabela de parâmetros e pedido nativo) |
+| `plugin/Arara.Cliente/` | C# sem Rhino: protocolo (`Cliente.cs`), `Ciclo.cs` (laço da otimização), `Opcoes`, `Configuracao` (janela 4f2), `Analise`, `Paletas`, `ProgramaJson`, `ConfigPainel` (4f4), `Nativo` (4f5: tabela de parâmetros e pedido nativo), `Biblioteca` (4g6: catálogo de materiais, linhas opcoes) |
 | `plugin/Arara.UI/` | janela de Otimização (Eto) |
 | `plugin/Arara.Rhino/` | `.rhp`: painel (`Painel.cs`, `Estado.cs`), cena por etiquetas (`Cena.cs`), `Calculo.cs`, `Conduit.cs`, `Comandos.cs`, `Nativo.cs` (4f5: modo nativo, desenho e "Criar no Rhino"), comum (`Geometria.cs`, `Comum.cs`) |
-| `plugin/Arara.GH/` | `.gha`: Otimizar, componentes de cena/análise/programa/Cores, genoma |
+| `plugin/Arara.GH/` | `.gha`: Otimizar, componentes de cena/análise/programa/Cores, genoma, Construção (4g6, `ComponentesMateriais.cs`) |
 | `plugin/Arara.Testes/` | console C# que faz o papel do Rhino (rodado por `testes/test_cliente_cs.py`) |
 | `plugin/web/` | página do painel (`painel.*`), gráficos da janela (`janela.html`, `graficos.js`), plotly local, maquete |
 | `plugin/LEIAME.md` | compilar, instalar, usar cada componente e o painel |
@@ -52,7 +55,7 @@ Compilar (Rhino fechado): `dotnet build rhino\plugin\Arara.GH -c Release` → `r
 
 ## Decisões por etapa (`docs/decisoes/`)
 `0-ambiente` · `1-sol-luz` · `2-estrutura` · `3-otimizador-e-gh` · `4ab-termico` · `4c-plugin-csharp` ·
-`4d-carbono-custo` · `4e-programa` · `4f1-4f2-otimizacao` · `4f3-cena-analise` · `4f4-painel` · `4f5-nativos` · `5-vento-ia` ·
+`4d-carbono-custo` · `4e-programa` · `4f1-4f2-otimizacao` · `4f3-cena-analise` · `4f4-painel` · `4f5-nativos` · `4g-materiais` · `5-vento-ia` ·
 `plano-interface-e-etapas` (o plano original detalhado de cada subetapa) · `identidade-arara` (o nome Arara e a renomeação Otimiza → Arara).
 
 ## Índice por etapa (`docs/etapas.md`)

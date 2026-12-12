@@ -31,6 +31,7 @@ namespace Arara.GH
             GeometryBase? g = o switch
             {
                 Ambiente a => a.Geometria,
+                Pele pe => pe.Geometria,              // 4g6: componente Construção
                 Mesh m => m,
                 Brep b => b,
                 Extrusion e => e.ToBrep(),

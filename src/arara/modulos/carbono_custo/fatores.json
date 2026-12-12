@@ -15,7 +15,7 @@
     "ar":            {"kgco2e_kg": 0.0,   "fonte": "câmara de ar"}
   },
   "construcoes": {
-    "_leia": "Mesmas camadas das CONSTRUCOES do modulos/termico/rc.py (genéricas do Honeybee): [material, espessura m, densidade kg/m³], de fora para dentro.",
+    "_leia": "Camadas genéricas do Honeybee: [material, espessura m, densidade kg/m³], de fora para dentro. 4g5: valem para as construções honeybee_* da biblioteca e para o vidro; as outras construções vêm da biblioteca de materiais (seção 'biblioteca'). Trocar um elemento aqui (opções do usuário) faz ele usar estas camadas em todas as variantes.",
     "parede":       [["tijolo", 0.1, 1920], ["concreto_leve", 0.1, 1280], ["isolante", 0.05, 43],
                      ["ar", 0.1, 1.28], ["gesso", 0.0127, 800]],
     "cobertura":    [["manta", 0.01, 1120], ["isolante", 0.05, 43], ["concreto_leve", 0.1, 1280],
@@ -23,6 +23,36 @@
     "piso_solo":    [["isolante", 0.05, 43], ["concreto", 0.2, 2240]],
     "piso_interno": [["forro", 0.02, 368], ["ar", 0.1, 1.28], ["concreto_leve", 0.1, 1280]],
     "vidro":        [["vidro", 0.006, 2500], ["ar", 0.0127, 1.28], ["vidro", 0.006, 2500]]
+  },
+  "biblioteca": {
+    "_leia": "4g5: kgCO2e/kg (A1–A3) dos materiais da biblioteca (nucleo/materiais.json). Procura primeiro o id do material em 'por_material', depois a categoria em 'por_categoria'. Material sem fator dá erro (acrescente-o aqui ou nas opções). Prioridade para fonte brasileira; ICE onde ela não cobre.",
+    "por_categoria": {
+      "argamassas":         {"kgco2e_kg": 0.34, "fonte": "Tavares & Bragança (2016), Índices de CO2 para materiais de construção em edificações brasileiras, SBE16 Brazil & Portugal, Tab. 6: argamassa"},
+      "ceramica":           {"kgco2e_kg": 0.17, "fonte": "Tavares & Bragança (2016), Índices de CO2 para materiais de construção em edificações brasileiras, SBE16 Brazil & Portugal, Tab. 6: cerâmica vermelha"},
+      "concreto":           {"kgco2e_kg": 0.12, "fonte": "Tavares & Bragança (2016), Índices de CO2 para materiais de construção em edificações brasileiras, SBE16 Brazil & Portugal, Tab. 6: concreto"},
+      "fibrocimento":       {"kgco2e_kg": 0.72, "fonte": "Tavares & Bragança (2016), Índices de CO2 para materiais de construção em edificações brasileiras, SBE16 Brazil & Portugal, Tab. 6: fibrocimento"},
+      "madeiras":           {"kgco2e_kg": 0.11, "fonte": "Tavares & Bragança (2016), Índices de CO2 para materiais de construção em edificações brasileiras, SBE16 Brazil & Portugal, Tab. 6: madeira"},
+      "vidros":             {"kgco2e_kg": 0.99, "fonte": "Tavares & Bragança (2016), Índices de CO2 para materiais de construção em edificações brasileiras, SBE16 Brazil & Portugal, Tab. 6: vidro"},
+      "plasticos":          {"kgco2e_kg": 5.02, "fonte": "Tavares & Bragança (2016), Índices de CO2 para materiais de construção em edificações brasileiras, SBE16 Brazil & Portugal, Tab. 6: plásticos (PVC não separado)"},
+      "gesso":              {"kgco2e_kg": 0.13, "fonte": "ICE (Circular Ecology), resumo da v4.1 (greencalculus.com, 2026; valores ilustrativos A1–A3): CONFERIR no ICE oficial: gypsum plaster"},
+      "impermeabilizantes": {"kgco2e_kg": 0.43, "fonte": "ICE (Circular Ecology), resumo da v4.1 (greencalculus.com, 2026; valores ilustrativos A1–A3): CONFERIR no ICE oficial: bitumen"}
+    },
+    "por_material": {
+      "aco":              {"kgco2e_kg": 2.73, "fonte": "Tavares & Bragança (2016), Índices de CO2 para materiais de construção em edificações brasileiras, SBE16 Brazil & Portugal, Tab. 6: aço e ferro"},
+      "aluminio":         {"kgco2e_kg": 10.19, "fonte": "Tavares & Bragança (2016), Índices de CO2 para materiais de construção em edificações brasileiras, SBE16 Brazil & Portugal, Tab. 6: alumínio"},
+      "concreto_celular": {"kgco2e_kg": 0.28, "fonte": "ICE (Circular Ecology), resumo da v4.1 (greencalculus.com, 2026; valores ilustrativos A1–A3): CONFERIR no ICE oficial: aircrete block"},
+      "gesso_placa":      {"kgco2e_kg": 0.39, "fonte": "ICE (Circular Ecology), resumo da v4.1 (greencalculus.com, 2026; valores ilustrativos A1–A3): CONFERIR no ICE oficial: plasterboard"},
+      "la_de_vidro":      {"kgco2e_kg": 1.35, "fonte": "ICE (Circular Ecology), resumo da v4.1 (greencalculus.com, 2026; valores ilustrativos A1–A3): CONFERIR no ICE oficial: glass wool"},
+      "la_de_rocha":      {"kgco2e_kg": 1.28, "fonte": "ICE (Circular Ecology), resumo da v4.1 (greencalculus.com, 2026; valores ilustrativos A1–A3): CONFERIR no ICE oficial: mineral wool"},
+      "eps":              {"kgco2e_kg": 3.29, "fonte": "ICE (Circular Ecology), resumo da v4.1 (greencalculus.com, 2026; valores ilustrativos A1–A3): CONFERIR no ICE oficial: EPS"},
+      "poliuretano":      {"kgco2e_kg": 3.48, "fonte": "ICE (Circular Ecology), resumo da v4.1 (greencalculus.com, 2026; valores ilustrativos A1–A3): CONFERIR no ICE oficial: PUR/PIR"},
+      "xps":              {"kgco2e_kg": 4.05, "fonte": "ICE (Circular Ecology), resumo da v4.1 (greencalculus.com, 2026; valores ilustrativos A1–A3): CONFERIR no ICE oficial: XPS (faixa 3,60–4,50; meio da faixa)"},
+      "compensado":       {"kgco2e_kg": 0.68, "fonte": "ICE (Circular Ecology), resumo da v4.1 (greencalculus.com, 2026; valores ilustrativos A1–A3): CONFERIR no ICE oficial: plywood"},
+      "compensado_leve":  {"kgco2e_kg": 0.68, "fonte": "ICE (Circular Ecology), resumo da v4.1 (greencalculus.com, 2026; valores ilustrativos A1–A3): CONFERIR no ICE oficial: plywood"},
+      "osb":              {"kgco2e_kg": 0.45, "fonte": "ICE (Circular Ecology), resumo da v4.1 (greencalculus.com, 2026; valores ilustrativos A1–A3): CONFERIR no ICE oficial: OSB"},
+      "asfalto_1600":     {"kgco2e_kg": 0.07, "fonte": "ICE (Circular Ecology), resumo da v4.1 (greencalculus.com, 2026; valores ilustrativos A1–A3): CONFERIR no ICE oficial: asphalt (hot-mix)"},
+      "asfalto_2300":     {"kgco2e_kg": 0.07, "fonte": "ICE (Circular Ecology), resumo da v4.1 (greencalculus.com, 2026; valores ilustrativos A1–A3): CONFERIR no ICE oficial: asphalt (hot-mix)"}
+    }
   },
   "estrutura": {"material": "aco", "_leia": "barras do módulo estrutura: massa (kg) × fator deste material"},
   "custo": {

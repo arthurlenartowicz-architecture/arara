@@ -40,7 +40,8 @@ def simulados(clima):
     for nome, (jan, piso) in CASOS.items():
         cena = CenaLote([predio(janelas=jan)], clima)
         z = rc.montar_zonas(zona.geometria_rc(cena, piso), clima, p,
-                            zona.irradiancias(cena, Cache(), NIVEIS["padrao"]), device=cena.device)
+                            zona.irradiancias(cena, Cache(), NIVEIS["padrao"]), device=cena.device,
+                            conjuntos=rc.HONEYBEE)   # o gabarito do E+ usa as genéricas do Honeybee
         aq = torch.full((8760,), p.aquecimento, dtype=torch.float64, device=cena.device)
         rf = torch.full((8760,), p.resfriamento, dtype=torch.float64, device=cena.device)
         out[nome] = {k: v[0].cpu() for k, v in rc.simular(z, aq, rf, True).items()}
@@ -177,3 +178,147 @@ def test_metricas_rc_no_modulo(clima):
     assert r["graus_hora_calor"][1] > r["graus_hora_calor"][0]
     assert ((r["ppd"] >= 5) & (r["ppd"] < 100)).all()
     assert ((r["conforto_adaptativo"] >= 0) & (r["conforto_adaptativo"] <= 100)).all()
+
+
+# ---------------------------------------------------------------- 4g2: construções da biblioteca
+def _anual(clima, conjuntos, n=1, janelas=None):
+    cena = CenaLote([predio(janelas=janelas or {"N": 0.4})] * n, clima)
+    p = rc.Programa()
+    z = rc.montar_zonas(zona.geometria_rc(cena, "solo"), clima, p,
+                        zona.irradiancias(cena, Cache(), NIVEIS["rapido"]), device=cena.device,
+                        conjuntos=conjuntos)
+    dev = cena.device
+    aq = torch.full((8760,), p.aquecimento, dtype=torch.float64, device=dev)
+    rf = torch.full((8760,), p.resfriamento, dtype=torch.float64, device=dev)
+    return z, rc.simular(z, aq, rf, True)
+
+
+def test_honeybee_e_o_rc_de_antes():
+    """O conjunto HONEYBEE reproduz as constantes antigas (as da validação 4b)."""
+    assert rc.montar_rede(rc.HONEYBEE).n == rc.REDE.n
+    for el in ("parede", "cobertura"):
+        assert rc.HONEYBEE.alfa_de(el) == rc.CONSTRUCOES[el]["alfa"]
+    assert rc.HONEYBEE.alfa_int_de("piso_solo") == rc.ALFA_PISO
+    assert (rc.HONEYBEE.u_vidro, rc.HONEYBEE.tau_fs) == (rc.U_VIDRO, rc.TAU_FS)
+    for el in ("parede", "cobertura", "piso_solo", "piso_interno"):
+        assert rc.u_elemento(el, conj=rc.HONEYBEE) == rc.u_elemento(el)
+
+
+def test_camadas_da_biblioteca_mantem_a_resistencia():
+    """As camadas que o RC recebe têm o mesmo Rt e a mesma CT que a biblioteca calcula."""
+    from arara.nucleo.materiais import Biblioteca
+
+    bib = Biblioteca.carregar()
+    for cid in ("parede_bloco_ceramico_9", "parede_tijolo_macico", "cobertura_telha_ceramica_laje",
+                "parede_drywall_la", "ashrae1145_composite_2x4_wood_stud_r11"):
+        con = bib.construcao(cid)
+        camadas = rc._camadas_rc(con)
+        assert sum(d / lam for d, lam, _, _ in camadas) == pytest.approx(con.resistencia_termica(), rel=1e-9)
+        assert sum(d * rho * c for d, _, rho, c in camadas) / 1000 == pytest.approx(
+            con.capacidade_termica(), rel=1e-9)
+
+
+def test_padrao_sao_as_construcoes_brasileiras():
+    c = rc.padrao()
+    assert "parede_bloco_ceramico_9" in c.nome and "cobertura_telha_ceramica_laje" in c.nome
+    assert c.alfa_de("parede") == pytest.approx(0.40)       # reboco claro
+    assert c.u_vidro == rc.U_VIDRO and c.fs is None          # vidro: o de antes
+
+
+def test_conjunto_valida_ids():
+    with pytest.raises(ValueError):
+        rc.conjunto_de({"parede": "cobertura_laje_macica"})  # tipo errado
+    with pytest.raises(ValueError):
+        rc.conjunto_de({"fachada": "parede_bloco_ceramico_9"})  # elemento errado
+    with pytest.raises(Exception):
+        rc.conjunto_de({"parede": "nao_existe"})
+
+
+def test_grupos_misturados_igual_a_rodar_separado(clima):
+    """Variantes com conjuntos diferentes no mesmo lote (modos completados com zeros) dão o
+    mesmo resultado que cada uma sozinha."""
+    br = rc.padrao()
+    leve = rc.conjunto_de({"parede": "parede_drywall_la", "cobertura": "cobertura_telha_ceramica_forro_pvc",
+                           "vidro": "vidro_simples_incolor_6"})
+    _, junto = _anual(clima, [rc.HONEYBEE, br, leve], n=3)
+    for i, c in enumerate([rc.HONEYBEE, br, leve]):
+        _, so = _anual(clima, c)
+        for k in ("phi_hc", "t_ar", "t_op"):
+            assert torch.allclose(junto[k][i], so[k][0], atol=1e-8), (i, k)
+
+
+def test_construcao_muda_a_carga_no_sentido_certo(clima):
+    """Curitiba (frio): parede de bloco sem isolante (U 2,59) aquece mais que a do Honeybee
+    (U 0,42, com isolante); vidro simples (FS 0,82) esquenta mais que o duplo (FS 0,42)."""
+    _, hb = _anual(clima, rc.HONEYBEE)
+    _, br = _anual(clima, rc.padrao())
+    aq = lambda s: s["phi_hc"].clamp(min=0).sum()
+    rf = lambda s: -s["phi_hc"].clamp(max=0).sum()
+    assert aq(br) > 1.2 * aq(hb)
+    simples = rc.conjunto_de({"vidro": "vidro_simples_incolor_6"})
+    _, vs = _anual(clima, simples)
+    assert rf(vs) > rf(br)
+
+
+def test_construcoes_pelo_modulo_e_protocolo(clima):
+    """Variante.construcoes chega ao RC; pelo protocolo, o vidro da biblioteca troca FS e τ."""
+    import arara.servidor.protocolo as pr
+    from arara.nucleo.materiais import Biblioteca
+
+    a, b = predio(janelas={"N": 0.4}), predio(janelas={"N": 0.4})
+    b.construcoes = {"parede": "parede_bloco_concreto_14", "cobertura": "cobertura_laje_macica"}
+    r = avaliar(CenaLote([a, b], clima), ["termico.carga_aquecimento"], "rapido")
+    v = r["termico.carga_aquecimento"].cpu()
+    assert v[0] != v[1]
+    m = pr.malhas_de_variante(a)
+    w = pr.variante_de(m, materiais={"construcoes": {"vidro": "vidro_simples_incolor_6"}})
+    vid = Biblioteca.carregar().vidro("vidro_simples_incolor_6")
+    assert w.fator_solar == pytest.approx(vid.FS)
+    assert w.transmitancia[w.transmitancia > 0].unique().tolist() == pytest.approx([vid.tau_vis])
+    assert w.construcoes == {"vidro": "vidro_simples_incolor_6"}
+    with pytest.raises(pr.ErroProtocolo):
+        pr.variante_de(m, materiais={"construcoes": {"parede": "nao_existe"}})
+
+
+REF_CONS = PASTA / "rc" / "eplus_rc_construcoes.json"
+
+
+@pytest.mark.skipif(not REF_CONS.is_file(), reason="rode scripts/gerar_ref_rc_construcoes.py (Python do Ladybug Tools)")
+def test_construcoes_da_biblioteca_contra_energyplus(clima, capsys):
+    """4g2: as construções brasileiras (padrão) e uma leve; 4g3: uma sala com 3 paredes diferentes
+    (padrão N/S, drywall a leste, concreto a oeste). Mesma sala e tolerâncias da 4b."""
+    import json
+    ref = json.loads(REF_CONS.read_text())
+    casos = {c["nome"]: c for c in ref["casos"]}
+    p = rc.Programa()
+    for c in ref["casos"]:
+        if c["livre"]:
+            continue
+        jan, piso = c["janelas"], c["piso"]
+        v = predio(janelas=jan)
+        if c.get("fachadas"):        # 4g3: construção própria por fachada
+            from arara.servidor.geradores import _por_fachada
+            _por_fachada(v, c["fachadas"])
+        cena = CenaLote([v], clima)
+        geo = zona.geometria_rc(cena, piso)
+        z = rc.montar_zonas(geo, clima, p,
+                            zona.irradiancias(cena, Cache(), NIVEIS["padrao"]), device=cena.device,
+                            conjuntos=rc.conjunto_de(c["ids"], grupos=geo["chaves"][0]))
+        dev = cena.device
+        aq_t = torch.full((8760,), p.aquecimento, dtype=torch.float64, device=dev)
+        rf_t = torch.full((8760,), p.resfriamento, dtype=torch.float64, device=dev)
+        s = rc.simular(z, aq_t, rf_t, True)
+        phi = s["phi_hc"][0].cpu()
+        aq, rf = phi.clamp(min=0).sum().item() / 1000, -phi.clamp(max=0).sum().item() / 1000
+        e = c["eplus"]
+        e_aq, e_rf = sum(e["aquecimento_kwh"]), sum(e["resfriamento_kwh"])
+        livre = rc.simular(z, aq_t, rf_t, False)["t_op"][0].cpu()
+        e_top = torch.tensor(casos[c["nome"] + "_livre"]["eplus"]["temp_operativa"], dtype=torch.float64)
+        d = livre - e_top
+        with capsys.disabled():
+            print(f"\n{c['nome']}: aquecimento {aq:.0f} × E+ {e_aq:.0f}; resfriamento {rf:.0f} × {e_rf:.0f}; "
+                  f"total {(aq + rf) / (e_aq + e_rf) - 1:+.1%}; livre: dif. media {d.mean():+.2f}, rms {d.pow(2).mean().sqrt():.2f}")
+        assert abs(aq - e_aq) < 0.03 * (e_aq + e_rf) or aq == pytest.approx(e_aq, rel=0.25)
+        assert aq + rf == pytest.approx(e_aq + e_rf, rel=0.10)
+        assert d.mean().abs().item() < 0.4
+        assert d.pow(2).mean().sqrt().item() < 0.8

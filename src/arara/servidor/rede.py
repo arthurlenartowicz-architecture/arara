@@ -14,6 +14,7 @@ from urllib.parse import parse_qs, urlparse
 
 from arara.servidor import protocolo as pr
 from arara.servidor.geradores import catalogo as catalogo_geradores
+from arara.servidor.biblioteca import catalogo_materiais
 from arara.servidor.servico import Servico, campos, metricas
 
 PORTA = 8765
@@ -38,6 +39,7 @@ def _rotas(servico: Servico, desligar):
         ("POST", "/avaliar"): servico.avaliar,
         ("GET", "/geradores"): lambda _: catalogo_geradores(),      # 4f5
         ("POST", "/gerar"): servico.gerar,                           # 4f5
+        ("GET", "/materiais"): lambda _: dict(versao=pr.VERSAO, **catalogo_materiais()),   # 4g6
         ("POST", "/encerrar"): lambda _: (desligar(), dict(estado="encerrando"))[1],
     }
 

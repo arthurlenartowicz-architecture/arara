@@ -1,4 +1,5 @@
-// Cena do painel (4f4): lida pelas etiquetas (UserText arara.rotulo / arara.ambiente), NÃO pela
+// Cena do painel (4f4): lida pelas etiquetas (UserText arara.rotulo / arara.ambiente; 4g6: arara.construcao.parede,
+// arara.construcao.cobertura e arara.acabamento), NÃO pela
 // visibilidade. Objetos escondidos, trancados ou em layer desligada continuam na cena. Nada aqui altera a
 // geometria do usuário: lê-se obj.Geometry sem mudar nada, e o que precisa de mudança (faces do rótulo
 // "automático", blocos transformados) vira cópia. Marcar = só mudar o UserText (com desfazer).
@@ -28,6 +29,8 @@ namespace Arara.Plugin
         public List<double[]>? Lote;
         public string? ErroLote;
         public List<string> Avisos = new List<string>();
+        /// <summary>4g6: "parede:id", "cobertura:id" e "acabamento:id" → nº de objetos com a etiqueta (aba Materiais).</summary>
+        public SortedDictionary<string, int> Peles = new SortedDictionary<string, int>(StringComparer.Ordinal);
         /// <summary>(id, rótulo) na ordem em que entram na cena (para a conferência e para selecionar).</summary>
         public List<(Guid id, string rotulo)> Objetos = new List<(Guid, string)>();
 
@@ -163,13 +166,26 @@ namespace Arara.Plugin
                 }
                 c.Objetos.Add((o.Id, rot!));
                 var geos = Geometrias(o);
+                // 4g6: construção e acabamento do objeto (etiquetas da aba Materiais)
+                string? consPar = Ler(o.Attributes, Etiquetas.Construcao("parede"));
+                string? consCob = Ler(o.Attributes, Etiquetas.Construcao("cobertura"));
+                string? acab = Ler(o.Attributes, Etiquetas.Acabamento);
+                foreach (var (k, v) in new[] { ("parede", consPar), ("cobertura", consCob), ("acabamento", acab) })
+                    if (!string.IsNullOrWhiteSpace(v)) { c.Peles.TryGetValue(k + ":" + v, out var np); c.Peles[k + ":" + v] = np + 1; }
+                if (!string.IsNullOrWhiteSpace(amb) && !string.IsNullOrWhiteSpace(acab))
+                    c.Avisos.Add("piso com uso não leva acabamento (ignorado) em " + o.Id);
+                object ComPele(GeometryBase g, string r)
+                {
+                    string? cons = r == "fachada" ? consPar : r == "cobertura" ? consCob : null;
+                    return string.IsNullOrWhiteSpace(cons) && string.IsNullOrWhiteSpace(acab) ? g : new Pele(g, cons, acab);
+                }
                 Somar(rot!, geos.Sum(Area));
                 foreach (var g in geos)
                 {
                     switch (rot)
                     {
                         case "automatico":
-                            foreach (var (gc, r) in Classificar(g)) { c.Entradas[r].Add(gc); c.Desenho.Add((gc, r)); }
+                            foreach (var (gc, r) in Classificar(g)) { c.Entradas[r].Add(ComPele(gc, r)); c.Desenho.Add((gc, r)); }
                             break;
                         case "lote":
                             if (g is Curve cv)
@@ -189,6 +205,7 @@ namespace Arara.Plugin
                         default:
                             object item = g is SubD ? (object?)ComoBrep(g) ?? g : g;
                             if (!string.IsNullOrWhiteSpace(amb)) { var a = new Ambiente(amb!.Trim(), g); c.Ambientes.Add(a); item = a; }
+                            else if (item is GeometryBase gb) item = ComPele(gb, rot!);
                             c.Entradas[rot!].Add(item);
                             c.Desenho.Add((g is Extrusion || g is Surface || g is SubD ? (GeometryBase?)ComoBrep(g) ?? g : g, rot!));
                             break;

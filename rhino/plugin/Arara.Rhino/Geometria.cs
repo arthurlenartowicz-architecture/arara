@@ -45,6 +45,7 @@ namespace Arara.Plugin
                 {
                     case null: break;
                     case Ambiente a: Adicionar(a.Geometria); break;
+                    case Pele pe: Adicionar(pe.Geometria); break;
                     case Mesh m: partes.Add(m); break;
                     case Brep b: Malhar(b, mp, partes); break;
                     case Extrusion e: Malhar(e.ToBrep(), mp, partes); break;
@@ -68,20 +69,34 @@ namespace Arara.Plugin
             foreach (var r in rotulos)
             {
                 if (!entradas.TryGetValue(r, out var objs)) continue;
-                if (r == "piso" && objs.Any(o => o is Ambiente))
+                if ((r == "piso" && objs.Any(o => o is Ambiente)) || objs.Any(o => o is Pele))
                 {
-                    // pisos com nome (componente Ambiente): um item por ambiente, o resto junto
+                    // pisos com nome (componente Ambiente): um item por ambiente; 4g6: um item por construção e
+                    // acabamento (etiqueta do objeto ou componente Construção); o resto junto
                     var itens = new JsonArray();
-                    foreach (var a in objs.OfType<Ambiente>())
+                    if (r == "piso")
+                        foreach (var a in objs.OfType<Ambiente>())
+                        {
+                            var ma = Malha(new object?[] { a.Geometria }, mp);
+                            if (ma == null) continue;
+                            ma["ambiente"] = a.Nome;
+                            itens.Add(ma);
+                        }
+                    bool comConstrucao = r == "fachada" || r == "cobertura";     // o protocolo só aceita nestes (4g3)
+                    foreach (var g in objs.OfType<Pele>().GroupBy(p => (comConstrucao ? p.Construcao : null, p.Acabamento)))
                     {
-                        var ma = Malha(new object?[] { a.Geometria }, mp);
-                        if (ma == null) continue;
-                        ma["ambiente"] = a.Nome;
-                        itens.Add(ma);
+                        var mp2 = Malha(g.Select(p => (object?)p.Geometria), mp);
+                        if (mp2 == null) continue;
+                        if (g.Key.Item1 != null) mp2["construcao"] = g.Key.Item1;
+                        if (g.Key.Item2 != null) mp2["acabamento"] = g.Key.Item2;
+                        itens.Add(mp2);
                     }
-                    var resto = Malha(objs.Where(o => !(o is Ambiente)), mp);
+                    var resto = Malha(objs.Where(o => !(o is Pele) && !(r == "piso" && o is Ambiente)), mp);
                     if (resto != null) itens.Add(resto);
-                    if (itens.Count > 0) saida[r] = itens;
+                    if (itens.Count == 1 && itens[0] is JsonObject unico && unico["construcao"] == null &&
+                        unico["acabamento"] == null && unico["ambiente"] == null)
+                        saida[r] = unico.DeepClone();
+                    else if (itens.Count > 0) saida[r] = itens;
                     continue;
                 }
                 var m = Malha(objs, mp);

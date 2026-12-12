@@ -40,6 +40,17 @@ class Variante:
     # ambiente (ex.: ("sala", "quarto", "quarto")); só os pisos costumam ter ambiente
     ambientes: torch.Tensor | None = None
     usos: tuple[str, ...] = ()
+    # construções da biblioteca de materiais (4g): {"parede": id, "cobertura": id, "piso_solo": id,
+    # "piso_interno": id, "vidro": id}; o que faltar = padrão (nucleo/materiais.json)
+    construcoes: dict | None = None
+    # 4g3: construção por face (paredes e coberturas): índice em `construcoes_face` (ids da
+    # biblioteca) de cada face; −1 = a construção do elemento (`construcoes` ou o padrão)
+    construcao_face: torch.Tensor | None = None
+    construcoes_face: tuple[str, ...] = ()
+    # 4g4: acabamento (pele) por face: índice em `acabamentos_face` (ids de acabamentos da
+    # biblioteca); −1 = nenhum. Usado no chão do entorno (refletância solar no UTCI).
+    acabamento_face: torch.Tensor | None = None
+    acabamentos_face: tuple[str, ...] = ()
 
     def __post_init__(self):
         f = self.faces.shape[0]
@@ -51,6 +62,16 @@ class Variante:
                 raise ValueError(f"ambientes precisa de um valor por face ({f})")
             if self.ambientes.numel() and int(self.ambientes.max()) >= len(self.usos):
                 raise ValueError("ambiente sem uso: usos precisa de um nome por ambiente")
+        if self.construcao_face is not None:
+            if self.construcao_face.shape[0] != f:
+                raise ValueError(f"construcao_face precisa de um valor por face ({f})")
+            if self.construcao_face.numel() and int(self.construcao_face.max()) >= len(self.construcoes_face):
+                raise ValueError("construcao_face aponta para além de construcoes_face")
+        if self.acabamento_face is not None:
+            if self.acabamento_face.shape[0] != f:
+                raise ValueError(f"acabamento_face precisa de um valor por face ({f})")
+            if self.acabamento_face.numel() and int(self.acabamento_face.max()) >= len(self.acabamentos_face):
+                raise ValueError("acabamento_face aponta para além de acabamentos_face")
 
 
 @dataclass

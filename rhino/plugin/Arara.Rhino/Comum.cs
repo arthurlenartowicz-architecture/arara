@@ -22,6 +22,22 @@ namespace Arara.Plugin
         public override string ToString() => "Ambiente " + Nome;
     }
 
+    /// <summary>4g6: superfície com construção da biblioteca só dela (fachada ou cobertura, 4g3) e/ou acabamento
+    /// (pele; o do chão do entorno entra no UTCI, 4g4). Geometria intacta; vira um item próprio da malha do rótulo.</summary>
+    public sealed class Pele
+    {
+        public GeometryBase Geometria { get; }
+        public string? Construcao { get; }
+        public string? Acabamento { get; }
+        public Pele(GeometryBase geometria, string? construcao, string? acabamento)
+        {
+            Geometria = geometria;
+            Construcao = string.IsNullOrWhiteSpace(construcao) ? null : construcao!.Trim();
+            Acabamento = string.IsNullOrWhiteSpace(acabamento) ? null : acabamento!.Trim();
+        }
+        public override string ToString() => "Pele " + (Construcao ?? "—") + (Acabamento != null ? " · " + Acabamento : "");
+    }
+
     public static class Unidades
     {
         public static double ParaMetro(RhinoDoc? doc = null) =>
@@ -48,9 +64,23 @@ namespace Arara.Plugin
             return RaizPadrao;
         }
 
+        /// <summary>Python do servidor: o .venv da raiz ou, num worktree do git (ex.: .mat4g dentro da pasta
+        /// principal), o da 1ª pasta acima que tiver um; por último o da pasta padrão. O código continua o da raiz.</summary>
+        public static string Python(string raiz)
+        {
+            for (var dir = raiz; !string.IsNullOrEmpty(dir); dir = Path.GetDirectoryName(dir))
+            {
+                var py = Path.Combine(dir, ".venv", "Scripts", "python.exe");
+                if (File.Exists(py)) return py;
+            }
+            var padrao = Path.Combine(RaizPadrao, ".venv", "Scripts", "python.exe");
+            if (File.Exists(padrao)) return padrao;
+            throw new ErroServidor("não achei o .venv\\Scripts\\python.exe em " + raiz + " nem nas pastas acima");
+        }
+
         public static void Subir(string raiz, int porta)
         {
-            var info = new ProcessStartInfo(Path.Combine(raiz, ".venv", "Scripts", "python.exe"),
+            var info = new ProcessStartInfo(Python(raiz),
                                             "-m arara.servidor --porta " + porta)
             {
                 WorkingDirectory = raiz, UseShellExecute = false, CreateNoWindow = false,

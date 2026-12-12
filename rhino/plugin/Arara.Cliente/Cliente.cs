@@ -91,6 +91,8 @@ namespace Arara.Cliente
         // 4f5: geradores nativos (catálogo) e a geometria de uma solução (para desenhar)
         public JsonObject Geradores() => Pedir("GET", "/geradores");
         public JsonObject Gerar(JsonObject pedido) => Pedir("POST", "/gerar", pedido, 60000);
+        /// <summary>4g6: a biblioteca de materiais resumida (GET /materiais).</summary>
+        public JsonObject Materiais() => Pedir("GET", "/materiais", null, 60000);
 
         public void Dispose() => http.Dispose();
     }

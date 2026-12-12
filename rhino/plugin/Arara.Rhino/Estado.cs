@@ -234,11 +234,57 @@ namespace Arara.Plugin
                         CriarSolucao((JsonObject)pc.DeepClone(), J.Int(m["indice"]) + 1);
                     break;
                 case "limpar_solucao": LimparSolucao(); break;
+                // ---------------- 4g6: aba Materiais
+                case "materiais_catalogo": BuscarMateriais(); break;
+                case "atribuir_construcao":
+                    var elx = J.Texto(m["elemento"]) ?? "";
+                    if (!Biblioteca.PorObjeto.Contains(elx)) throw new ArgumentException("por objeto só parede e cobertura");
+                    Comando("-_AraraConstrucao " + elx + " " + Aspas(J.Texto(m["id"])));
+                    break;
+                case "atribuir_acabamento": Comando("-_AraraAcabamento " + Aspas(J.Texto(m["id"]))); break;
+                case "selecionar_pele":
+                    {
+                        var partes = (J.Texto(m["chave"]) ?? "").Split(new[] { ':' }, 2);
+                        if (partes.Length != 2) break;
+                        var etq = partes[0] == "acabamento" ? Etiquetas.Acabamento : Etiquetas.Construcao(partes[0]);
+                        Doc.Objects.UnselectAll();
+                        foreach (var o in LeitorCena.Etiquetados(Doc))
+                            if (LeitorCena.Ler(o.Attributes, etq) == partes[1]) Doc.Objects.Select(o.Id);
+                        Doc.Views.Redraw();
+                        break;
+                    }
                 case "ligar_servidor": (Host() ?? Nativo).LigarServidor(); break;
             }
         }
 
         static void Comando(string script) => RhinoApp.RunScript(script, false);
+        static string Aspas(string? id) => string.IsNullOrWhiteSpace(id) ? "nenhum" : "\"" + id!.Trim() + "\"";
+
+        // ------------------------------------------------------------ 4g6: biblioteca de materiais
+        static JsonObject? materiais;          // GET /materiais (não muda enquanto o servidor roda)
+        bool buscandoMateriais;
+
+        /// <summary>Busca o catálogo da biblioteca (liga o servidor se preciso, sem travar o Rhino) e manda à página.</summary>
+        void BuscarMateriais()
+        {
+            if (materiais != null) { Enviar(new JsonObject { ["tipo"] = "materiais", ["materiais"] = materiais.DeepClone() }); return; }
+            if (buscandoMateriais) return;
+            buscandoMateriais = true;
+            int porta = Porta;
+            string raiz = Calculo.Raiz(Doc, Config.Opcoes("sol_luz"));
+            Task.Run(() =>
+            {
+                using var cli = new ClienteProtocolo(porta);
+                Servidor.Garantir(cli, raiz, porta);
+                return cli.Materiais();
+            }).ContinueWith(t => RhinoApp.InvokeOnUiThread((Action)(() =>
+            {
+                buscandoMateriais = false;
+                if (t.IsFaulted) { AvisarErro("biblioteca de materiais: " + (t.Exception?.GetBaseException().Message ?? "?")); return; }
+                materiais = t.Result;
+                Enviar(new JsonObject { ["tipo"] = "materiais", ["materiais"] = materiais.DeepClone() });
+            })));
+        }
 
         static string? Abrir(string titulo, string nome, string ext)
         {
@@ -387,6 +433,7 @@ namespace Arara.Plugin
                 ["rotulos"] = rot, ["mostrar"] = J.Texto(c["mostrar"]) != "false", ["lote"] = lote,
                 ["selecionados"] = Doc.Objects.GetSelectedObjects(false, false).Count(),
                 ["avisos"] = new JsonArray(Cena.Avisos.Select(x => (JsonNode)x).ToArray()),
+                ["peles"] = new JsonObject(Cena.Peles.Select(kv => new KeyValuePair<string, JsonNode?>(kv.Key, kv.Value))),   // 4g6
             };
         }
 
@@ -429,6 +476,7 @@ namespace Arara.Plugin
                     ["config"] = config,
                     ["resultados"] = res,
                     ["otimizacao"] = OtimizacaoParaPagina(),
+                    ["materiais"] = materiais?.DeepClone(),        // 4g6 (null até a aba Materiais pedir)
                 },
             });
         }

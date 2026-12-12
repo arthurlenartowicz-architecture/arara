@@ -35,6 +35,8 @@ _UTCI_LOCAL = {f"{m}_local" for m in _UTCI}       # 5a4: com o vento local do m�
 _RC_CLIM = {"carga_aquecimento", "carga_resfriamento", "carga_termica", "eui", "consumo",
             "balanco_zero", "ppd"}
 _RC_LIVRE = {"conforto_adaptativo", "graus_hora_calor", "graus_hora_frio"}
+_CONSTR = {"u_parede", "ct_parede", "atraso_parede", "alfa_parede", "u_cobertura", "alfa_cobertura",
+           "u_vidro", "nbr15575_simplificado", "nbr15575_folga"}
 PROGRAMA = rc.Programa()
 
 
@@ -69,6 +71,18 @@ class Termico(Modulo):
                                        "ASHRAE 55 (80%), sem climatização"),
         "graus_hora_calor": Metrica("°C·h", "min", "graus-hora acima da faixa adaptativa (ocupadas)"),
         "graus_hora_frio": Metrica("°C·h", "min", "graus-hora abaixo da faixa adaptativa (ocupadas)"),
+        # 4g5: propriedades das construções escolhidas (biblioteca de materiais) e NBR 15575
+        "u_parede": Metrica("W/m²K", "min", "transmitância da parede externa (NBR 15220-2; média pela área)"),
+        "ct_parede": Metrica("kJ/m²K", "max", "capacidade térmica da parede (NBR 15575-4: sem o lado de fora do isolante; a menor, se houver várias)"),
+        "atraso_parede": Metrica("h", "max", "atraso térmico da parede (NBR 15220-2)"),
+        "alfa_parede": Metrica("-", "min", "absortância solar externa da parede"),
+        "u_cobertura": Metrica("W/m²K", "min", "transmitância da cobertura (fluxo descendente)"),
+        "alfa_cobertura": Metrica("-", "min", "absortância solar externa da cobertura"),
+        "u_vidro": Metrica("W/m²K", "min", "transmitância do vidro"),
+        "nbr15575_simplificado": Metrica("-", "max", "1 = parede e cobertura atendem ao procedimento "
+                                         "simplificado da NBR 15575 (U, CT, α) na zona; 0 = não"),
+        "nbr15575_folga": Metrica("-", "max", "menor folga relativa dos critérios da NBR 15575 "
+                                  "(≥ 0 atende; use como restrição ≥ 0)"),
     }
 
     campos_info = {
@@ -118,6 +132,8 @@ class Termico(Modulo):
             r.update(self._utci(cena, cache, cfg, local=True, nivel=nivel))
         if metricas & (_RC_CLIM | _RC_LIVRE):
             r.update(self._rc(cena, cache, cfg, metricas))
+        if metricas & _CONSTR:
+            r.update(self._construcoes(cena))
         return {m: r[m].to(cena.device) for m in metricas}
 
     # ------------------------------------------------------------------ modelo RC
@@ -127,7 +143,15 @@ class Termico(Modulo):
         irr = zona.irradiancias(cena, cache, cfg)
         da = cache.resultados.get("sol_luz.da")
         fator_luz = None if da is None else torch.nan_to_num(da.double().cpu(), nan=0.0) / 100
-        z = rc.montar_zonas(geo, cena.clima, programa, irr, fator_luz, device=dev)
+        memo = {}
+        conjuntos = []
+        for v, grupos in zip(cena.variantes, geo["chaves"]):
+            # 4g2: construções de cada variante (padrão = brasileiras); 4g3: + grupos de faces
+            chave = (tuple(sorted((v.construcoes or {}).items())), tuple(grupos))
+            if chave not in memo:
+                memo[chave] = rc.conjunto_de(dict(chave[0]), grupos=chave[1])
+            conjuntos.append(memo[chave])
+        z = rc.montar_zonas(geo, cena.clima, programa, irr, fator_luz, device=dev, conjuntos=conjuntos)
         h = z.u_com.shape[1]
         aq = torch.full((h,), programa.aquecimento, dtype=torch.float64, device=dev)
         rf = torch.full((h,), programa.resfriamento, dtype=torch.float64, device=dev)
@@ -160,6 +184,47 @@ class Termico(Modulo):
             r.update(conforto_adaptativo=a["conforto"], graus_hora_calor=a["calor"],
                      graus_hora_frio=a["frio"])
         return r
+
+    # ------------------------------------------------------------------ 4g5: construções e norma
+    def _construcoes(self, cena):
+        """Propriedades das construções de cada variante (padrão = brasileiras) e NBR 15575.
+        Opções em cena.opcoes["termico"]: "zona_bioclimatica" (1–8 ou 1R…6B; padrão "1",
+        Curitiba) e "h_ventilacao_atico_cm" (FT da cobertura nas zonas quentes)."""
+        from arara.nucleo import normas
+
+        op = dict((getattr(cena, "opcoes", None) or {}).get("termico") or {})
+        zona_b = str(op.get("zona_bioclimatica", normas.ZONA_PADRAO))
+        h_vent = op.get("h_ventilacao_atico_cm")
+        nomes = ("u_parede", "ct_parede", "atraso_parede", "alfa_parede", "u_cobertura",
+                 "alfa_cobertura", "u_vidro", "nbr15575_simplificado", "nbr15575_folga")
+        if not cena.variantes:
+            return {n: torch.zeros(cena.n, dtype=torch.float64) for n in nomes}
+        bib = rc._biblioteca()
+        geo = zona.geometria_rc(cena)
+        memo, linhas = {}, []
+        for i, v in enumerate(cena.variantes):
+            ids = dict(v.construcoes or {})
+            # 4g3: grupos de faces com construção própria, ponderados pela área
+            par = [(bib.construcao(ids.get("parede", bib.padroes["parede"])), float(geo["parede"][i]))]
+            cob = [(bib.construcao(ids.get("cobertura", bib.padroes["cobertura"])), float(geo["cobertura"][i]))]
+            for k in geo["chaves"][i]:
+                tipo, _, cid = k.partition(":")
+                (par if tipo == "parede" else cob).append((bib.construcao(cid), float(geo["grupos"][k][i])))
+            chave = (tuple(sorted(ids.items())), tuple((c.id, round(a, 6)) for c, a in par + cob))
+            if chave not in memo:
+                ver = normas.verificar_grupos(par, cob, zona_b, rc.ALFA_PADRAO, h_vent)
+                a_tot = sum(a for _, a in par if a > 0)
+                atraso = (sum(c.atraso_nbr() * a for c, a in par if a > 0) / a_tot) if a_tot > 0 \
+                    else par[0][0].atraso_nbr()
+                conj = rc.conjunto_de(ids)
+                memo[chave] = (ver.u_parede, ver.ct_parede, atraso, ver.alfa_parede,
+                               ver.u_cobertura, ver.alfa_cobertura, conj.u_vidro,
+                               float(ver.ok), ver.folga())
+            linhas.append(memo[chave])
+        nomes = ("u_parede", "ct_parede", "atraso_parede", "alfa_parede", "u_cobertura",
+                 "alfa_cobertura", "u_vidro", "nbr15575_simplificado", "nbr15575_folga")
+        t = torch.tensor(linhas, dtype=torch.float64).reshape(len(linhas), len(nomes))
+        return {n: t[:, i] for i, n in enumerate(nomes)}
 
     # ------------------------------------------------------------------ geometria
     def _geometria(self, cena):
@@ -230,6 +295,31 @@ class Termico(Modulo):
         r = (torch.cat(pts), torch.cat(area), torch.cat(var))
         return r + (torch.cat(tri), torch.cat(rot)) if extras else r
 
+    def _rho_chao(self, cena, grade):
+        """4g4: (S,) refletância solar do chão sob cada pessoa (mesma ordem de `_pessoas`): a do
+        acabamento da face ("rho_solo", senão 1 − α) ou ce.RHO_PISO (0,25, o padrão do Ladybug).
+        None se nenhuma variante tem acabamento (todas com o padrão)."""
+        if not any(v.acabamento_face is not None for v in cena.variantes):
+            return None
+        bib = rc._biblioteca()
+
+        def rho(i):
+            a = bib.acabamentos[i]
+            return float(a.get("rho_solo", 1 - float(a["alfa"])))
+        out = []
+        for i, v in enumerate(cena.variantes):
+            fs = cena.faces_com(i, "entorno")
+            if fs.numel() == 0:
+                continue
+            s = sensores_de_malha(v.vertices, v.faces[fs], grade)
+            cima = s.normais[:, 2] > 0.5
+            r = torch.full((v.faces.shape[0],), ce.RHO_PISO, dtype=torch.float64)
+            if v.acabamento_face is not None:
+                tab = torch.tensor([rho(a) for a in v.acabamentos_face] + [ce.RHO_PISO], dtype=torch.float64)
+                r = tab[v.acabamento_face.cpu()]          # −1 → último = padrão
+            out.append(r[fs.cpu()][s.face.cpu()][cima.cpu()])
+        return torch.cat(out) if out else None
+
     def _utci(self, cena, cache, cfg, local=False, nivel="padrao"):
         n = cena.n
         suf = "_local" if local else ""
@@ -247,6 +337,7 @@ class Termico(Modulo):
         if s is None:
             return None
         pts, area, var = s[:3]
+        rho_chao = self._rho_chao(cena, cfg["grade_ext"])
         c = cena.clima
         sol, _ = SOL_LUZ._clima(cena, cache, 1)
         ceu = cache.obter(("ceu", 1), lambda: criar_ceu(1))
@@ -269,7 +360,8 @@ class Termico(Modulo):
             corpo = torch.zeros(ceu_exp.shape[0], ta.shape[0], device=raios.device)
             corpo[:, dia.to(raios.device)] = vis_sol.float()
             mrt = ce.mrt_externa(ta, c["rad_infravermelha_horiz"], c["dhi"], c["dni"],
-                                 sol.altitude, ceu_exp, corpo)
+                                 sol.altitude, ceu_exp, corpo,
+                                 ce.RHO_PISO if rho_chao is None else rho_chao[sl])
             if local:
                 dev = mrt.device
                 kh = K[:, sl].to(dev)[setor.clamp(min=0).to(dev)].T                  # (B, H)
