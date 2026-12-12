@@ -105,6 +105,23 @@ def problema_de(linhas) -> Problema:
 
 
 # ---------------------------------------------------------------- geometria (sol_luz)
+def acabamentos_de(d: dict | None) -> dict:
+    """4g4: {"entorno": {"acabamento": "grama"}, ...} → {rótulo: id do acabamento}."""
+    r = {}
+    for rot, m in (d or {}).items():
+        if rot == "construcoes" or not isinstance(m, dict) or not m.get("acabamento"):
+            continue
+        r[rot] = _acabamento_valido(str(m["acabamento"]))
+    return r
+
+
+def _acabamento_valido(i: str) -> str:
+    from arara.modulos.termico import rc
+    if i not in rc._biblioteca().acabamentos:
+        raise ErroProtocolo(f"acabamento desconhecido {i!r} (há {sorted(rc._biblioteca().acabamentos)})")
+    return i
+
+
 def materiais_de(d: dict | None) -> tuple[dict, float]:
     """{"fachada": {"rho": 0.5}, "vidro": {"tau": 0.64}, ...} → (rho por rótulo, τ do vidro).
     A chave "construcoes" (4g2) é lida à parte, por `construcoes_de`."""
@@ -139,13 +156,16 @@ def construcoes_de(d: dict | None) -> dict | None:
     return {str(k): str(v) for k, v in c.items()}
 
 
-def _malhas(d: dict) -> list[tuple[np.ndarray, np.ndarray, str | None, str | None]]:
-    """(vértices, faces, ambiente, construcao) de cada malha; `ambiente` = uso do piso (módulo
-    programa); `construcao` (4g3) = id da biblioteca de materiais só desta malha (fachada ou cobertura)."""
+def _malhas(d: dict) -> list[tuple]:
+    """(vértices, faces, ambiente, construcao, acabamento) de cada malha; `ambiente` = uso do piso
+    (módulo programa); `construcao` (4g3) = id da biblioteca de materiais só desta malha (fachada
+    ou cobertura); `acabamento` (4g4) = id de acabamento (pele) desta malha."""
     itens = d if isinstance(d, list) else [d]
+
+    def txt(m, k):
+        return (str(m[k]).strip() or None) if m.get(k) else None
     return [(array(m["vertices"], m.get("tipo_vertices", "f4"), 3),
-             array(m["faces"], "i4", 3), (str(m["ambiente"]).strip() or None) if m.get("ambiente") else None,
-             (str(m["construcao"]).strip() or None) if m.get("construcao") else None)
+             array(m["faces"], "i4", 3), txt(m, "ambiente"), txt(m, "construcao"), txt(m, "acabamento"))
             for m in itens if m]
 
 
@@ -156,12 +176,14 @@ def variante_de(malhas: dict, escala: float = 1.0, materiais: dict | None = None
     rho, tau = materiais_de(materiais)
     vs, fs, rot, amb, usos = [], [], [], [], []
     cface, ids_face = [], []         # 4g3: construção por malha
+    aface, ids_acab = [], []         # 4g4: acabamento por malha (ou por rótulo em `materiais`)
+    acab_rot = acabamentos_de(materiais)
     base = 0
     for grupo in (malhas or {}, fixas or {}):
         for r, d in grupo.items():
             if r not in CODIGO:
                 raise ErroProtocolo(f"rótulo desconhecido {r!r} (use {ROTULOS})")
-            for v, f, ambiente, cons_m in _malhas(d):
+            for v, f, ambiente, cons_m, acab_m in _malhas(d):
                 if f.size and (f.min() < 0 or f.max() >= len(v)):
                     raise ErroProtocolo(f"{r}: face aponta para vértice inexistente")
                 if ambiente and r != "piso":
@@ -171,6 +193,10 @@ def variante_de(malhas: dict, escala: float = 1.0, materiais: dict | None = None
                 if cons_m and cons_m not in ids_face:
                     ids_face.append(cons_m)
                 cface += [ids_face.index(cons_m) if cons_m else -1] * len(f)
+                acab_m = _acabamento_valido(acab_m) if acab_m else acab_rot.get(r)
+                if acab_m and acab_m not in ids_acab:
+                    ids_acab.append(acab_m)
+                aface += [ids_acab.index(acab_m) if acab_m else -1] * len(f)
                 vs.append(v.astype(np.float64) * escala)
                 fs.append(f.astype(np.int64) + base)
                 rot += [r] * len(f)
@@ -199,7 +225,9 @@ def variante_de(malhas: dict, escala: float = 1.0, materiais: dict | None = None
                  torch.tensor(amb, dtype=torch.int64) if usos else None, tuple(usos),
                  construcoes=cons,
                  construcao_face=torch.tensor(cface, dtype=torch.int64) if ids_face else None,
-                 construcoes_face=tuple(ids_face))
+                 construcoes_face=tuple(ids_face),
+                 acabamento_face=torch.tensor(aface, dtype=torch.int64) if ids_acab else None,
+                 acabamentos_face=tuple(ids_acab))
     if ids_face:                      # confere ids e tipos já na chegada
         from arara.modulos.termico.zona import grupos_de
         try:
@@ -220,10 +248,11 @@ def malhas_de_variante(v: Variante, b64: bool = True) -> dict:
         amb = (v.ambientes.cpu().numpy() if v.ambientes is not None and r == "piso"
                else np.full(len(m), -1))
         cf = (v.construcao_face.cpu().numpy() if v.construcao_face is not None else np.full(len(m), -1))
+        af = (v.acabamento_face.cpu().numpy() if v.acabamento_face is not None else np.full(len(m), -1))
         itens = []
-        for k, j in sorted({(int(a), int(b)) for a, b in zip(amb[m], cf[m])}):
-            # um item por ambiente e por construção (4g3); −1 = sem
-            f = v.faces.cpu().numpy()[m & (amb == k) & (cf == j)]
+        for k, j, q in sorted({(int(a), int(b), int(c)) for a, b, c in zip(amb[m], cf[m], af[m])}):
+            # um item por ambiente, construção (4g3) e acabamento (4g4); −1 = sem
+            f = v.faces.cpu().numpy()[m & (amb == k) & (cf == j) & (af == q)]
             usados, novo = np.unique(f, return_inverse=True)
             vv, ff = vert[usados], novo.reshape(-1, 3)
             item = ({"vertices": para_b64(vv, "f8"), "tipo_vertices": "f8", "faces": para_b64(ff, "i4")}
@@ -232,8 +261,11 @@ def malhas_de_variante(v: Variante, b64: bool = True) -> dict:
                 item["ambiente"] = v.usos[k]
             if j >= 0:
                 item["construcao"] = v.construcoes_face[j]
+            if q >= 0:
+                item["acabamento"] = v.acabamentos_face[q]
             itens.append(item)
-        saida[r] = itens[0] if len(itens) == 1 and not ({"ambiente", "construcao"} & set(itens[0])) else itens
+        saida[r] = itens[0] if len(itens) == 1 and not ({"ambiente", "construcao", "acabamento"} & set(itens[0])) \
+            else itens
     return saida
 
 

@@ -154,6 +154,7 @@ class Gerador:
         self.fs = ((materiais or {}).get("vidro") or {}).get("fs")
         self.tau_explicito = "tau" in ((materiais or {}).get("vidro") or {})
         self.construcoes = pr.construcoes_de(materiais) or {}
+        self.acabamentos = pr.acabamentos_de(materiais)        # 4g4: {rótulo: acabamento}
         self.contexto, self.entorno = [], []
         if fixas:
             extra = set(fixas) - set(self.info["fixas"])
@@ -202,6 +203,13 @@ class Gerador:
         v.construcoes = cons or None
         if any(i != "padrao" for i in por_fachada.values()):
             _por_fachada(v, por_fachada)
+        if self.acabamentos:
+            from arara.nucleo.cena import CODIGO
+            ids = list(dict.fromkeys(self.acabamentos.values()))
+            af = torch.full((v.faces.shape[0],), -1, dtype=torch.long)
+            for rot, i in self.acabamentos.items():
+                af[v.rotulos == CODIGO[rot]] = ids.index(i)
+            v.acabamento_face, v.acabamentos_face = af, tuple(ids)
         return v
 
     def exportar(self, p: dict):

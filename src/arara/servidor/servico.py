@@ -236,7 +236,8 @@ class Config:
         fixas = (d.get("fixas") or {}).get("malhas")
         # decodifica o contexto uma vez só (base64 → arrays)
         self.fixas = ({r: [{"vertices": pr.array(m["vertices"], m.get("tipo_vertices", "f4"), 3),
-                            "tipo_vertices": "f8", "faces": pr.array(m["faces"], "i4", 3)}
+                            "tipo_vertices": "f8", "faces": pr.array(m["faces"], "i4", 3),
+                            **({"acabamento": m["acabamento"]} if m.get("acabamento") else {})}  # 4g4
                            for m in (x if isinstance(x, list) else [x]) if m]
                        for r, x in fixas.items()} if fixas else None)
         # 4f5 (só acrescentado ao v1): "gerador" = o servidor gera a geometria (sem o GH);

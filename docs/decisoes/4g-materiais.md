@@ -343,3 +343,27 @@ Ordem sugerida: 4g1 → 4g2 → 4g5 (já dá para otimizar material no TCC) → 
   0,39 s). Agora `rc._kernel_rc(n)` gera um kernel por nº de entradas (`wp.static`, em cache):
   0,32 s, resultado idêntico. Tempo da 4f5 (`scripts/medir_nativo.py`, sala 48 × 20, só sol_luz):
   1,95 s.
+
+## 11. 4g4 — superfícies externas (2026-12-12, código pronto; falta rodar no PC)
+
+- **O que muda**: o acabamento do chão externo (α/ρ solar) entra no UTCI ao ar livre. Antes o
+  ρ do chão era 0,25 fixo para todo ponto (`conforto_externo.RHO_PISO`, o padrão do Ladybug).
+  Agora `mrt_externa(..., rho_piso)` aceita um ρ por pessoa: a parcela refletida pelo chão
+  (½·fe·GHI) é multiplicada pelo ρ do chão debaixo de cada ponto. O resto da conta (céu, corpo,
+  sombra) não muda; ρ = 0,25 reproduz o resultado anterior bit a bit.
+- **De onde vem o ρ**: `materiais.json` → `acabamentos` (já existiam os de fachada). Acrescentados
+  os de chão: grama 0,25, vegetação densa 0,2, água 0,15, piso de concreto externo 0,3, asfalto
+  envelhecido 0,15 (Page & Lebens, "Climate in the UK", via IES VE, tabela 1). Ordem: `rho_solo`
+  do acabamento; se faltar, 1 − α; sem acabamento, 0,25.
+- **Como se escolhe**: protocolo (acréscimo) `materiais[rótulo]["acabamento"] = id` vale para
+  todas as malhas do rótulo; `"acabamento": id` numa malha vale só para ela (ganha do rótulo).
+  Cena: `Variante.acabamento_face` (F,) índice em `acabamentos_face`, −1 = sem acabamento. O
+  gerador nativo só aceita no nível do rótulo (sem gene ainda; fica para a 4g6).
+- **O que não muda**: a refletância visível do sol_luz continua por rótulo (os acabamentos não
+  têm ρ visível); a refletância do chão na matriz do céu continua 0,2; o térmico interno (RC) não
+  usa o chão externo.
+- **Validação**: `scripts/gerar_ref_mrt_solo.py` (Python do Ladybug Tools) roda o
+  `OutdoorSolarCal` (céu 1, corpo 1) com `floor_reflectance` 0,085/0,15/0,25/0,30 e grava
+  `testes/referencias/curitiba/mrt_solo_ladybug.json` (MRT, UTCI e % de conforto).
+  `testes/test_superficies_externas.py`: MRT contra o Ladybug (1e-4 °C), UTCI de campo aberto por
+  acabamento (tolerâncias da 4a), protocolo/padrão e a leitura dos acabamentos de chão.

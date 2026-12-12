@@ -295,6 +295,31 @@ class Termico(Modulo):
         r = (torch.cat(pts), torch.cat(area), torch.cat(var))
         return r + (torch.cat(tri), torch.cat(rot)) if extras else r
 
+    def _rho_chao(self, cena, grade):
+        """4g4: (S,) refletância solar do chão sob cada pessoa (mesma ordem de `_pessoas`): a do
+        acabamento da face ("rho_solo", senão 1 − α) ou ce.RHO_PISO (0,25, o padrão do Ladybug).
+        None se nenhuma variante tem acabamento (todas com o padrão)."""
+        if not any(v.acabamento_face is not None for v in cena.variantes):
+            return None
+        bib = rc._biblioteca()
+
+        def rho(i):
+            a = bib.acabamentos[i]
+            return float(a.get("rho_solo", 1 - float(a["alfa"])))
+        out = []
+        for i, v in enumerate(cena.variantes):
+            fs = cena.faces_com(i, "entorno")
+            if fs.numel() == 0:
+                continue
+            s = sensores_de_malha(v.vertices, v.faces[fs], grade)
+            cima = s.normais[:, 2] > 0.5
+            r = torch.full((v.faces.shape[0],), ce.RHO_PISO, dtype=torch.float64)
+            if v.acabamento_face is not None:
+                tab = torch.tensor([rho(a) for a in v.acabamentos_face] + [ce.RHO_PISO], dtype=torch.float64)
+                r = tab[v.acabamento_face.cpu()]          # −1 → último = padrão
+            out.append(r[fs.cpu()][s.face.cpu()][cima.cpu()])
+        return torch.cat(out) if out else None
+
     def _utci(self, cena, cache, cfg, local=False, nivel="padrao"):
         n = cena.n
         suf = "_local" if local else ""
@@ -312,6 +337,7 @@ class Termico(Modulo):
         if s is None:
             return None
         pts, area, var = s[:3]
+        rho_chao = self._rho_chao(cena, cfg["grade_ext"])
         c = cena.clima
         sol, _ = SOL_LUZ._clima(cena, cache, 1)
         ceu = cache.obter(("ceu", 1), lambda: criar_ceu(1))
@@ -334,7 +360,8 @@ class Termico(Modulo):
             corpo = torch.zeros(ceu_exp.shape[0], ta.shape[0], device=raios.device)
             corpo[:, dia.to(raios.device)] = vis_sol.float()
             mrt = ce.mrt_externa(ta, c["rad_infravermelha_horiz"], c["dhi"], c["dni"],
-                                 sol.altitude, ceu_exp, corpo)
+                                 sol.altitude, ceu_exp, corpo,
+                                 ce.RHO_PISO if rho_chao is None else rho_chao[sl])
             if local:
                 dev = mrt.device
                 kh = K[:, sl].to(dev)[setor.clamp(min=0).to(dev)].T                  # (B, H)

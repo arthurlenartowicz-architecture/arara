@@ -89,7 +89,7 @@
     "pedra_1700": {"nome": "Outras pedras 1500–1900 kg/m³", "categoria": "pedras", "lambda": 1.0, "rho": 1700, "c": 840, "faixa_rho": [1500, 1900], "fonte": "NBR 15220-2:2005 Tab. B.3"}
   },
   "acabamentos": {
-    "_leia": "Pele da superfície: α = absortância solar, ε = emissividade de onda longa (NBR 15220-2:2005 Tab. B.2). Onde a norma dá faixa, 'alfa' é o meio da faixa. rho_vis (refletância visível, para o sol e luz) fica para a 4g4.",
+    "_leia": "Pele da superfície: α = absortância solar, ε = emissividade de onda longa (NBR 15220-2:2005 Tab. B.2). Onde a norma dá faixa, 'alfa' é o meio da faixa. 4g4: 'rho_solo' = refletância solar do chão (UTCI); sem ela, ρ = 1 − α. rho_vis (refletância visível, para o sol e luz) continua por rótulo/face no protocolo.",
     "aluminio_brilhante": {"nome": "Chapa de alumínio nova e brilhante", "alfa": 0.05, "epsilon": 0.05, "fonte": "NBR 15220-2:2005 Tab. B.2"},
     "aluminio_oxidado": {"nome": "Chapa de alumínio oxidada", "alfa": 0.15, "epsilon": 0.12, "fonte": "NBR 15220-2:2005 Tab. B.2"},
     "aco_galvanizado": {"nome": "Chapa de aço galvanizada nova", "alfa": 0.25, "epsilon": 0.25, "fonte": "NBR 15220-2:2005 Tab. B.2"},
@@ -106,6 +106,11 @@
     "pintura_verde_escura": {"nome": "Pintura verde escura", "alfa": 0.7, "epsilon": 0.9, "fonte": "NBR 15220-2:2005 Tab. B.2"},
     "pintura_vermelha": {"nome": "Pintura vermelha", "alfa": 0.74, "epsilon": 0.9, "fonte": "NBR 15220-2:2005 Tab. B.2"},
     "pintura_preta": {"nome": "Pintura preta", "alfa": 0.97, "epsilon": 0.9, "fonte": "NBR 15220-2:2005 Tab. B.2"},
+    "grama": {"nome": "Grama (solo)", "alfa": 0.75, "epsilon": 0.9, "rho_solo": 0.25, "fonte": "Page & Lebens, Climate in the UK (refletância do solo típica; via IES VE, Tab. 1 Ground Reflectance): α = 1 − ρ; ε genérico 0,9 (não usado no UTCI)"},
+    "vegetacao": {"nome": "Plantações e mata (solo)", "alfa": 0.8, "epsilon": 0.9, "rho_solo": 0.2, "fonte": "Page & Lebens, Climate in the UK (refletância do solo típica; via IES VE, Tab. 1 Ground Reflectance): α = 1 − ρ; ε genérico 0,9 (não usado no UTCI)"},
+    "agua": {"nome": "Água (espelho d'água)", "alfa": 0.85, "epsilon": 0.9, "rho_solo": 0.15, "fonte": "Page & Lebens, Climate in the UK (refletância do solo típica; via IES VE, Tab. 1 Ground Reflectance): α = 1 − ρ; ε genérico 0,9 (não usado no UTCI); faixa 0,1–0,2, meio da faixa"},
+    "piso_concreto_externo": {"nome": "Piso de concreto (externo)", "alfa": 0.7, "epsilon": 0.9, "rho_solo": 0.3, "fonte": "Page & Lebens, Climate in the UK (refletância do solo típica; via IES VE, Tab. 1 Ground Reflectance): α = 1 − ρ; ε genérico 0,9 (não usado no UTCI)"},
+    "asfalto_envelhecido": {"nome": "Asfalto (envelhecido, calçamento)", "alfa": 0.85, "epsilon": 0.9, "rho_solo": 0.15, "fonte": "Page & Lebens, Climate in the UK (refletância do solo típica; via IES VE, Tab. 1 Ground Reflectance): α = 1 − ρ; ε genérico 0,9 (não usado no UTCI)"},
     "gesso_interno": {"nome": "Gesso (face interna)", "alfa": 0.5, "epsilon": 0.9, "fonte": "Honeybee (absortância solar do gesso genérico), já usada no rc.py"},
     "forro_acustico": {"nome": "Forro acústico (face interna)", "alfa": 0.2, "epsilon": 0.9, "fonte": "Honeybee (Generic Acoustic Tile), já usada no rc.py"},
     "piso_concreto": {"nome": "Piso de concreto ou cerâmico (face interna)", "alfa": 0.8, "epsilon": 0.9, "fonte": "Honeybee (concreto genérico), já usada no rc.py"}

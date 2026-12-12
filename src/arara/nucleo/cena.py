@@ -47,6 +47,10 @@ class Variante:
     # biblioteca) de cada face; −1 = a construção do elemento (`construcoes` ou o padrão)
     construcao_face: torch.Tensor | None = None
     construcoes_face: tuple[str, ...] = ()
+    # 4g4: acabamento (pele) por face: índice em `acabamentos_face` (ids de acabamentos da
+    # biblioteca); −1 = nenhum. Usado no chão do entorno (refletância solar no UTCI).
+    acabamento_face: torch.Tensor | None = None
+    acabamentos_face: tuple[str, ...] = ()
 
     def __post_init__(self):
         f = self.faces.shape[0]
@@ -63,6 +67,11 @@ class Variante:
                 raise ValueError(f"construcao_face precisa de um valor por face ({f})")
             if self.construcao_face.numel() and int(self.construcao_face.max()) >= len(self.construcoes_face):
                 raise ValueError("construcao_face aponta para além de construcoes_face")
+        if self.acabamento_face is not None:
+            if self.acabamento_face.shape[0] != f:
+                raise ValueError(f"acabamento_face precisa de um valor por face ({f})")
+            if self.acabamento_face.numel() and int(self.acabamento_face.max()) >= len(self.acabamentos_face):
+                raise ValueError("acabamento_face aponta para além de acabamentos_face")
 
 
 @dataclass
