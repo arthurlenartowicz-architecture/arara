@@ -1618,3 +1618,13 @@ Medida: b/10 vazio, ganhos da calibração v2, 2 passagens de transiente e 1 de 
   - Portão com a correção (o oficial): U 7,5% (**passa**), σu 21,6% (**passa**), |ρ − 1| 0,49% (falha).
     O extremo de ρ caiu de 0,78% para 0,49%, e fica na zona do forçamento.
   - Velocidade 820–1166 MLUPS (o custo da entrada sem eco é desprezível; a variação é a GPU dividida).
+
+## Pendente: validação b/16 com o núcleo atual (2026-12-12)
+- O Arthur decidiu mesclar no `main` os PRs 1 (correções das 4 falhas), 2 (Kaggle e checkpoint) e 4
+  (validador em b/32 na nuvem) sem esperar a rodada b/16. **A validação do AIJ caso A em b/16 com o código
+  atual (entrada sem eco, zona larga, checkpoint) continua pendente**; ele roda depois.
+- Já rodado com esse código: b/20 no Kaggle (`resultados/vento/nucleo_aij_predio_b20.json`): antigo U 80,
+  V 88, W 89, U a 0,125b 85, esteira 71; Gousseau U 78, V 51, W 26; VDI 79 / 80 / 78; X_w/b 1,69 (metades
+  1,86 / 1,50); ρ 0,993–1,004. O b/16 de 2026-12-07 (tabela acima) foi com o código anterior.
+- Para rodar: `scripts/kaggle/kaggle_rodar.py enviar --preset b16-calibrar`, depois `--preset b16-predio`
+  (ver `scripts/kaggle/LEIAME.md`), ou `scripts/rodar_vento_b16_v2.ps1` no PC.
