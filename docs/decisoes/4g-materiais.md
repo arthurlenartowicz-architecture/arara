@@ -428,3 +428,15 @@ Ordem sugerida: 4g1 → 4g2 → 4g5 (já dá para otimizar material no TCC) → 
   linhas opcoes; genes com subconjunto). Conferência no Rhino: `rhino/grasshopper/conferir_materiais.py`
   + `scripts/conferir_materiais.py` (hash da geometria; itens por objeto com as áreas à mão; U, α e CT
   da parede = média pela área das três construções; o acabamento por objeto muda o UTCI).
+
+### 12.1 Compilado e testado no PC (RTX 5070, 2026-12-12)
+- **C#**: `dotnet build Arara.Testes -c Release` e `dotnet build Arara.GH -c Release -o <pasta temporária>`
+  compilaram de primeira, **0 erros e 0 avisos**; nada precisou ser corrigido. O `.rhp`/`.gha` novos
+  ficaram numa pasta temporária (o `bin` que o Rhino usa não foi tocado): para instalar, feche o Rhino e
+  compile normalmente (ver `rhino/plugin/LEIAME.md`).
+- **Testes da 4g6** (`test_materiais_interface`, `test_cliente_cs`, `test_nativo`, `test_genes_construcao`,
+  `test_servidor`, `test_superficies_externas`, `test_construcao_por_face`): 39 passam em 16 s.
+- **Painel fora do Rhino**: Edge headless com a maquete + o catálogo real do `GET /materiais`; a aba
+  Materiais desenha (o edifício usa, biblioteca por elemento, U/CT/atraso) sem erro de JavaScript.
+- **Suíte completa**: 414 passam, 3 xfail (os do vento, já marcados), em 432 s.
+- Falta: a conferência no Rhino (`rhino/grasshopper/conferir_materiais.py`), feita pelo Arthur.
