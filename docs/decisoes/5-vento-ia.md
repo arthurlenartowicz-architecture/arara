@@ -1865,3 +1865,13 @@ de von Kármán 0,15–0,16):
 - No fim da zona σu é ~0,10 (0,05 com a zona estreita) e chega a ~0,16 no prédio: boa parte do u' é refeita
   pelo cisalhamento médio no caminho (por isso o L_x de u fica ~5–6b em quase todas).
 - σw junto ao chão segue ~1/3 do alvo em todas (efeito da 1ª célula; já registrado em 12/12).
+
+### Fila da madrugada (fixada antes de rodar; `scripts/rodar_vento_entrada_noite.py`, a pedido do usuário)
+- Testes do vento novos; medição do espectro com a zona congelada (A e B abaixo, túnel vazio).
+- Prédio b/10 com a lei nas fachadas, sementes 0 e 1, calibração e perfil incidente próprios de cada variante:
+  **A** = escala × 0,56 + vk + t_vw 0,5 + zona congelada; **B** = vk + t_vw 0,5 + zona congelada (escala 1,0).
+  Referência: b/10 com a lei (U antigo 74/74, Gousseau V 53/42, W 33/47, X_w/b 1,74/1,79).
+- **Regra da b/16:** entre A e B, as que mantêm a média das duas sementes do U antigo ≥ 73 e X_w/b ≤ 1,9; dessas,
+  a de maior média de Gousseau V + W. Se nenhuma passar, a b/16 não roda. b/16 com 26 passagens, checkpoint a cada hora.
+- Critérios e notas sem mudança. Ganho em V/W só conta acima do ruído entre sementes (±11–14 pontos) ou se os
+  números contínuos (U sobre o telhado, V a |y| = 2b, rms de W) melhorarem nas duas sementes.
