@@ -93,3 +93,39 @@ def test_gerador_t_vw_e_padrao_igual():
         serie = s[:, i, ::8, ::6].reshape(len(s), -1).T
         assert me.escala_tempo(serie, 1.0) == pytest.approx(alvo, rel=0.2)
         assert serie.std(-1).mean() == pytest.approx(1.0, rel=0.1)
+
+
+def test_zona_congelada_atraso_do_transporte():
+    """Coluna xi da zona = o sinal do gerador de xi/(2U) pares atrás; retomada com o buffer é exata."""
+    torch = pytest.importorskip("torch")
+    from arara.modulos.vento.tunel_warp import _Congelado
+
+    class Falso:                                   # gerador cujo sinal é o número do par
+        def __init__(self):
+            self.psi = torch.zeros((3, 2, 3))
+            self.k = 0
+
+        def passo(self):
+            self.k += 1
+            return torch.full((3, 2, 3), float(self.k))
+
+        def estado(self):
+            return {"k": self.k}
+
+        def restaurar(self, e):
+            self.k = e["k"]
+
+    u = torch.tensor([0.1, 0.2, 0.25])                  # células por passo
+    z = _Congelado(Falso(), u, nzona=11)
+    assert z.atraso[10].tolist() == [50, 25, 20]
+    for _ in range(150):
+        d = z.passo()
+    k = 150
+    for xi in (0, 4, 10):
+        for iz in range(3):
+            esperado = (k - int(z.atraso[xi, iz])) * float(u[iz])
+            assert torch.allclose(d[xi, :, :, iz], torch.tensor(esperado))
+    e = z.estado()
+    z2 = _Congelado(Falso(), u, nzona=11)
+    z2.restaurar(e)
+    assert torch.equal(z.passo(), z2.passo())

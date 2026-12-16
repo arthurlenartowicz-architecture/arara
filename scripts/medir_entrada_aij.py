@@ -10,7 +10,7 @@ entrega) e o centro do prédio (o que chega), em algumas alturas e em todo y. Ca
   ^xL_v = ^xL_w = ½·^xL_u (isotropia), na mesma faixa de frequências que a série resolve.
 
 Uso (PowerShell, na raiz): $env:PYTHONPATH="src"; .venv\\Scripts\\python.exe scripts\\medir_entrada_aij.py --rotulo _base
-  opções do gerador: --escala-entrada 0.56 --filtro-entrada vk --t-vw 0.5 --zona-sigma 0.1
+  opções do gerador: --escala-entrada 0.56 --filtro-entrada vk --t-vw 0.5 --zona-sigma 0.1 --zona-congelada
 Saída: resultados/vento/entrada_espectro{rotulo}.json (fora do git).
 """
 from __future__ import annotations
@@ -149,6 +149,7 @@ def medir(a) -> dict:
     r = {**info, "passos": sim.passos, "segundos_amostras": seg, "z_b": list(Z_B), "x_planos_celulas": ix,
          "opcoes": {"escala_entrada": fe, "filtro": tunel_warp.FILTRO_ENTRADA_AIJ,
                     "t_vw": tunel_warp.T_VW_ENTRADA_AIJ, "zona_sigma_H": tunel_warp.ZONA_SIGMA_H,
+                    "zona_congelada": tunel_warp.ZONA_CONGELADA,
                     "zona_sigma_celulas": sigma, "ganhos": list(a.ganhos), "semente": a.semente},
          "pedido": {"Lx_u_b": (fe * entrada.escala_x(zm).numpy() / b).tolist(),
                     "Lyz_b": fe * float(entrada.escala_x(10.0)) / 3 / b},
@@ -192,6 +193,7 @@ if __name__ == "__main__":
     ap.add_argument("--filtro-entrada", choices=["gauss", "vk"], default=None)
     ap.add_argument("--t-vw", type=float, default=None)
     ap.add_argument("--zona-sigma", type=float, default=None)
+    ap.add_argument("--zona-congelada", action="store_true", help="zona de força com o atraso do transporte")
     a = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
     from arara.modulos.vento import tunel_warp
@@ -204,6 +206,8 @@ if __name__ == "__main__":
         tunel_warp.T_VW_ENTRADA_AIJ = a.t_vw
     if a.zona_sigma is not None:
         tunel_warp.ZONA_SIGMA_H = a.zona_sigma
+    if a.zona_congelada:
+        tunel_warp.ZONA_CONGELADA = True
     r = medir(a)
     SAIDA.mkdir(parents=True, exist_ok=True)
     suf = ("" if a.passo is None else f"_b{round(10.0 / a.passo)}") + a.rotulo

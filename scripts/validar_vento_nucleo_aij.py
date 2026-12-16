@@ -75,6 +75,7 @@ if __name__ == "__main__":
                     help="correlação da turbulência de entrada em y e z (vk = von Kármán)")
     ap.add_argument("--t-vw", type=float, default=None, help="escala no tempo de v e w ÷ a de u (0.5 = isotrópica)")
     ap.add_argument("--zona-sigma", type=float, default=None, help="σ da zona de força, em H (padrão 0.3)")
+    ap.add_argument("--zona-congelada", action="store_true", help="zona de força com o atraso do transporte")
     ap.add_argument("--de-novo-das-medias", action="store_true", help="predio: só refaz o pós-processamento")
     a = ap.parse_args()
     if a.sgs is not None:
@@ -88,6 +89,8 @@ if __name__ == "__main__":
         tunel_warp.T_VW_ENTRADA_AIJ = a.t_vw
     if a.zona_sigma is not None:
         tunel_warp.ZONA_SIGMA_H = a.zona_sigma
+    if a.zona_congelada:
+        tunel_warp.ZONA_CONGELADA = True
     etapa = a.etapa
     sys.stdout.reconfigure(encoding="utf-8")
     suf = ("" if a.passo is None else f"_b{round(10.0 / a.passo)}") + a.rotulo     # b = 10 m

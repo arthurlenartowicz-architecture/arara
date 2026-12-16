@@ -452,3 +452,25 @@ def test_fachada_desligada_nao_muda_nada():
     sim.iniciar(u=(0.02, 0, 0))
     sim.avancar(200)
     assert np.array_equal(sim.velocidade(), r[0])
+
+
+def test_zona_congelada_impulso_exato():
+    """Zona congelada (G só em x_c ± 3σ, um d por coluna) com o mesmo d em todas as colunas: a quantidade de
+    movimento injetada é a mesma da zona comum (5-vento-ia.md, "turbulência de entrada")."""
+    forma = (32, 6, 10)
+    sim = Simulacao(forma, _nu(0.7), contornos=Contornos(chao="tensao", topo="tensao"), cs=0.10)
+    sim.zona_forca(x_c=12.0, sigma=2.0, congelada=True)
+    assert (sim.zx0, sim.nzona) == (6, 13)
+    g = sim.G_x.numpy()
+    assert g.sum() == pytest.approx(1.0, abs=1e-6) and g[:6].sum() == 0 and g[19:].sum() == 0
+    assert tuple(sim.du_torch().shape) == (13, 3, 6, 10)
+    d = np.zeros((3, forma[1], forma[2]), dtype=np.float32)
+    d[0, :, 1:] = 1e-5
+    d[2, :, 1:] = -4e-6
+    sim.impor_zona(d)
+    sim.iniciar()
+    n = 200
+    sim.avancar(n)
+    rho = sim.densidade()[:, :, 1:].astype(np.float64)
+    qdm = (rho * sim.velocidade()[:, :, :, 1:].astype(np.float64)).sum(axis=(1, 2, 3))
+    assert qdm[0] == pytest.approx((n + 0.5) * 1e-5 * forma[1] * (forma[2] - 1), rel=1e-3)

@@ -40,6 +40,11 @@ ESCALA_ENTRADA_AIJ = 1.0
 # no tempo de v e w ÷ a de u (1,0 = a mesma, como sempre; 0,5 = turbulência isotrópica). Só no túnel do AIJ.
 FILTRO_ENTRADA_AIJ = "gauss"
 T_VW_ENTRADA_AIJ = 1.0
+# zona de força "congelada" no túnel do AIJ: cada coluna x da zona recebe o sinal do gerador com o atraso do
+# transporte (x − x0)/U(z), e a zona deixa de filtrar a turbulência em x (com d igual em toda a zona, um
+# turbilhão de comprimento λ perde a amplitude exp(−(2πσ/λ)²/2): ~0,17 em λ = 2b com σ = 0,6b). Custa um
+# buffer de ~(6σ/2U_min) pares × 3·ny·nz (b/10 ~0,2 GB, b/16 ~0,7 GB). False = como sempre.
+ZONA_CONGELADA = False
 FACHADA = True                        # lei de parede de Reichardt nas fachadas e no teto (item 3; padrão
                                       # desde 2026-12-10, escolha do usuário)
 MAX_CELULAS = int(os.environ.get("ARARA_MAX_CELULAS", 60_000_000))
@@ -106,6 +111,39 @@ def prazo_do_ambiente() -> float | None:
     return float(v) if v else None
 
 
+class _Congelado:
+    """Gerador + buffer circular para a zona congelada: `passo()` devolve d (nzona, 3, ny, nz), a coluna xi da
+    zona com o valor do gerador de xi/(2U(z)) pares atrás (o ar que entra na zona leva o mesmo sinal até a
+    saída). `estado`/`restaurar` incluem o buffer (retomada exata)."""
+
+    def __init__(self, ger, u_z: torch.Tensor, nzona: int):
+        self.ger = ger
+        u = u_z.float().clamp(min=0.25 * float(u_z.max()))                   # células por passo
+        xi = torch.arange(nzona, device=u.device, dtype=torch.float32).view(-1, 1)
+        self.atraso = torch.round(xi / (2.0 * u.view(1, -1))).long()         # (nzona, nz), em pares
+        self.D = int(self.atraso.max()) + 1
+        _, ny, nz = ger.psi.shape
+        self.buf = torch.zeros((self.D, 3, ny, nz), device=u.device)
+        self.cab = 0
+        self.zr = torch.arange(nz, device=u.device).view(1, -1)
+        self.escala = u_z.float().view(1, 1, -1)
+
+    def passo(self) -> torch.Tensor:
+        self.cab = (self.cab + 1) % self.D
+        self.buf[self.cab] = self.ger.passo() * self.escala
+        idx = (self.cab - self.atraso) % self.D                               # (nzona, nz)
+        return self.buf[idx, :, :, self.zr].permute(0, 2, 3, 1)               # (nzona, 3, ny, nz)
+
+    def estado(self) -> dict:
+        return {**self.ger.estado(), "buf": self.buf.cpu(), "cab": self.cab}
+
+    def restaurar(self, e: dict):
+        self.ger.restaurar(e)
+        if "buf" in e:
+            self.buf.copy_(e["buf"].to(self.buf.device))
+            self.cab = int(e["cab"])
+
+
 def ajuste_log(d: dict) -> tuple[float, float]:
     """(u*, z0) da lei log ajustada aos pontos z ≤ b da tabela (mesma conta de `aij.entrada_medida`):
     U = (u*/κ)·ln(z/z0). Unidades da tabela (m/s, m)."""
@@ -160,14 +198,16 @@ def preparar(t: dominio.Tunel, ganhos=(1.0, 1.0, 1.0), semente: int = 0, re_h: f
                           t_vw=T_VW_ENTRADA_AIJ if d is not None else 1.0)
     escala = u.to(dev).view(1, 1, -1)
     sigma = max(ZONA_SIGMA_MIN, ZONA_SIGMA_H * t.altura / t.passo)
-    sim.zona_forca(4.0 * sigma, sigma)
+    congelada = ZONA_CONGELADA and d is not None                 # só no túnel do AIJ
+    sim.zona_forca(4.0 * sigma, sigma, congelada=congelada)
     vista = sim.du_torch()
+    fonte = _Congelado(ger, u.to(dev), sim.nzona) if congelada else ger
 
     def forcar():
-        vista.copy_(ger.passo() * escala)
+        vista.copy_(fonte.passo() if congelada else ger.passo() * escala)
 
     sim.ganchos.append(forcar)
-    sim.gerador = ger                                            # para salvar e retomar
+    sim.gerador = fonte                                          # para salvar e retomar
     info = {"nu": nu, "tau0": 0.5 + 3 * nu, "u_estrela": u_est, "z0_celulas": z0_m / t.passo,
             "tau_topo": tau_topo, "esponja": (nx - L, L), "ganhos": list(ganhos), "forma": t.forma,
             "passo_m": t.passo}
