@@ -1810,3 +1810,58 @@ para b/20 perto do prédio pode dar. Se a b/20 não melhorar U e V/W, o refino t
   numa T4, ~5,7 h na RTX 5070) foi cancelada para mesclar o trabalho no main. Até ela rodar, o fator fica
   desligado (1,0) e a b/10 é a única evidência. Comparar com a b/16 com a lei (U antigo 80, Gousseau 75/47/41,
   X_w/b 1,83).
+
+## Turbulência de entrada: espectro (2026-12-16; o usuário abriu a frente)
+Branch `claude/project-thread-me425c`, rodada no PC no worktree `.wale\`.
+
+### Diagnóstico nos resultados que já existiam (só leitura dos JSON, `scripts/comparar_predio_aij.py`)
+- **V e W não saem fracos: saem fortes demais.** Na b/20 com a lei nas fachadas, Σ|V_sim|/Σ|V_exp| é 1,3–1,5 na
+  frente e nos lados; o V médio a |y| = 2b a 0,125b é −0,156 contra −0,077 medido (e piora com a malha: b/10
+  −0,09, b/16 −0,13, b/20 −0,15). Sobre o telhado o escoamento não recola: U em x = 0,5b, z = 2,125b sai 0,15
+  contra 0,61 medido (o experimento recola em X_r/b = 0,52, Gousseau et al. 2013). O W do telhado tem viés
+  +0,06 e sinal errado em 40–50% dos pontos; atrás do prédio a descida é mais forte que a medida.
+- **Leitura:** as camadas de cisalhamento das quinas (telhado e lados) se abrem demais e não recolam: bolhas
+  grandes demais. A causa clássica é faltar turbulência de escala ~b e menor chegando às quinas.
+- **Meta de referência corrigida:** Gousseau et al. 2013 (LES b/20, Smagorinsky 0,1, entrada pelo método de
+  vórtices) tiraram q U/V/W = 0,90/0,78/0,71 e X_w/b 1,65 (exp 1,42). Os "67/52/35" da tabela do marco 4 são
+  do XLB antigo (as funções de nota reproduzem esses números a partir do resultado do XLB), não do artigo.
+
+### O gerador (antes desta frente)
+- Em y e z o filtro é o de Klein et al. (2003), gaussiano, e não o exponencial de Xie & Castro (2008) que o
+  texto citava: o ruído filtrado tem ~1% da variância abaixo de 2L (von Kármán: ~22%).
+- No tempo, um AR(1) com a escala de u para os três componentes: v e w herdam ^xL_u. Na turbulência
+  isotrópica ^xL_v = ^xL_w = ½·^xL_u.
+- A zona de força gaussiana (σ = 0,3H = 0,6b) soma o mesmo d(y, z, t) em toda a zona: o ar que a atravessa
+  recebe a média do sinal no tempo, um filtro de amplitude exp(−(2πσ/λ)²/2) (~8e-4 em λ = b, 0,17 em λ = 2b).
+
+### Opções novas (padrão sem mudança, só no túnel do AIJ)
+- `--filtro-entrada vk`: filtro em y e z cuja correlação é a de von Kármán, b = F⁻¹[√S], S(k) = (1 + 1,793(kL)²)^(−5/6),
+  cortado em ±4L, com a mesma escala integral (teste: variância 1 e L ± 10%).
+- `--t-vw f`: escala no tempo de Ψ2 e Ψ3 (v e a parte própria de w) = f × a de u.
+- `--zona-congelada`: G só em x_c ± 3σ e um d por coluna x, com o atraso do transporte (x − x0)/U(z) (buffer
+  circular; b/10 ~0,2 GB, b/16 ~0,7 GB; não cabe na b/20 da RTX 5070). Com d igual em todas as colunas a
+  quantidade de movimento injetada é a mesma da zona comum (teste).
+- `--zona-sigma`: σ da zona em H.
+- `scripts/medir_entrada_aij.py`: séries no fim da zona e no centro do prédio (túnel vazio), σ, L_x (Taylor),
+  L_y e frações da variância por faixa de λ, contra von Kármán com ^xL_u = 0,56 × fórmula do AIJ e
+  ^xL_v = ^xL_w = ½·^xL_u.
+
+### Medição no prédio, túnel vazio b/10 (ganhos v3 1/1,48/2,07, 8192 amostras a cada 2 passos, 5,8 min cada)
+z = 2b, no centro do prédio (referência: σ u/v/w 0,180/0,137/0,117; L_x u 4,5b, v e w 2,25b; fração em λ < b
+de von Kármán 0,15–0,16):
+
+| variante | σu / σv / σw | L_x u / v / w (b) | L_y u / v / w (b) | λ < b u / v / w |
+|---|---|---|---|---|
+| atual | 0,156 / 0,132 / 0,127 | 6,1 / 6,5 / 5,7 | 1,1 / 2,1 / 1,2 | 0,000 / 0,000 / 0,000 |
+| escala × 0,56 | 0,167 / 0,137 / 0,134 | 2,6 / 2,9 / 2,4 | 0,7 / 1,2 / 0,8 | 0,002 / 0,003 / 0,004 |
+| filtro vk | 0,148 / 0,130 / 0,120 | 4,1 / 5,0 / 3,8 | 0,8 / 1,7 / 0,7 | 0,006 / 0,006 / 0,008 |
+| t_vw 0,5 | 0,152 / 0,125 / 0,123 | 4,8 / 3,7 / 3,4 | 1,1 / 1,8 / 1,2 | 0,000 / 0,000 / 0,000 |
+| zona σ 0,1H | 0,166 / 0,141 / 0,130 | 5,9 / 5,6 / 5,0 | 1,1 / 2,0 / 1,1 | 0,002 / 0,003 / 0,003 |
+| × 0,56 + vk + t_vw 0,5 | 0,138 / 0,121 / 0,120 | 2,1 / 1,6 / 1,3 | 0,6 / 1,0 / 0,5 | 0,011 / 0,018 / 0,018 |
+
+- **Em todas as variantes, quase nada abaixo de b chega ao prédio** (0–2%, contra 15–16% de von Kármán; parte
+  disso é a malha: b/10 não carrega λ < ~0,5b). Junto ao chão (0,125–0,25b) o combinado chega a 3–7% em w.
+- Hoje v e w chegam com ^xL ≈ 6b, ~2,7× o de referência. O t_vw 0,5 baixa para ~3,5b e mantém o u (4,8b ≈ 4,5b).
+- No fim da zona σu é ~0,10 (0,05 com a zona estreita) e chega a ~0,16 no prédio: boa parte do u' é refeita
+  pelo cisalhamento médio no caminho (por isso o L_x de u fica ~5–6b em quase todas).
+- σw junto ao chão segue ~1/3 do alvo em todas (efeito da 1ª célula; já registrado em 12/12).
