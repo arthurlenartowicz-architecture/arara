@@ -71,6 +71,10 @@ if __name__ == "__main__":
     ap.add_argument("--sem-fachada", action="store_true", help="bounce-back puro nas fachadas (como até a v3)")
     ap.add_argument("--escala-entrada", type=float, default=None, help="fator das escalas integrais da entrada (0.56 = semelhança com o protótipo 1:400)")
     ap.add_argument("--sgs", choices=["smagorinsky", "wale"], default=None, help="modelo de submalha do túnel")
+    ap.add_argument("--filtro-entrada", choices=["gauss", "vk"], default=None,
+                    help="correlação da turbulência de entrada em y e z (vk = von Kármán)")
+    ap.add_argument("--t-vw", type=float, default=None, help="escala no tempo de v e w ÷ a de u (0.5 = isotrópica)")
+    ap.add_argument("--zona-sigma", type=float, default=None, help="σ da zona de força, em H (padrão 0.3)")
     ap.add_argument("--de-novo-das-medias", action="store_true", help="predio: só refaz o pós-processamento")
     a = ap.parse_args()
     if a.sgs is not None:
@@ -78,6 +82,12 @@ if __name__ == "__main__":
     tunel_warp.FACHADA = not a.sem_fachada
     if a.escala_entrada is not None:
         tunel_warp.ESCALA_ENTRADA_AIJ = a.escala_entrada
+    if a.filtro_entrada is not None:
+        tunel_warp.FILTRO_ENTRADA_AIJ = a.filtro_entrada
+    if a.t_vw is not None:
+        tunel_warp.T_VW_ENTRADA_AIJ = a.t_vw
+    if a.zona_sigma is not None:
+        tunel_warp.ZONA_SIGMA_H = a.zona_sigma
     etapa = a.etapa
     sys.stdout.reconfigure(encoding="utf-8")
     suf = ("" if a.passo is None else f"_b{round(10.0 / a.passo)}") + a.rotulo     # b = 10 m

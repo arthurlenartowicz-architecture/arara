@@ -35,6 +35,11 @@ SGS = "smagorinsky"
 # semelhança geométrica, L/b no túnel virtual = L_real(z·3,2)/(3,2·b) = 0,56 × o que a fórmula dá em metros
 # do túnel virtual. 1,0 = como até 2026-12-11. (5-vento-ia.md, "turbulência de entrada")
 ESCALA_ENTRADA_AIJ = 1.0
+# forma do espectro da entrada no túnel do AIJ (5-vento-ia.md, "turbulência de entrada: espectro"):
+# FILTRO_ENTRADA_AIJ "gauss" (como sempre) | "vk" (correlação de von Kármán em y e z); T_VW_ENTRADA_AIJ: escala
+# no tempo de v e w ÷ a de u (1,0 = a mesma, como sempre; 0,5 = turbulência isotrópica). Só no túnel do AIJ.
+FILTRO_ENTRADA_AIJ = "gauss"
+T_VW_ENTRADA_AIJ = 1.0
 FACHADA = True                        # lei de parede de Reichardt nas fachadas e no teto (item 3; padrão
                                       # desde 2026-12-10, escolha do usuário)
 MAX_CELULAS = int(os.environ.get("ARARA_MAX_CELULAS", 60_000_000))
@@ -150,7 +155,9 @@ def preparar(t: dominio.Tunel, ganhos=(1.0, 1.0, 1.0), semente: int = 0, re_h: f
     uw = torch.as_tensor(alvo["uw"], dtype=torch.float32).to(dev)
     ger = entrada.Gerador(ny, nz, sig, uw, fe * alvo["T"].to(dev) / 2.0,   # atualiza por par
                           fe * alvo["l_yz"], fe * alvo["l_yz"], alvo["janela"].to(dev), semente, dev,
-                          v_sem_media_y=V_SEM_MEDIA_Y)
+                          v_sem_media_y=V_SEM_MEDIA_Y,
+                          filtro=FILTRO_ENTRADA_AIJ if d is not None else "gauss",
+                          t_vw=T_VW_ENTRADA_AIJ if d is not None else 1.0)
     escala = u.to(dev).view(1, 1, -1)
     sigma = max(ZONA_SIGMA_MIN, ZONA_SIGMA_H * t.altura / t.passo)
     sim.zona_forca(4.0 * sigma, sigma)
