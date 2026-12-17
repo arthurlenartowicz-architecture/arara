@@ -21,6 +21,9 @@ from arara.modulos.vento.nucleo import KAPPA, Contornos, Simulacao
 
 RE_H = 1e5
 CS = 0.10
+# C_s nas células de borda junto só ao prédio (faces, quinas, beirais), onde nasce a camada cisalhante que se
+# separa; None = CS, como até 2026-12-17 (frente das quinas, 5-vento-ia.md). Só no túnel do AIJ.
+CS_QUINA: float | None = None
 ZONA_SIGMA_H, ZONA_SIGMA_MIN = 0.3, 2.0   # σ da zona de força: 0,3H, no mínimo 2 células; centro em 4σ
                                           # (antes 2 células fixas; mais larga = menos ruído de ρ) [sem fonte]
 ESPONJA_H = 3.0                       # comprimento da esponja, em H [sem fonte]
@@ -175,12 +178,13 @@ def ajuste_log(d: dict) -> tuple[float, float]:
 
 
 def preparar(t: dominio.Tunel, ganhos=(1.0, 1.0, 1.0), semente: int = 0, re_h: float = RE_H,
-             cs: float = CS, mistura: float | None = None,
+             cs: float | None = None, mistura: float | None = None,
              sem_eco: float | None = None) -> tuple[Simulacao, dict]:
     """Simulação pronta (perfil em todo o túnel, gerador ligado). `ganhos` multiplicam σu, σv, σw do
-    alvo (u'w' não muda)."""
+    alvo (u'w' não muda). `cs` None = `CS` (lido na hora, para os scripts poderem trocar)."""
     from arara.modulos.vento import entrada
 
+    cs = CS if cs is None else cs
     nx, ny, nz = t.forma
     z = t.z()
     u = t.perfil(z).float()                                      # (nz,), unidades da grade
@@ -202,7 +206,8 @@ def preparar(t: dominio.Tunel, ganhos=(1.0, 1.0, 1.0), semente: int = 0, re_h: f
     sim = Simulacao(t.forma, nu, solido=t.solido.cpu().numpy(), contornos=cont, cs=cs,
                     esponja=(nx - L, L), mistura=mistura, sgs="smagorinsky" if mistura is not None else SGS,
                     fachada=FACHADA and mistura is None,       # só no túnel do AIJ; o módulo fica como antes
-                    sem_eco=SEM_ECO if sem_eco is None else sem_eco)
+                    sem_eco=SEM_ECO if sem_eco is None else sem_eco,
+                    cs_quina=CS_QUINA if mistura is None else None)
     perfil = np.zeros((3, nz), dtype=np.float32)
     perfil[0] = u.numpy()
     sim.impor_entrada(np.broadcast_to(perfil[:, None, :], (3, ny, nz)))
@@ -329,11 +334,13 @@ def tunel_vazio_aij(ganhos=(1.0, 1.0, 1.0), passagens: float = 8.0, transiente: 
 def tunel_predio_aij(ganhos=(1.0, 1.0, 1.0), passagens: float = 14.0, transiente: float = 2.0,
                      intervalo: int = 10, nivel: str = "padrao", semente: int = 0, salvar=None,
                      passo: float | None = None, correcao=None, checkpoint=None,
-                     prazo: float | None = None) -> dict:
+                     prazo: float | None = None, momentos: bool = False) -> dict:
     """AIJ caso A com o prédio: campo médio no tempo nos pontos medidos (espelhados em y), no total e nas
     duas metades, e U médio no eixo (y = 0) a 0,125b para o recolamento. Velocidades ÷ U_H.
     `salvar`: arquivo onde gravar os campos médios (nz, ny, nx, 3) antes do pós-processamento.
-    `checkpoint`/`prazo`: ver `Retomada`; ao parar, devolve {"interrompido": ...} e grava o checkpoint."""
+    `checkpoint`/`prazo`: ver `Retomada`; ao parar, devolve {"interrompido": ...} e grava o checkpoint.
+    `momentos`: também as médias de u_i² e do ν_t do Smagorinsky (pela Π_neq, como no kernel) na caixa, gravadas
+    em `salvar` ("u2", "nut", em unidades da grade) para o diagnóstico das quinas (uma rodada retomada fica sem eles)."""
     b = aij.B_PADRAO
     t = tunel_aij(nivel, predio=True, passo=passo, correcao=correcao)
     pts = aij.pontos()
@@ -354,7 +361,11 @@ def tunel_predio_aij(ganhos=(1.0, 1.0, 1.0), passagens: float = 14.0, transiente
     somas = ([s.cuda() for s in c["somas"]] if c else
              [torch.zeros((k1, j1 - j0, i1 - i0, 3), device="cuda", dtype=torch.float32) for _ in range(2)])
     cont, k0, seg0 = (list(c["cont"]), int(c["k"]), float(c["segundos"])) if c else ([0, 0], 0, 0.0)
+    if momentos and c is not None:                                  # as somas dos momentos não vão no checkpoint
+        print("retomada: sem momentos nesta rodada", flush=True)
+        momentos = False
     del c
+    mom = Momentos(sim, cx) if momentos else None
     t0 = time.perf_counter()
 
     def pausar(k):
@@ -380,6 +391,8 @@ def tunel_predio_aij(ganhos=(1.0, 1.0, 1.0), passagens: float = 14.0, transiente
             return {**info, "divergiu": f"{sim.passos} passos"}
         somas[0 if k < n_media // 2 else 1] += u[:k1, j0:j1, i0:i1]
         cont[0 if k < n_media // 2 else 1] += 1
+        if mom is not None:
+            mom.somar(u[:k1, j0:j1, i0:i1])
     torch.cuda.synchronize()
     seg = seg0 + time.perf_counter() - t0
     rho = sim.densidade()[:, :, 1:]
@@ -391,10 +404,57 @@ def tunel_predio_aij(ganhos=(1.0, 1.0, 1.0), passagens: float = 14.0, transiente
     passos, rho_ext = sim.passos, (float(rho.min()), float(rho.max()))   # cópia em float64 (2026-12-11)
     del sim, rho
     if salvar is not None:
-        torch.save({**medias, "passos": passos, "segundos": seg, "rho": rho_ext, "caixa": cx}, salvar)
+        extra = mom.medias() if mom is not None else {}
+        torch.save({**medias, **extra, "passos": passos, "segundos": seg, "rho": rho_ext, "caixa": cx}, salvar)
     ret.apagar()                                     # as médias já estão salvas
     return {**info, "passos": passos, "segundos": seg, "mlups": t.celulas * passos / seg / 1e6,
             "rho_min": rho_ext[0], "rho_max": rho_ext[1], **pos_predio(t, medias, cx)}
+
+
+class Momentos:
+    """Somas de u_i² e do ν_t do Smagorinsky na caixa (diagnóstico das quinas). ν_t pela Π_neq das populações
+    pré-colisão (o estado depois de um par de passos), com a mesma fórmula do kernel: τ = ½(τ0 + √(τ0² +
+    18√2·C_s²·|Π_neq|/ρ)), C_s² × `fq` nas células de borda junto só ao prédio; ν_t = (τ − τ0)/3. Com WALE é a
+    estimativa do Smagorinsky (o piso nas células de borda), não o ν_t do miolo."""
+
+    def __init__(self, sim: Simulacao, caixa):
+        from arara.modulos.vento.nucleo import C as _C, W as _W
+        self.sim = sim
+        i0, i1, j0, j1, k1 = caixa
+        nx, ny, nz = sim.forma
+        self.fatia = (slice(None), slice(0, k1), slice(j0, j1), slice(i0, i1))
+        dev = "cuda"
+        self.c = torch.as_tensor(_C, dtype=torch.float32, device=dev)                 # (27, 3)
+        self.w = torch.as_tensor(_W, dtype=torch.float32, device=dev).view(27, 1, 1, 1)
+        self.cc = (self.c[:, :, None] * self.c[:, None, :]).reshape(27, 9)
+        fl = wp.to_torch(sim.flag).view(nz, ny, nx)[self.fatia[1:]]
+        bo = wp.to_torch(sim.borda).view(nz, ny, nx)[self.fatia[1:]]
+        cz = wp.to_torch(sim.cs2c_z)[:k1].view(-1, 1, 1)
+        self.c2 = cz * torch.where(bo == 2, sim.fq, 1.0)
+        self.ar = (fl != 1)
+        self.tau0 = float(sim.tau0)
+        forma = (k1, j1 - j0, i1 - i0)
+        self.u2 = torch.zeros(forma + (3,), device=dev, dtype=torch.float32)
+        self.nut = torch.zeros(forma, device=dev, dtype=torch.float64)
+        self.n = 0
+
+    def somar(self, u):
+        self.u2 += u * u
+        f = wp.to_torch(self.sim.A).view(27, *reversed(self.sim.forma))[self.fatia] + self.w
+        forma = f.shape[1:]
+        f = f.reshape(27, -1)
+        rho = f.sum(0)
+        uu = (self.c.T @ f) / rho                                                  # (3, N)
+        P = (self.cc.T @ f).view(3, 3, -1)
+        P = P - rho / 3.0 * torch.eye(3, device=f.device).view(3, 3, 1) - rho * uu[:, None] * uu[None, :]
+        q = torch.sqrt((P * P).sum((0, 1))).view(forma)
+        rho = rho.view(forma)
+        tau = 0.5 * (self.tau0 + torch.sqrt(self.tau0 ** 2 + self.c2 * q / rho))
+        self.nut += torch.where(self.ar, (tau - self.tau0) / 3.0, 0.0).double()
+        self.n += 1
+
+    def medias(self) -> dict:
+        return {"u2": (self.u2 / self.n).cpu(), "nut": (self.nut / self.n).float().cpu(), "nu": (self.tau0 - 0.5) / 3}
 
 
 # caixa das médias do prédio, em b (x, |y|, z): cobre os pontos do AIJ (x −0,75..3,25b, |y| ≤ 2b,

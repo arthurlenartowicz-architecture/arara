@@ -99,11 +99,11 @@ def _feq(drho: float, rho: float, u: wp.vec3) -> V27:
 @wp.func
 def _colidir(ft: V27, tipo: int, tau0: float, cs2c: float, g: wp.vec3, com_forca: int, uin: wp.vec3,
              borda: int, nr: float, rref: wp.array(dtype=wp.float32), iyz: int,
-             nut: float) -> V27:
+             nut: float, fq: float) -> V27:
     """Miolo: regularizada recursiva até a 3ª ordem. Borda (algum link para parede/sólido): BGK.
     `nr` > 0: entrada sem eco (característica 1D): u_x = u_in − c_s(ρ − ρ_ref), o que deixa sair a onda
     acústica que chega à entrada; ρ_ref = média lenta de ρ na célula (filtro com ε = nr por passo), para a
-    vazão média não mudar."""
+    vazão média não mudar. `fq`: fator de C_s² nas células de borda junto só ao prédio (borda = 2; quinas)."""
     fs = V27()
     if tipo == 2:                                     # entrada: u dada, ρ de Zou–He
         s = float(0.0)
@@ -160,7 +160,10 @@ def _colidir(ft: V27, tipo: int, tau0: float, cs2c: float, g: wp.vec3, com_forca
         tau = tau0
         if cs2c > 0.0 and (nut < 0.0 or borda != 0):
             q = wp.sqrt(pxx * pxx + pyy * pyy + pzz * pzz + 2.0 * (pxy * pxy + pxz * pxz + pyz * pyz))
-            tau = 0.5 * (tau0 + wp.sqrt(tau0 * tau0 + cs2c * q / rho))
+            c2 = cs2c
+            if borda == 2:
+                c2 = cs2c * fq
+            tau = 0.5 * (tau0 + wp.sqrt(tau0 * tau0 + c2 * q / rho))
         if nut >= 0.0:                                # ν_t explícito (WALE), τ = τ0 + 3ν_t; nas células de
             tau = wp.max(tau, tau0 + 3.0 * nut)       # borda (BGK, chão log) o maior entre WALE e Smagorinsky
         # regularizada recursiva (Malaspinas 2015): f1 reconstruído de Π_neq e dos a1 de 3ª ordem
@@ -319,7 +322,7 @@ def _passo(A: wp.array2d(dtype=wp.float32), flag: wp.array(dtype=wp.uint8), nx: 
            du: wp.array(dtype=wp.vec3), zx0: int, nzona: int, borda: wp.array(dtype=wp.uint8), nr: float,
            rref: wp.array(dtype=wp.float32), wale: int, cw2: float, ug_le: wp.array(dtype=wp.vec3),
            ug_es: wp.array(dtype=wp.vec3), fachada: int, fcod: wp.array(dtype=wp.uint8),
-           flista: wp.array(dtype=wp.int32), tauf: wp.array(dtype=wp.vec3)):
+           flista: wp.array(dtype=wp.int32), tauf: wp.array(dtype=wp.vec3), fq: float):
     n = wp.tid()
     tipo = int(flag[n])
     if tipo == 1:
@@ -402,7 +405,7 @@ def _passo(A: wp.array2d(dtype=wp.float32), flag: wp.array(dtype=wp.uint8), nx: 
         ug_es[n] = jj / rr                            # velocidade deste passo, para o gradiente do próximo
         if tipo == 0:
             nut = _nut_wale(ug_le, flag, n, x, y, z, nx, ny, nz, periodico_x, cw2)
-    fs = _colidir(ft, tipo, tau0_x[x], cs2c_z[z], dU, com_forca, uin, int(borda[n]), nr, rref, y + ny * z, nut)
+    fs = _colidir(ft, tipo, tau0_x[x], cs2c_z[z], dU, com_forca, uin, int(borda[n]), nr, rref, y + ny * z, nut, fq)
 
     if impar == 0:
         for i in range(27):
@@ -451,17 +454,28 @@ def _passo(A: wp.array2d(dtype=wp.float32), flag: wp.array(dtype=wp.uint8), nx: 
 @wp.kernel
 def _marcar_borda(flag: wp.array(dtype=wp.uint8), nx: int, ny: int, nz: int, periodico_x: int,
                   borda: wp.array(dtype=wp.uint8)):
-    """1 nas células de fluido com algum link para fora em x, chão, topo ou sólido (colidem com BGK)."""
+    """Células de fluido com algum link para fora em x, chão, topo ou sólido (colidem com BGK): 2 se todos esses
+    links vão para o sólido da máscara (prédio: faces, quinas, beirais), 1 nas outras (chão, topo, entrada e
+    saída, e a fileira do prédio junto ao chão)."""
     n = wp.tid()
     if int(flag[n]) == 1:
         return
     x = n % nx
     y = (n / nx) % ny
     z = n / (nx * ny)
-    b = int(0)
+    muro = int(0)
+    outro = int(0)
     for i in range(27):
-        if _vizinho(flag, x, y, z, _CX[i], _CY[i], _CZ[i], nx, ny, nz, periodico_x) < 0:
-            b = 1
+        m = _vizinho(flag, x, y, z, _CX[i], _CY[i], _CZ[i], nx, ny, nz, periodico_x)
+        if m == -4:
+            muro = 1
+        elif m < 0:
+            outro = 1
+    b = int(0)
+    if outro != 0:
+        b = 1
+    elif muro != 0:
+        b = 2
     borda[n] = wp.uint8(b)
 
 
@@ -622,11 +636,13 @@ class Simulacao:
     def __init__(self, forma, nu: float, solido=None, contornos: Contornos | None = None, cs: float = 0.10,
                  forca=(0.0, 0.0, 0.0), esponja=None, dispositivo: str = "cuda:0",
                  mistura: float | None = None, sem_eco: float = 0.0, sgs: str = "smagorinsky",
-                 cw: float = 0.325, fachada: bool = False):
+                 cw: float = 0.325, fachada: bool = False, cs_quina: float | None = None):
         """`mistura`: λ (células) do comprimento de mistura de Blackadar junto ao chão,
         l(z) = max(C_s, κ(z + z₀)/(1 + κ(z + z₀)/λ)), z₀ do chão log (0 nos outros); None = Smagorinsky
         puro (5-vento-ia.md, 5a3 e diagnóstico rápido × padrão). `sem_eco` > 0: entrada sem eco
-        (ver `_colidir`), com ε = sem_eco por passo no filtro de ρ_ref."""
+        (ver `_colidir`), com ε = sem_eco por passo no filtro de ρ_ref. `cs_quina`: C_s do Smagorinsky nas
+        células de borda junto só ao prédio (faces, quinas e beirais; com WALE, o piso de estabilidade delas);
+        None = o mesmo `cs` (como até 2026-12-17). Frente das quinas, 5-vento-ia.md."""
         self.sem_eco = float(sem_eco)
         # modelo de submalha: "smagorinsky" (C_s, ou o comprimento de mistura) | "wale" (C_w; C_w² ≈ 10,6·C_s²,
         # 0,325 para C_s = 0,10). O WALE pede o gradiente inteiro da velocidade: dois campos a mais (24 B/célula)
@@ -690,6 +706,7 @@ class Simulacao:
             nu_x += np.where(x >= x_s, NU_ESPONJA * ((x - x_s) / comp) ** 2, 0.0)
         self.tau0_x = wp.array((0.5 + 3.0 * nu_x).astype(np.float32), device=self.disp)
         self.cs2c = 18.0 * math.sqrt(2.0) * cs * cs
+        self.fq = 1.0 if cs_quina is None or cs <= 0.0 else float(cs_quina / cs) ** 2
         l2 = np.full(nz, cs * cs)                  # comprimento do modelo² por camada (células²)
         if mistura is not None:                    # comprimento de mistura de Blackadar junto ao chão
             z0c = float(c.z0) if c.chao == "log" else 0.0
@@ -800,7 +817,7 @@ class Simulacao:
                 self.tau_chao, _TIPOS_TOPO[c.topo], wp.vec3(*c.u_topo), wp.vec2(*c.tau_topo), self.u_in,
                 self.zona, self.G_x, self.du, self.zx0, self.nzona, self.borda, self.sem_eco, self.rho_ref,
                 int(self.sgs == "wale"), self.cw2, (self.ug0, self.ug1)[1 - impar], (self.ug0, self.ug1)[impar],
-                int(self.fachada), self.fcod, self.flista, self.tauf]
+                int(self.fachada), self.fcod, self.flista, self.tauf, self.fq]
 
     def _par(self):
         for impar in (0, 1):

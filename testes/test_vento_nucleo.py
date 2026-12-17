@@ -474,3 +474,60 @@ def test_zona_congelada_impulso_exato():
     rho = sim.densidade()[:, :, 1:].astype(np.float64)
     qdm = (rho * sim.velocidade()[:, :, :, 1:].astype(np.float64)).sum(axis=(1, 2, 3))
     assert qdm[0] == pytest.approx((n + 0.5) * 1e-5 * forma[1] * (forma[2] - 1), rel=1e-3)
+
+
+def test_cs_quina_marca_as_bordas_do_predio_e_padrao_igual():
+    """Frente das quinas: células de borda junto só ao prédio = 2 (C_s próprio); junto ao chão = 1. Sem
+    `cs_quina` (ou com o mesmo C_s) o campo é o de antes, bit a bit; com C_s menor nelas, muda e segue finito."""
+    forma = (24, 12, 12)
+    sol = np.zeros(forma, bool)
+    sol[8:12, 4:8, 1:6] = True
+    r = {}
+    for cq in (None, 0.1, 0.05):
+        sim = Simulacao(forma, 1e-3, solido=sol, contornos=Contornos(), cs=0.1, forca=(1e-6, 0, 0), cs_quina=cq)
+        sim.iniciar(u=(0.02, 0, 0))
+        sim.avancar(200)
+        r[cq] = sim.velocidade()
+    b = sim.borda.numpy().reshape(forma[::-1]).transpose(2, 1, 0)       # (x, y, z)
+    assert b[7, 5, 3] == 2 and b[12, 5, 3] == 2 and b[9, 5, 6] == 2       # faces e teto
+    assert b[7, 3, 6] == 2                                               # quina do teto (diagonal)
+    assert b[7, 5, 1] == 1 and b[2, 2, 1] == 1                           # pé da fachada e chão
+    assert b[2, 2, 3] == 0
+    assert np.array_equal(r[None], r[0.1])
+    assert np.isfinite(r[0.05]).all() and not np.array_equal(r[None], r[0.05])
+
+
+def test_momentos_nut_igual_a_conta_em_numpy():
+    """Diagnóstico das quinas (`tunel_warp.Momentos`): ν_t do Smagorinsky pela Π_neq das populações, com C_s
+    próprio nas bordas do prédio, igual à mesma conta feita em numpy célula a célula."""
+    import torch
+    import warp as wp
+
+    from arara.modulos.vento.nucleo import C, W
+    from arara.modulos.vento.tunel_warp import Momentos
+    forma = (24, 12, 12)
+    nx, ny, nz = forma
+    sol = np.zeros(forma, bool)
+    sol[8:12, 4:8, 1:6] = True
+    sim = Simulacao(forma, 1e-4, solido=sol, contornos=Contornos(), cs=0.1, forca=(1e-6, 0, 0), cs_quina=0.05)
+    sim.iniciar(u=(0.05, 0, 0))
+    sim.avancar(100)
+    sim._macros()
+    u = wp.to_torch(sim._u).view(nz, ny, nx, 3)
+    m = Momentos(sim, (0, nx, 0, ny, nz))
+    m.somar(u)
+    r = m.medias()
+    f = sim.A.numpy().astype(np.float64).reshape(27, nz, ny, nx) + W.reshape(27, 1, 1, 1)
+    rho = f.sum(0)
+    uu = np.einsum("ia,izyx->azyx", C, f) / rho
+    P = np.einsum("ia,ib,izyx->abzyx", C, C, f) - rho / 3 * np.eye(3)[:, :, None, None, None] - rho * uu[:, None] * uu[None]
+    q = np.sqrt((P * P).sum((0, 1)))
+    b = sim.borda.numpy().reshape(nz, ny, nx)
+    c2 = 18 * np.sqrt(2) * 0.1 ** 2 * np.where(b == 2, 0.25, 1.0)
+    t0 = sim.tau0
+    nut = (0.5 * (t0 + np.sqrt(t0 * t0 + c2 * q / rho)) - t0) / 3
+    ar = sim.flag.numpy().reshape(nz, ny, nx) != 1
+    np.testing.assert_allclose(r["nut"].numpy()[ar], nut[ar], rtol=2e-3, atol=1e-9)
+    assert (r["nut"].numpy()[~ar] == 0).all() and r["nut"].numpy()[ar].max() > 0
+    np.testing.assert_allclose(r["u2"].numpy(), (u * u).cpu().numpy(), rtol=1e-6)
+    assert isinstance(r["u2"], torch.Tensor)

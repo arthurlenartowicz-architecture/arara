@@ -1962,3 +1962,34 @@ de von Kármán 0,15–0,16):
 - O módulo do produto (servidor, comprimento de mistura) não muda: as opções são só do túnel do AIJ.
 - Memória da zona congelada: ~0,2 GB em b/10, ~0,7 GB em b/16, ~1,4 GB em b/20, ~6,5 GB em b/32 (cresce com
   1/Δ³). A b/20 numa T4 do Kaggle (14,0 GB de 15) provavelmente deixa de caber; na GPU alugada de 80 GB cabe.
+
+### Frente das quinas (2026-12-17; fixado antes de rodar)
+Com a entrada nova no padrão, o que falha é local: o telhado não recola e o V junto ao chão nos lados segue forte.
+- **Diagnóstico pelas médias b/16 do B2** (`scripts/diagnosticar_quinas_aij.py`, eixo y = 0):
+  - O prédio está alinhado com a grade (16 × 16 × 32 células): a voxelização não cria degrau nas arestas.
+  - Telhado: só a 1ª célula (0,03b) tem U < 0 (mínimo −0,25 em x = −0,3b); da metade para trás U ≈ 0 nas duas
+    primeiras células (0,03 e 0,09b), uma camada "morta", nem recirculação nem recolamento. U = 0,5 só a ~0,2b do
+    telhado em x = 0..0,5b. No ensaio U já é +0,28 (x = 0) e +0,61 (x = 0,5b) a 0,125b, e W é negativo na metade de
+    trás (−0,04 a −0,11; simulado ~0): a camada cisalhante do ensaio desce e recola, a simulada segue reta.
+  - Leitura: a camada que se separa na aresta mistura pouco (cresce devagar e não arrasta o ar da bolha). A bolha
+    do ensaio tem menos de 0,125b de altura (2 células em b/16): a malha é o limite de fundo, mas a mistura na
+    camada depende também do ν_t. O Smagorinsky não se anula no cisalhamento puro, e nas células de borda (BGK) ele
+    é calculado da Π_neq, que o bounce-back distorce na quina. O WALE do item 2 (b/10, entrada antiga) não mudou
+    o telhado (U a 0,5b: 0,04 contra 0,05), mas nas células de borda ficava o Smagorinsky inteiro (o máximo dos dois).
+  - Lados (x = 0): a bolha lateral é fina (0,16b a z = 1,25b; nenhuma a 0,125b) e V a |y| = 2b junto ao chão piora
+    com a malha (b/10 −0,09, b/16 −0,14, b/20 −0,16; ensaio −0,08).
+- **Código novo (opcional, padrão sem mudança):**
+  - `Simulacao(cs_quina=...)`: as células de borda cujos links para fora vão todos para o sólido da máscara (faces,
+    quinas e beirais do prédio; `borda = 2`) usam C_s próprio; o chão, o topo, a entrada e a fileira do prédio junto
+    ao chão ficam como antes (`borda = 1`). None = o mesmo C_s, bit a bit (teste). `tunel_warp.CS_QUINA`,
+    `--cs-quina`; `--cs` troca o C_s do túnel todo.
+  - `--momentos` (prédio): grava também as médias de u_i² e do ν_t do Smagorinsky (pela Π_neq, a fórmula do kernel;
+    teste contra numpy) na caixa das médias, para o diagnóstico (σu na camada cisalhante, ν_t na quina).
+- **Fila** (`scripts/rodar_vento_quinas.py`, b/10, ~2,5 h): referência `_q0` com `--momentos` (deve repetir o
+  `_ent_b2`); variantes `_qc05` (C_s 0,05 nas bordas do prédio), `_qw` (WALE no miolo) e `_qwc05` (WALE e piso 0,05
+  nas bordas do prédio), sementes 0 e 1. Com WALE os ganhos da entrada são os do B2 (sem recalibrar) e o incidente
+  roda de novo; `_qc05` usa o túnel vazio da referência (o vazio não tem prédio).
+- **Regra da b/16 (média das duas sementes contra `_ent_b2`/`_ent_b2s1`):** U no telhado (x = 0,5b, z = 2,125b)
+  ≥ referência + 0,10 ou Gousseau V + W ≥ referência + 5 pontos; e U antigo ≥ 73,5 e X_w/b ≤ 2,0. Das que passam,
+  a de maior U no telhado roda em b/16 (26 passagens). Se o C_s menor nas bordas divergir (BGK com τ perto de ½), a
+  variante conta como reprovada.

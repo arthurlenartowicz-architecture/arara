@@ -84,6 +84,11 @@ if __name__ == "__main__":
     ap.add_argument("--entrada-antiga", action="store_true",
                     help="entrada de até 2026-12-17 (gauss, t_vw 1, sem atraso, calibração de σv e σw); "
                          "as opções acima valem por cima dela")
+    ap.add_argument("--cs", type=float, default=None, help="C_s do Smagorinsky no túnel (padrão 0.10)")
+    ap.add_argument("--cs-quina", type=float, default=None,
+                    help="C_s nas células de borda junto só ao prédio (faces, quinas, beirais); padrão = --cs")
+    ap.add_argument("--momentos", action="store_true",
+                    help="predio: grava também u_i² e ν_t médios nas médias (.pt), para diagnosticar_quinas_aij.py")
     ap.add_argument("--de-novo-das-medias", action="store_true", help="predio: só refaz o pós-processamento")
     a = ap.parse_args()
     if a.entrada_antiga:
@@ -101,6 +106,10 @@ if __name__ == "__main__":
         tunel_warp.ZONA_SIGMA_H = a.zona_sigma
     if a.zona_congelada:
         tunel_warp.ZONA_CONGELADA = True
+    if a.cs is not None:
+        tunel_warp.CS = a.cs
+    if a.cs_quina is not None:
+        tunel_warp.CS_QUINA = a.cs_quina
     etapa = a.etapa
     sys.stdout.reconfigure(encoding="utf-8")
     suf = ("" if a.passo is None else f"_b{round(10.0 / a.passo)}") + a.rotulo     # b = 10 m
@@ -148,6 +157,8 @@ if __name__ == "__main__":
                                            m.pop("caixa", None))}
         else:
             extra = {} if a.passagens is None else {"passagens": a.passagens}
+            if a.momentos:
+                extra["momentos"] = True
             r = tunel_warp.tunel_predio_aij(tuple(g), salvar=arq, passo=a.passo,
                                             correcao=_correcao(suf), semente=a.semente, **extra, **ck)
         _pausou(r)
