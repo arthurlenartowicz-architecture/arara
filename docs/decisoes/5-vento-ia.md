@@ -1927,3 +1927,8 @@ de von Kármán 0,15–0,16):
   se a média das duas sementes tiver U antigo ≥ 74 (não pior que a entrada atual) e X_w/b ≤ 2,0, a b/16 roda com os
   mesmos ganhos da b/10 (perfil incidente próprio e prédio com 26 passagens). Comparar com a b/16 com a lei
   (U antigo 80, Gousseau 75/47/41, X_w/b 1,83).
+- **B2 semente 1 (2026-12-17, 09:34–09:53):** antigo U/V/W 73/90/90; Gousseau 68/52/55; VDI 72/83/84; X_w/b 2,00.
+  Média das duas sementes contra a entrada atual (b/10 com a lei): antigo U 74,5 × 74; Gousseau U/V/W 70 / 54,5 / 49,5 ×
+  69,5 / 47,5 / 40; X_w/b 1,96 × 1,77; U no telhado em x = 0,5b 0,20–0,22 × 0,15–0,28 (exp 0,61). V e W sobem 7–10 pontos
+  na média (cada semente ainda dentro do ruído), U igual, a esteira 0,2b mais longa (acima da meta de 1,9).
+  A regra passou (U 74,7 ≥ 74, X_w/b 1,96 ≤ 2,0): a b/16 começou às 09:53.
