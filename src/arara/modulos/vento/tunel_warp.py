@@ -435,7 +435,9 @@ def recolamento(x_b: np.ndarray, u: np.ndarray) -> float:
     neg = np.nonzero(ub < 0)[0]
     if len(neg) == 0:
         return float("nan")
-    for i in range(neg[0], len(ub) - 1):
+    # a busca começa no mínimo de U (o miolo da bolha), não no 1º negativo: junto à face U ≈ 0 pode trocar
+    # de sinal no vórtice do canto e dar um "recolamento" falso a ~0,1b (prédio b/10 _ent_as1, 2026-12-17)
+    for i in range(int(np.argmin(ub)), len(ub) - 1):
         if ub[i] < 0 <= ub[i + 1]:
             return float(xb[i] - ub[i] * (xb[i + 1] - xb[i]) / (ub[i + 1] - ub[i]) - 0.5)
     return float("nan")

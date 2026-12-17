@@ -75,6 +75,8 @@ if __name__ == "__main__":
                     help="correlação da turbulência de entrada em y e z (vk = von Kármán)")
     ap.add_argument("--t-vw", type=float, default=None, help="escala no tempo de v e w ÷ a de u (0.5 = isotrópica)")
     ap.add_argument("--zona-sigma", type=float, default=None, help="σ da zona de força, em H (padrão 0.3)")
+    ap.add_argument("--ganhos", type=float, nargs=3, default=None,
+                    help="incidente/portao/predio: ganhos σu σv σw no lugar dos da calibração (diagnóstico)")
     ap.add_argument("--zona-congelada", action="store_true", help="zona de força com o atraso do transporte")
     ap.add_argument("--de-novo-das-medias", action="store_true", help="predio: só refaz o pós-processamento")
     a = ap.parse_args()
@@ -107,20 +109,20 @@ if __name__ == "__main__":
     elif etapa == "incidente":
         # correção única do perfil de entrada (escolha do usuário, 2026-12-09): com os ganhos da calibração,
         # U_in ← U_in·U_tabela/U_medido no prédio. Uma iteração só.
-        cal = json.loads((SAIDA / f"nucleo_aij_vazio_calibrar{suf}.json").read_text(encoding="utf-8"))
-        r = tunel_warp.tunel_vazio_aij(tuple(cal["ganhos_novos"]), passo=a.passo, **ck)
+        g = a.ganhos or json.loads((SAIDA / f"nucleo_aij_vazio_calibrar{suf}.json").read_text(encoding="utf-8"))["ganhos_novos"]
+        r = tunel_warp.tunel_vazio_aij(tuple(g), passo=a.passo, **ck)
         _pausou(r)
         r["razoes"] = razoes(r)
         r["portao_sem_correcao"] = portao(r)
         r["correcao"] = (np.asarray(r["U_ref"]) / np.asarray(r["total"]["U"])).tolist()
     elif etapa == "portao":
-        cal = json.loads((SAIDA / f"nucleo_aij_vazio_calibrar{suf}.json").read_text(encoding="utf-8"))
-        r = tunel_warp.tunel_vazio_aij(tuple(cal["ganhos_novos"]), passo=a.passo, correcao=_correcao(suf), **ck)
+        g = a.ganhos or json.loads((SAIDA / f"nucleo_aij_vazio_calibrar{suf}.json").read_text(encoding="utf-8"))["ganhos_novos"]
+        r = tunel_warp.tunel_vazio_aij(tuple(g), passo=a.passo, correcao=_correcao(suf), **ck)
         _pausou(r)
         r["razoes"] = razoes(r)
         r["portao"] = portao(r)
     else:
-        cal = json.loads((SAIDA / f"nucleo_aij_vazio_calibrar{suf}.json").read_text(encoding="utf-8"))
+        g = a.ganhos or json.loads((SAIDA / f"nucleo_aij_vazio_calibrar{suf}.json").read_text(encoding="utf-8"))["ganhos_novos"]
         arq = SAIDA / f"nucleo_aij_predio_medias{suf}.pt"
         if a.de_novo_das_medias:
             import torch
@@ -131,7 +133,7 @@ if __name__ == "__main__":
                                            m.pop("caixa", None))}
         else:
             extra = {} if a.passagens is None else {"passagens": a.passagens}
-            r = tunel_warp.tunel_predio_aij(tuple(cal["ganhos_novos"]), salvar=arq, passo=a.passo,
+            r = tunel_warp.tunel_predio_aij(tuple(g), salvar=arq, passo=a.passo,
                                             correcao=_correcao(suf), semente=a.semente, **extra, **ck)
         _pausou(r)
         if "divergiu" not in r:
