@@ -1912,3 +1912,14 @@ de von Kármán 0,15–0,16):
 - **Diagnóstico B2 (fora da regra, só para separar os efeitos):** B com uma 2ª iteração dos ganhos dos três componentes,
   ganho_k / razão_k do incidente de B → 1,174 / 1,551 / 1,989 (`scripts/rodar_vento_entrada_b2.py`, `--ganhos`).
   Pergunta: com σu no alvo, a esteira volta e o ganho em V fica?
+- **Resultado do B2 (2026-12-17, só a semente 0; o PC desligou às 03:25 no começo da semente 1, sem erro no log):**
+  - Incidente com os ganhos 1,174 / 1,551 / 1,989: razões σ u/v/w 0,94 / 1,06 / 0,98 (B: 0,85 / 0,97 / 0,87). Portão sem
+    a correção: U 9,8% e σu 26% passam (B: σu 35% falhava), ρ 0,23% falha.
+  - Prédio b/10, semente 0: antigo U/V/W 76/94/90 (U_0125 80, U_esteira 65); Gousseau 72/57/44; VDI 73/88/83;
+    **X_w/b 1,92** (metades 1,90 / 1,93); ρ 0,995..1,005.
+  - Contra o b/10 com a entrada atual (sementes 0/1): antigo U 76 × 74/74, Gousseau U 72 × 69/70, V 57 × 53/42,
+    W 44 × 33/47, U_esteira 65 × 63/64; X_w/b 1,92 × 1,74/1,79. Contra B: U volta (+4) e a esteira encurta
+    (2,11 → 1,92), com o V do B mantido.
+  - **Leitura:** a esteira longa de A e B vinha em boa parte do σu baixo, não do espectro. Com σu no alvo e o espectro
+    de von Kármán, U melhora acima do ruído e V/W ficam no lado de cima do ruído; X_w/b fica 0,02 acima da meta de 1,9.
+    Uma semente só: falta a semente 1 para confirmar.
