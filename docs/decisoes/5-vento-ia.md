@@ -1932,3 +1932,22 @@ de von Kármán 0,15–0,16):
   69,5 / 47,5 / 40; X_w/b 1,96 × 1,77; U no telhado em x = 0,5b 0,20–0,22 × 0,15–0,28 (exp 0,61). V e W sobem 7–10 pontos
   na média (cada semente ainda dentro do ruído), U igual, a esteira 0,2b mais longa (acima da meta de 1,9).
   A regra passou (U 74,7 ≥ 74, X_w/b 1,96 ≤ 2,0): a b/16 começou às 09:53.
+- **B2 em b/16 (2026-12-17, 09:53–14:45, semente 0; ganhos da b/10 sem recalibrar):**
+  - Incidente b/16 (68 min): razões σ u/v/w 0,94 / 1,08 / 1,05 (b/16 com a entrada atual: 1,03 / 1,13 / 0,88). Portão
+    sem a correção: U 7,9% e σu 16% passam (atual: 8,0% e 22%); ρ 0,36% falha como na atual (0,43%).
+  - Prédio b/16, 26 passagens (224 min, 1029 MLUPS, ρ 0,993..1,006):
+
+    | b/16 | antigo U/V/W | Gousseau U/V/W | VDI U/V/W | X_w/b | U telhado 0,5b (exp 0,61) |
+    |---|---|---|---|---|---|
+    | entrada atual (`b16_fach`) | 80 / 90 / 91 | 75 / 47 / 41 | 78 / 81 / 84 | 1,83 | 0,18 |
+    | B2 | 81 / 95 / 94 | 78 / 61 / 53 | 80 / 86 / 89 | **1,68** | 0,19 |
+    | metades do B2 | 81 / 81 | 78/60/62 · 78/62/45 | | 1,65 / 1,70 | |
+
+  - Por região (`comparar_predio_aij.py`): V sobe na esteira (z = 0,125b: q 0,50 → 0,69; z = 1,25b: 0,50 → 0,81) e W na
+    frente (0,70 → 1,00) e na esteira (0,42 → 0,57). Não muda: V nos lados junto ao chão (q 0,10 → 0,15, o desvio lateral
+    ainda 30% forte), V a |y| = 2b (−0,139 × −0,077 exp) e o telhado, que segue sem recolar (W +0,05, U 0,19 × 0,61).
+  - **Leitura:** em b/16 a entrada nova melhora tudo ao mesmo tempo: U +1/+3, V +14, W +12 pontos (as metades de V
+    ficam ambas ~60, contra 47/46: acima do ruído; W varia 45–62 entre metades), e a esteira encurta para 1,68 (meta
+    1,4–1,9; Gousseau 2013 LES 1,65). Os ganhos achados em b/10 valem em b/16 sem recalibrar (razões 0,94–1,08).
+    O que falta (lados junto ao chão e telhado) é a separação nas quinas, não a entrada. Referência: Gousseau 2013
+    LES b/20 tirou 90/78/71.
