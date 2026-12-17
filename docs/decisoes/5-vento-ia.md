@@ -1952,7 +1952,7 @@ de von Kármán 0,15–0,16):
     O que falta (lados junto ao chão e telhado) é a separação nas quinas, não a entrada. Referência: Gousseau 2013
     LES b/20 tirou 90/78/71.
 
-### Entrada nova como padrão do túnel do AIJ (2026-12-17; proposta, aguarda o usuário)
+### Entrada nova como padrão do túnel do AIJ (2026-12-17; escolha do usuário)
 - `tunel_warp`: `FILTRO_ENTRADA_AIJ = "vk"`, `T_VW_ENTRADA_AIJ = 0.5`, `ZONA_CONGELADA = True` e
   `GANHOS_ENTRADA_AIJ = (1,174; 1,551; 1,989)` (os do B2). Os ganhos fixos só valem com a entrada nova inteira e as
   escalas ×1 (`ganhos_fixos_aij()`); com eles, `calibrar` só grava o json (sem rodar) e as outras etapas não leem a
