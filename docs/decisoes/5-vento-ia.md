@@ -1993,3 +1993,17 @@ Com a entrada nova no padrão, o que falha é local: o telhado não recola e o V
   ≥ referência + 0,10 ou Gousseau V + W ≥ referência + 5 pontos; e U antigo ≥ 73,5 e X_w/b ≤ 2,0. Das que passam,
   a de maior U no telhado roda em b/16 (26 passagens). Se o C_s menor nas bordas divergir (BGK com τ perto de ½), a
   variante conta como reprovada.
+- **Resultado da fila (b/10, 2026-12-17 16:02–17:02 SP; a fila parou sem erro no começo de `_qws1`, com o PC ligado):**
+  - `_q0` (referência com `--momentos`) repete o `_ent_b2` em todos os números: o núcleo é determinístico e os
+    momentos não mudam o campo.
+  - `_qc05` **divergiu** nas duas sementes no passo 15 568 (transiente). Com C_s 0,05 nas células de borda do
+    prédio (BGK, τ perto de ½) fica instável, como o WALE puro no chão em 10/12. O Smagorinsky nas bordas é,
+    antes de tudo, o piso de estabilidade do BGK. `_qwc05` (mesmo piso) não rodou.
+  - `_qw` semente 0: antigo U/V/W 76/96/89; Gousseau 72/62/42 (ref. 72/57/44); X_w/b 1,95 (ref. 1,92); U no
+    telhado a 0,5b 0,22 (ref. 0,20); X_r/b na 1ª célula 0,52 (ref. 0,67). Dentro do ruído; o telhado não muda.
+  - **ν_t na quina não é anômalo** (`diagnosticar_quinas_aij.py`, b/10): ν_t/(U_H·Δ) = 0,011 na célula da aresta,
+    0,014–0,018 na camada cisalhante e na 1ª fileira sobre o telhado, ~0,004 acima. A camada é turbulenta: σu/U_H
+    0,35–0,46 a 0,05–0,25b do telhado. Então a hipótese "camada laminar por excesso de ν_t na quina" não se sustenta.
+  - **Leitura:** mexer no SGS das quinas não recola o telhado (instável ou sem efeito). O U no telhado a 0,5b também
+    não melhora com a malha (b/10 0,20; b/16 0,19; b/20 0,15). O erro que cresce com a malha é o V junto ao chão a
+    |y| = 2b (−0,10 / −0,14 / −0,16; ensaio −0,08), que aponta para o chão e a parte baixa do prédio, não para as arestas.
