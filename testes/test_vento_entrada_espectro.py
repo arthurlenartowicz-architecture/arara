@@ -129,3 +129,23 @@ def test_zona_congelada_atraso_do_transporte():
     z2 = _Congelado(Falso(), u, nzona=11)
     z2.restaurar(e)
     assert torch.equal(z.passo(), z2.passo())
+
+
+def test_entrada_nova_padrao_e_ganhos_fixos(monkeypatch):
+    """A entrada nova é o padrão do túnel do AIJ e só ela tem os ganhos fixos; `entrada_antiga` volta ao de antes
+    (e à calibração de σv e σw)."""
+    pytest.importorskip("warp")
+    from arara.modulos.vento import tunel_warp as tw
+
+    for nome in ("FILTRO_ENTRADA_AIJ", "T_VW_ENTRADA_AIJ", "ZONA_CONGELADA", "GANHOS_ENTRADA_AIJ",
+                 "ESCALA_ENTRADA_AIJ", "ZONA_SIGMA_H"):
+        monkeypatch.setattr(tw, nome, getattr(tw, nome))             # desfaz as mudanças no fim
+    assert (tw.FILTRO_ENTRADA_AIJ, tw.T_VW_ENTRADA_AIJ, tw.ZONA_CONGELADA) == ("vk", 0.5, True)
+    assert tw.ganhos_fixos_aij() == pytest.approx((1.174, 1.5508, 1.9893))
+    tw.ESCALA_ENTRADA_AIJ = 0.56                                       # fora do que foi validado: calibrar
+    assert tw.ganhos_fixos_aij() is None
+    tw.ESCALA_ENTRADA_AIJ = 1.0
+    tw.entrada_antiga()
+    assert (tw.FILTRO_ENTRADA_AIJ, tw.T_VW_ENTRADA_AIJ, tw.ZONA_CONGELADA) == ("gauss", 1.0, False)
+    tw.FILTRO_ENTRADA_AIJ, tw.T_VW_ENTRADA_AIJ, tw.ZONA_CONGELADA = "vk", 0.5, True
+    assert tw.ganhos_fixos_aij() is None                               # a antiga não tem ganhos fixos

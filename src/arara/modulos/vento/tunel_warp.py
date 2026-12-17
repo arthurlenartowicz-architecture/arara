@@ -37,14 +37,20 @@ SGS = "smagorinsky"
 ESCALA_ENTRADA_AIJ = 1.0
 # forma do espectro da entrada no túnel do AIJ (5-vento-ia.md, "turbulência de entrada: espectro"):
 # FILTRO_ENTRADA_AIJ "gauss" (como sempre) | "vk" (correlação de von Kármán em y e z); T_VW_ENTRADA_AIJ: escala
-# no tempo de v e w ÷ a de u (1,0 = a mesma, como sempre; 0,5 = turbulência isotrópica). Só no túnel do AIJ.
-FILTRO_ENTRADA_AIJ = "gauss"
-T_VW_ENTRADA_AIJ = 1.0
+# no tempo de v e w ÷ a de u (1,0 = a mesma, como até 2026-12-17; 0,5 = turbulência isotrópica). Só no túnel
+# do AIJ. Padrão desde 2026-12-17 ("vk", 0,5, zona congelada e GANHOS_ENTRADA_AIJ): em b/16, Gousseau U/V/W
+# 75/47/41 → 78/61/53 e X_w/b 1,83 → 1,68 (5-vento-ia.md, "B2 em b/16"). `entrada_antiga()` volta ao de antes.
+FILTRO_ENTRADA_AIJ = "vk"
+T_VW_ENTRADA_AIJ = 0.5
 # zona de força "congelada" no túnel do AIJ: cada coluna x da zona recebe o sinal do gerador com o atraso do
 # transporte (x − x0)/U(z), e a zona deixa de filtrar a turbulência em x (com d igual em toda a zona, um
 # turbilhão de comprimento λ perde a amplitude exp(−(2πσ/λ)²/2): ~0,17 em λ = 2b com σ = 0,6b). Custa um
-# buffer de ~(6σ/2U_min) pares × 3·ny·nz (b/10 ~0,2 GB, b/16 ~0,7 GB). False = como sempre.
-ZONA_CONGELADA = False
+# buffer de ~(6σ/2U_min) pares × 3·ny·nz (b/10 ~0,2 GB, b/16 ~0,7 GB, b/20 ~1,4 GB). False = como até 2026-12-17.
+ZONA_CONGELADA = True
+# ganhos de σu, σv, σw da entrada nova (B2: 2ª iteração em b/10, ganho_k ÷ razão_k do incidente; em b/16 deram
+# razões 0,94 / 1,08 / 1,05 sem recalibrar). Valem só com a entrada nova inteira (`ganhos_fixos_aij`); fora dela a
+# etapa `calibrar` mede σv e σw como antes (marco 3).
+GANHOS_ENTRADA_AIJ = (1.1740, 1.5508, 1.9893)
 FACHADA = True                        # lei de parede de Reichardt nas fachadas e no teto (item 3; padrão
                                       # desde 2026-12-10, escolha do usuário)
 MAX_CELULAS = int(os.environ.get("ARARA_MAX_CELULAS", 60_000_000))
@@ -109,6 +115,21 @@ def prazo_do_ambiente() -> float | None:
     """ARARA_PRAZO (segundos desde 1970), que o kernel do Kaggle define antes do fim da sessão."""
     v = os.environ.get("ARARA_PRAZO")
     return float(v) if v else None
+
+
+def ganhos_fixos_aij():
+    """Os ganhos fixos da entrada nova (GANHOS_ENTRADA_AIJ) se o túnel do AIJ está exatamente como foi validado
+    (von Kármán, t_vw 0,5, zona congelada com σ = 0,3H, escalas ×1); senão None (calibrar como antes)."""
+    nova = (FILTRO_ENTRADA_AIJ == "vk" and T_VW_ENTRADA_AIJ == 0.5 and ZONA_CONGELADA
+            and ESCALA_ENTRADA_AIJ == 1.0 and ZONA_SIGMA_H == 0.3)
+    return tuple(GANHOS_ENTRADA_AIJ) if nova and GANHOS_ENTRADA_AIJ is not None else None
+
+
+def entrada_antiga():
+    """Volta a entrada do túnel do AIJ ao que era até 2026-12-17 (filtro gaussiano, v e w com a escala no tempo
+    de u, zona de força sem atraso, ganhos pela calibração de σv e σw), para refazer rodadas antigas."""
+    global FILTRO_ENTRADA_AIJ, T_VW_ENTRADA_AIJ, ZONA_CONGELADA, GANHOS_ENTRADA_AIJ
+    FILTRO_ENTRADA_AIJ, T_VW_ENTRADA_AIJ, ZONA_CONGELADA, GANHOS_ENTRADA_AIJ = "gauss", 1.0, False, None
 
 
 class _Congelado:

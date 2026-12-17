@@ -185,7 +185,8 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--passo", type=float, default=None, help="m por célula (padrão b/10)")
     ap.add_argument("--rotulo", default="", help="sufixo do arquivo de saída")
-    ap.add_argument("--ganhos", type=float, nargs=3, default=(1.0, 1.48, 2.07), help="ganhos σu σv σw (v3 b/10)")
+    ap.add_argument("--ganhos", type=float, nargs=3, default=None,
+                    help="ganhos σu σv σw (padrão: os fixos da entrada nova; com --entrada-antiga, os da v3 b/10)")
     ap.add_argument("--semente", type=int, default=0)
     ap.add_argument("--transiente", type=float, default=2.0, help="passagens antes de amostrar")
     ap.add_argument("--amostras", type=int, default=8192, help="amostras (uma a cada 2 passos)")
@@ -193,11 +194,14 @@ if __name__ == "__main__":
     ap.add_argument("--filtro-entrada", choices=["gauss", "vk"], default=None)
     ap.add_argument("--t-vw", type=float, default=None)
     ap.add_argument("--zona-sigma", type=float, default=None)
-    ap.add_argument("--zona-congelada", action="store_true", help="zona de força com o atraso do transporte")
+    ap.add_argument("--zona-congelada", action="store_true", help="zona de força com o atraso do transporte (padrão)")
+    ap.add_argument("--entrada-antiga", action="store_true", help="entrada de até 2026-12-17 (gauss, t_vw 1, sem atraso)")
     a = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
     from arara.modulos.vento import tunel_warp
 
+    if a.entrada_antiga:
+        tunel_warp.entrada_antiga()
     if a.escala_entrada is not None:
         tunel_warp.ESCALA_ENTRADA_AIJ = a.escala_entrada
     if a.filtro_entrada is not None:
@@ -208,6 +212,8 @@ if __name__ == "__main__":
         tunel_warp.ZONA_SIGMA_H = a.zona_sigma
     if a.zona_congelada:
         tunel_warp.ZONA_CONGELADA = True
+    if a.ganhos is None:
+        a.ganhos = tunel_warp.ganhos_fixos_aij() or (1.0, 1.48, 2.07)
     r = medir(a)
     SAIDA.mkdir(parents=True, exist_ok=True)
     suf = ("" if a.passo is None else f"_b{round(10.0 / a.passo)}") + a.rotulo

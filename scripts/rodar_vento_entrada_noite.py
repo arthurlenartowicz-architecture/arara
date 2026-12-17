@@ -29,8 +29,9 @@ RAIZ = Path(__file__).resolve().parents[1]
 RES = RAIZ / "resultados" / "vento"
 LOG = RES / "entrada_noite.log"
 PY = sys.executable
-OA = ["--escala-entrada", "0.56", "--filtro-entrada", "vk", "--t-vw", "0.5", "--zona-congelada"]
-OB = ["--filtro-entrada", "vk", "--t-vw", "0.5", "--zona-congelada"]
+# --entrada-antiga: a fila foi fixada com a entrada e a calibração de antes de 2026-12-17 (refazer igual)
+OA = ["--entrada-antiga", "--escala-entrada", "0.56", "--filtro-entrada", "vk", "--t-vw", "0.5", "--zona-congelada"]
+OB = ["--entrada-antiga", "--filtro-entrada", "vk", "--t-vw", "0.5", "--zona-congelada"]
 VARIANTES = {"_ent_a": OA, "_ent_b": OB}
 REFERENCIAS = ["nucleo_aij_predio_fach.json", "nucleo_aij_predio_fachs1.json", "nucleo_aij_predio_esc.json",
                "nucleo_aij_predio_escs1.json", "nucleo_aij_predio_b16_fach.json"]

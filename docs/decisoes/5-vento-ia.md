@@ -1951,3 +1951,14 @@ de von Kármán 0,15–0,16):
     1,4–1,9; Gousseau 2013 LES 1,65). Os ganhos achados em b/10 valem em b/16 sem recalibrar (razões 0,94–1,08).
     O que falta (lados junto ao chão e telhado) é a separação nas quinas, não a entrada. Referência: Gousseau 2013
     LES b/20 tirou 90/78/71.
+
+### Entrada nova como padrão do túnel do AIJ (2026-12-17; proposta, aguarda o usuário)
+- `tunel_warp`: `FILTRO_ENTRADA_AIJ = "vk"`, `T_VW_ENTRADA_AIJ = 0.5`, `ZONA_CONGELADA = True` e
+  `GANHOS_ENTRADA_AIJ = (1,174; 1,551; 1,989)` (os do B2). Os ganhos fixos só valem com a entrada nova inteira e as
+  escalas ×1 (`ganhos_fixos_aij()`); com eles, `calibrar` só grava o json (sem rodar) e as outras etapas não leem a
+  calibração. Fora disso (ex.: `--escala-entrada 0.56`), calibra σv e σw como antes.
+- `--entrada-antiga` (validar e medir) / `tunel_warp.entrada_antiga()`: volta à entrada e à calibração de antes,
+  para refazer rodadas antigas. As filas da madrugada passam a usá-la (foram fixadas com a de antes).
+- O módulo do produto (servidor, comprimento de mistura) não muda: as opções são só do túnel do AIJ.
+- Memória da zona congelada: ~0,2 GB em b/10, ~0,7 GB em b/16, ~1,4 GB em b/20, ~6,5 GB em b/32 (cresce com
+  1/Δ³). A b/20 numa T4 do Kaggle (14,0 GB de 15) provavelmente deixa de caber; na GPU alugada de 80 GB cabe.
