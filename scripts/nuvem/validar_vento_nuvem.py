@@ -5,7 +5,7 @@ Roda UMA vez, depois que o vento (checkpoint, lei nas fachadas...) estiver no `m
   ambiente    GPU, VRAM, RAM, disco, versões; tamanho exato da grade; recursos do código (o que existe)
   testes      pytest rápido do vento (núcleo, checkpoint, túnel, visual); se falhar, para aqui
   velocidade  MLUPS desta GPU (scripts/medir_vento_nucleo.py) e estimativa de horas
-  calibrar    túnel vazio, ganhos de σv e σw (ou herdados com --herdar-calibracao)
+  calibrar    túnel vazio, ganhos de σv e σw (ou herdados com --herdar-calibracao; com a entrada nova, fixos e sem rodar)
   incidente   correção única do perfil de entrada
   portao      túnel vazio com ganhos e correção: U ±10% (0,125b-3,5b), σu ±30% (≤ 2b), |ρ-1| ≤ 1e-3
   predio      AIJ caso A com o prédio (U/V/W, X_w/b, notas antigo/Gousseau/VDI)

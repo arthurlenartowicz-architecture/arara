@@ -316,7 +316,7 @@ def _passo(A: wp.array2d(dtype=wp.float32), flag: wp.array(dtype=wp.uint8), nx: 
            g: wp.vec3, com_forca: int, chao_tipo: int, u_chao: wp.vec3,
            tau_chao: wp.array(dtype=wp.vec2), topo_tipo: int, u_topo: wp.vec3, tau_topo: wp.vec2,
            u_in: wp.array(dtype=wp.vec3), zona: int, G_x: wp.array(dtype=wp.float32),
-           du: wp.array(dtype=wp.vec3), borda: wp.array(dtype=wp.uint8), nr: float,
+           du: wp.array(dtype=wp.vec3), zx0: int, nzona: int, borda: wp.array(dtype=wp.uint8), nr: float,
            rref: wp.array(dtype=wp.float32), wale: int, cw2: float, ug_le: wp.array(dtype=wp.vec3),
            ug_es: wp.array(dtype=wp.vec3), fachada: int, fcod: wp.array(dtype=wp.uint8),
            flista: wp.array(dtype=wp.int32), tauf: wp.array(dtype=wp.vec3)):
@@ -386,8 +386,12 @@ def _passo(A: wp.array2d(dtype=wp.float32), flag: wp.array(dtype=wp.uint8), nx: 
     if tipo == 2:
         uin = u_in[y + ny * z]
     dU = g
-    if zona != 0:
+    if zona == 1:
         dU = g + G_x[x] * du[y + ny * z]
+    elif zona == 2:                                  # zona congelada: um d(y, z) por coluna x da zona
+        xi = x - zx0
+        if xi >= 0 and xi < nzona:
+            dU = g + G_x[x] * du[xi * ny * nz + y + ny * z]
     nut = float(-1.0)
     if wale != 0:
         rr = float(1.0)
@@ -494,14 +498,19 @@ def _macro_no(A: wp.array2d(dtype=wp.float32), n: int, tipo: int, uin: wp.vec3, 
 @wp.kernel
 def _macro(A: wp.array2d(dtype=wp.float32), flag: wp.array(dtype=wp.uint8), nx: int, ny: int, g: wp.vec3,
            u_in: wp.array(dtype=wp.vec3), zona: int, G_x: wp.array(dtype=wp.float32),
-           du: wp.array(dtype=wp.vec3), rho_out: wp.array(dtype=wp.float32), u_out: wp.array(dtype=wp.vec3)):
+           du: wp.array(dtype=wp.vec3), zx0: int, nzona: int, nyz: int,
+           rho_out: wp.array(dtype=wp.float32), u_out: wp.array(dtype=wp.vec3)):
     """Densidade e velocidade física (u + Δu/2, Δu = g + força da zona). Válido depois de um número
     par de passos."""
     n = wp.tid()
     yz = (n / nx) % ny + ny * (n / (nx * ny))
     dU = g
-    if zona != 0:
+    if zona == 1:
         dU = g + G_x[n % nx] * du[yz]
+    elif zona == 2:
+        xi = n % nx - zx0
+        if xi >= 0 and xi < nzona:
+            dU = g + G_x[n % nx] * du[xi * nyz + yz]
     m = _macro_no(A, n, int(flag[n]), u_in[yz], dU)
     rho_out[n] = m[0]
     u_out[n] = wp.vec3(m[1], m[2], m[3])
@@ -694,6 +703,7 @@ class Simulacao:
         self.u_in = wp.zeros(ny * nz, dtype=wp.vec3, device=self.disp)
         self.rho_ref = wp.array(np.ones(ny * nz, dtype=np.float32), device=self.disp)
         self.zona = 0
+        self.zx0, self.nzona = 0, 1
         self.G_x = wp.zeros(nx, dtype=wp.float32, device=self.disp)
         self.du = wp.zeros(ny * nz, dtype=wp.vec3, device=self.disp)
         self.ganchos: list = []                    # funções chamadas antes de cada par de passos
@@ -747,25 +757,40 @@ class Simulacao:
         u_in = np.asarray(u_in, dtype=np.float32)
         self.u_in.assign(np.ascontiguousarray(u_in.transpose(2, 1, 0).reshape(-1, 3)))
 
-    def zona_forca(self, x_c: float, sigma: float):
+    def zona_forca(self, x_c: float, sigma: float, congelada: bool = False):
         """Zona de força: Δu(x, y, z) = G(x)·d(y, z), G gaussiana com Σ_x G = 1 (d por `impor_zona`
-        ou escrito em `du_torch()` por um gancho)."""
-        x = np.arange(self.forma[0], dtype=np.float64)
+        ou escrito em `du_torch()` por um gancho). `congelada`: G só em x_c ± 3σ e um d(x, y, z) por coluna
+        da zona (`du_torch()` (nzona, 3, ny, nz)), para quem escreve d com o atraso do transporte
+        (turbulência congelada: a zona não filtra o sinal em x; 5-vento-ia.md, "turbulência de entrada")."""
+        nx, ny, nz = self.forma
+        x = np.arange(nx, dtype=np.float64)
         g = np.exp(-0.5 * ((x - x_c) / sigma) ** 2)
+        if congelada:
+            x0, x1 = max(0, int(math.floor(x_c - 3 * sigma))), min(nx, int(math.ceil(x_c + 3 * sigma)) + 1)
+            g[:x0] = 0.0
+            g[x1:] = 0.0
+            self.zx0, self.nzona = x0, x1 - x0
+            self.du = wp.zeros(self.nzona * ny * nz, dtype=wp.vec3, device=self.disp)
         self.G_x.assign((g / g.sum()).astype(np.float32))
-        self.zona = 1
+        self.zona = 2 if congelada else 1
         self._grafos.clear()
 
     def impor_zona(self, d):
-        """d (3, ny, nz): incremento de velocidade por passo, somado com o peso G(x)."""
+        """d (3, ny, nz): incremento de velocidade por passo, somado com o peso G(x) (na zona congelada, o
+        mesmo d em todas as colunas)."""
         d = np.asarray(d, dtype=np.float32)
-        self.du.assign(np.ascontiguousarray(d.transpose(2, 1, 0).reshape(-1, 3)))
+        d = np.ascontiguousarray(d.transpose(2, 1, 0).reshape(-1, 3))
+        self.du.assign(np.tile(d, (self.nzona, 1)) if self.zona == 2 else d)
 
     def du_torch(self):
-        """Vista torch (3, ny, nz) de d, sem cópia (escrever nela muda a força)."""
+        """Vista torch (3, ny, nz) de d, sem cópia (escrever nela muda a força); (nzona, 3, ny, nz) na zona
+        congelada."""
         import torch
         nx, ny, nz = self.forma
-        return torch.utils.dlpack.from_dlpack(wp.to_dlpack(self.du)).view(nz, ny, 3).permute(2, 1, 0)
+        t = torch.utils.dlpack.from_dlpack(wp.to_dlpack(self.du))
+        if self.zona == 2:
+            return t.view(self.nzona, nz, ny, 3).permute(0, 3, 2, 1)
+        return t.view(nz, ny, 3).permute(2, 1, 0)
 
     # ----- passos -----
     def _argumentos(self, impar: int) -> list:
@@ -773,7 +798,7 @@ class Simulacao:
         return [self.A, self.flag, nx, ny, nz, impar, int(c.x == "periodico"), self.tau0_x, self.cs2c_z,
                 self.g, int(self.zona != 0 or any(v != 0 for v in self.g)), _TIPOS_CHAO[c.chao], wp.vec3(*c.u_chao),
                 self.tau_chao, _TIPOS_TOPO[c.topo], wp.vec3(*c.u_topo), wp.vec2(*c.tau_topo), self.u_in,
-                self.zona, self.G_x, self.du, self.borda, self.sem_eco, self.rho_ref,
+                self.zona, self.G_x, self.du, self.zx0, self.nzona, self.borda, self.sem_eco, self.rho_ref,
                 int(self.sgs == "wale"), self.cw2, (self.ug0, self.ug1)[1 - impar], (self.ug0, self.ug1)[impar],
                 int(self.fachada), self.fcod, self.flista, self.tauf]
 
@@ -850,7 +875,8 @@ class Simulacao:
         if self.passos % 2:
             raise RuntimeError("velocidade e densidade só depois de um número par de passos")
         wp.launch(_macro, dim=self.celulas, inputs=[self.A, self.flag, self.forma[0], self.forma[1], self.g,
-                                                    self.u_in, self.zona, self.G_x, self.du, self._rho, self._u],
+                                                    self.u_in, self.zona, self.G_x, self.du, self.zx0,
+                                                    self.nzona, self.forma[1] * self.forma[2], self._rho, self._u],
                   device=self.disp)
 
     def _campo(self, a: np.ndarray) -> np.ndarray:

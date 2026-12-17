@@ -4,8 +4,10 @@ Sem turbulência chegando, o atrito da lei log no chão para a 1ª camada de ar:
 repõe a quantidade de movimento perto do chão é o fluxo turbulento u'w' < 0 (ar rápido descendo,
 lento subindo). Aqui se gera esse fluxo na entrada:
 
-- **gerador de filtro digital** (Xie & Castro 2008): ruído gaussiano filtrado em y (periódico) e
-  z (com o chão), filtro b_k ∝ exp(−π k²/(2n²)) → escala integral n células; no tempo, processo
+- **gerador de filtro digital** (Klein et al. 2003 no espaço; Xie & Castro 2008 no tempo): ruído gaussiano
+  filtrado em y (periódico) e z (com o chão), filtro b_k ∝ exp(−π k²/(2n²)) → correlação gaussiana e escala
+  integral n células (`filtro="vk"`: filtro cuja correlação é a de von Kármán, com a mesma escala integral e
+  ~20× mais energia abaixo de 2n; 5-vento-ia.md, "turbulência de entrada: espectro"); no tempo, processo
   autorregressivo Ψ(t) = a·Ψ(t−1) + √(1−a²)·ψ(t), a = exp(−1/T), autocorrelação exp(−τ/T) e
   escala integral T passos (T = L_x/U(z), "turbulência congelada");
 - **transformação de Lund** com o tensor da camada superficial neutra: σu, σv, σw = 2,39 / 1,92 /
@@ -32,11 +34,28 @@ X_PLANO = 2                    # plano da força, em células depois da entrada
 TOPO_SEM = 0.8                 # acima de 0,8·z_topo a turbulência cai a zero (parede móvel no topo)
 
 
-def _filtro(n: float, device) -> torch.Tensor:
-    """Coeficientes de Xie & Castro (2008) para escala integral n células, soma dos quadrados = 1."""
-    m = max(1, int(math.ceil(2 * n)))
-    k = torch.arange(-m, m + 1, device=device, dtype=torch.float32)
-    b = torch.exp(-math.pi * k * k / (2 * n * n))
+VK_C2 = 70.8 / (2 * math.pi) ** 2   # von Kármán 1D: S ∝ (1 + 70,8·(f·L/U)²)^(−5/6) = (1 + 1,793·(kL)²)^(−5/6)
+
+
+def _filtro(n: float, device, tipo: str = "gauss", m_max: int | None = None) -> torch.Tensor:
+    """Coeficientes do filtro digital para escala integral n células, soma dos quadrados = 1.
+    "gauss": b_k ∝ exp(−π k²/(2n²)) (Klein et al. 2003), correlação gaussiana exp(−π r²/(4n²)).
+    "vk": b = F⁻¹[√S], S(k) = (1 + 1,793·(k n)²)^(−5/6) (espectro 1D longitudinal de von Kármán, k em rad/célula),
+    cortado em ±4n: a correlação do ruído filtrado é a de von Kármán, com escala integral ≈ n."""
+    if tipo == "gauss":
+        m = max(1, int(math.ceil(2 * n)))
+        k = torch.arange(-m, m + 1, device=device, dtype=torch.float32)
+        b = torch.exp(-math.pi * k * k / (2 * n * n))
+        return b / b.square().sum().sqrt()
+    if tipo != "vk":
+        raise ValueError(f"filtro desconhecido: {tipo}")
+    m = max(1, int(math.ceil(4 * n)))
+    if m_max is not None:
+        m = max(1, min(m, m_max))
+    N = 1 << int(math.ceil(math.log2(max(64 * n, 4 * m + 4))))
+    k = 2 * np.pi * np.fft.fftfreq(N)
+    b = np.fft.fftshift(np.real(np.fft.ifft(np.sqrt((1 + VK_C2 * (k * n) ** 2) ** (-5 / 6)))))
+    b = torch.as_tensor(b[N // 2 - m: N // 2 + m + 1], dtype=torch.float32, device=device)
     return b / b.square().sum().sqrt()
 
 
@@ -52,10 +71,14 @@ class Gerador:
     no tempo (nz,), em passos; ny_f, nz_f: escalas integrais em y e z, em células; janela: (nz,)
     multiplica o resultado (zero na camada fantasma e no topo). `v_sem_media_y`: tira de v' a média em y
     de cada camada (o modo uniforme em y, que num túnel periódico em y não tem o que o freie e empurra o
-    escoamento inteiro de lado) e reescala para manter σv (5-vento-ia.md, correções das falhas aceitas)."""
+    escoamento inteiro de lado) e reescala para manter σv (5-vento-ia.md, correções das falhas aceitas).
+    `filtro`: "gauss" (como sempre) ou "vk" (correlação de von Kármán em y e z; ver `_filtro`). `t_vw`:
+    escala no tempo de Ψ2 e Ψ3 (v e a parte própria de w) em relação à de u; 1,0 = a mesma (como sempre).
+    Na turbulência isotrópica ^xL_v = ^xL_w = ½·^xL_u (5-vento-ia.md, "turbulência de entrada: espectro")."""
 
     def __init__(self, ny: int, nz: int, sig, uw, t_passos, ny_f: float, nz_f: float, janela,
-                 semente: int = 0, device="cuda", v_sem_media_y: bool = False):
+                 semente: int = 0, device="cuda", v_sem_media_y: bool = False, filtro: str = "gauss",
+                 t_vw: float = 1.0):
         def col(v):
             return torch.as_tensor(v, dtype=torch.float32, device=device).expand(nz).clone()
 
@@ -66,10 +89,13 @@ class Gerador:
         a31 = uw / su
         self.a = torch.stack([su, sv, a31, (sw * sw - a31 * a31).clamp(min=0).sqrt()])  # (4, nz)
         t = col(t_passos).clamp(min=1.0)
-        self.decai = torch.exp(-1.0 / t)                    # (nz,)
+        if t_vw != 1.0:                                     # (3, 1, nz): u, v, w com escalas próprias
+            tv = (t * float(t_vw)).clamp(min=1.0)
+            t = torch.stack([t, tv, tv]).view(3, 1, nz)
+        self.decai = torch.exp(-1.0 / t)                    # (nz,) ou (3, 1, nz)
         self.novo = (1 - self.decai * self.decai).sqrt()
-        self.by = _filtro(min(max(ny_f, 1.0), ny / 4), device).view(1, 1, -1)
-        self.bz = _filtro(min(max(nz_f, 1.0), nz / 4), device).view(1, 1, -1)
+        self.by = _filtro(min(max(ny_f, 1.0), ny / 4), device, filtro, (ny - 1) // 2).view(1, 1, -1)
+        self.bz = _filtro(min(max(nz_f, 1.0), nz / 4), device, filtro).view(1, 1, -1)
         # no chão e no topo o filtro em z fica cortado: normaliza pela soma dos quadrados que sobra
         um = torch.ones((1, 1, nz), device=device)
         self.norma_z = F.conv1d(um, self.bz.square(), padding=self.bz.shape[-1] // 2).view(nz).sqrt()

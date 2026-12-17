@@ -4,6 +4,9 @@ Uso (PowerShell): $env:PYTHONPATH="src"; .venv\\Scripts\\python.exe scripts\\val
                   depois ... portao | predio (marco 4); --passo 0.625 roda em b/16 (arquivos com _b16)
 Regras fixadas em docs/decisoes/5-vento-ia.md (marco 3): uma calibração só dos ganhos de σv e σw
 (1/r_k, r_k = média de σ_k medido/alvo entre 0,125b e 2b); o portão roda com esses ganhos.
+Desde 2026-12-17 a entrada nova é o padrão e tem ganhos fixos de σu, σv, σw (tunel_warp.GANHOS_ENTRADA_AIJ):
+as outras etapas usam esses (não leem o json da calibração) e `calibrar` só os grava, sem rodar.
+`--entrada-antiga` volta à entrada e à calibração de antes.
 """
 import json
 import sys
@@ -71,13 +74,33 @@ if __name__ == "__main__":
     ap.add_argument("--sem-fachada", action="store_true", help="bounce-back puro nas fachadas (como até a v3)")
     ap.add_argument("--escala-entrada", type=float, default=None, help="fator das escalas integrais da entrada (0.56 = semelhança com o protótipo 1:400)")
     ap.add_argument("--sgs", choices=["smagorinsky", "wale"], default=None, help="modelo de submalha do túnel")
+    ap.add_argument("--filtro-entrada", choices=["gauss", "vk"], default=None,
+                    help="correlação da turbulência de entrada em y e z (vk = von Kármán)")
+    ap.add_argument("--t-vw", type=float, default=None, help="escala no tempo de v e w ÷ a de u (0.5 = isotrópica)")
+    ap.add_argument("--zona-sigma", type=float, default=None, help="σ da zona de força, em H (padrão 0.3)")
+    ap.add_argument("--ganhos", type=float, nargs=3, default=None,
+                    help="incidente/portao/predio: ganhos σu σv σw no lugar dos da calibração (diagnóstico)")
+    ap.add_argument("--zona-congelada", action="store_true", help="zona de força com o atraso do transporte (padrão)")
+    ap.add_argument("--entrada-antiga", action="store_true",
+                    help="entrada de até 2026-12-17 (gauss, t_vw 1, sem atraso, calibração de σv e σw); "
+                         "as opções acima valem por cima dela")
     ap.add_argument("--de-novo-das-medias", action="store_true", help="predio: só refaz o pós-processamento")
     a = ap.parse_args()
+    if a.entrada_antiga:
+        tunel_warp.entrada_antiga()
     if a.sgs is not None:
         tunel_warp.SGS = a.sgs
     tunel_warp.FACHADA = not a.sem_fachada
     if a.escala_entrada is not None:
         tunel_warp.ESCALA_ENTRADA_AIJ = a.escala_entrada
+    if a.filtro_entrada is not None:
+        tunel_warp.FILTRO_ENTRADA_AIJ = a.filtro_entrada
+    if a.t_vw is not None:
+        tunel_warp.T_VW_ENTRADA_AIJ = a.t_vw
+    if a.zona_sigma is not None:
+        tunel_warp.ZONA_SIGMA_H = a.zona_sigma
+    if a.zona_congelada:
+        tunel_warp.ZONA_CONGELADA = True
     etapa = a.etapa
     sys.stdout.reconfigure(encoding="utf-8")
     suf = ("" if a.passo is None else f"_b{round(10.0 / a.passo)}") + a.rotulo     # b = 10 m
@@ -85,6 +108,13 @@ if __name__ == "__main__":
     # salvar e retomar: se ARARA_PRAZO estiver definido (kernel do Kaggle), a rodada para antes do prazo e
     # grava este checkpoint; rodar de novo com o checkpoint na pasta continua de onde parou.
     ck = {"checkpoint": SAIDA / f"nucleo_aij_{etapa}_checkpoint{suf}.pt", "prazo": tunel_warp.prazo_do_ambiente()}
+    fixos = tunel_warp.ganhos_fixos_aij()
+    if etapa == "calibrar" and fixos is not None:
+        r = {"ganhos_novos": list(fixos), "fixos": True,
+             "origem": "tunel_warp.GANHOS_ENTRADA_AIJ (B2, 5-vento-ia.md); sem rodar"}
+        (SAIDA / f"nucleo_aij_vazio_calibrar{suf}.json").write_text(json.dumps(r, indent=1), encoding="utf-8")
+        print("ganhos fixos da entrada nova (u, v, w):", r["ganhos_novos"])
+        raise SystemExit(0)
     if etapa == "calibrar":
         r = tunel_warp.tunel_vazio_aij((1.0, 1.0, 1.0), passo=a.passo, **ck)
         _pausou(r)
@@ -94,20 +124,20 @@ if __name__ == "__main__":
     elif etapa == "incidente":
         # correção única do perfil de entrada (escolha do usuário, 2026-12-09): com os ganhos da calibração,
         # U_in ← U_in·U_tabela/U_medido no prédio. Uma iteração só.
-        cal = json.loads((SAIDA / f"nucleo_aij_vazio_calibrar{suf}.json").read_text(encoding="utf-8"))
-        r = tunel_warp.tunel_vazio_aij(tuple(cal["ganhos_novos"]), passo=a.passo, **ck)
+        g = a.ganhos or fixos or json.loads((SAIDA / f"nucleo_aij_vazio_calibrar{suf}.json").read_text(encoding="utf-8"))["ganhos_novos"]
+        r = tunel_warp.tunel_vazio_aij(tuple(g), passo=a.passo, **ck)
         _pausou(r)
         r["razoes"] = razoes(r)
         r["portao_sem_correcao"] = portao(r)
         r["correcao"] = (np.asarray(r["U_ref"]) / np.asarray(r["total"]["U"])).tolist()
     elif etapa == "portao":
-        cal = json.loads((SAIDA / f"nucleo_aij_vazio_calibrar{suf}.json").read_text(encoding="utf-8"))
-        r = tunel_warp.tunel_vazio_aij(tuple(cal["ganhos_novos"]), passo=a.passo, correcao=_correcao(suf), **ck)
+        g = a.ganhos or fixos or json.loads((SAIDA / f"nucleo_aij_vazio_calibrar{suf}.json").read_text(encoding="utf-8"))["ganhos_novos"]
+        r = tunel_warp.tunel_vazio_aij(tuple(g), passo=a.passo, correcao=_correcao(suf), **ck)
         _pausou(r)
         r["razoes"] = razoes(r)
         r["portao"] = portao(r)
     else:
-        cal = json.loads((SAIDA / f"nucleo_aij_vazio_calibrar{suf}.json").read_text(encoding="utf-8"))
+        g = a.ganhos or fixos or json.loads((SAIDA / f"nucleo_aij_vazio_calibrar{suf}.json").read_text(encoding="utf-8"))["ganhos_novos"]
         arq = SAIDA / f"nucleo_aij_predio_medias{suf}.pt"
         if a.de_novo_das_medias:
             import torch
@@ -118,7 +148,7 @@ if __name__ == "__main__":
                                            m.pop("caixa", None))}
         else:
             extra = {} if a.passagens is None else {"passagens": a.passagens}
-            r = tunel_warp.tunel_predio_aij(tuple(cal["ganhos_novos"]), salvar=arq, passo=a.passo,
+            r = tunel_warp.tunel_predio_aij(tuple(g), salvar=arq, passo=a.passo,
                                             correcao=_correcao(suf), semente=a.semente, **extra, **ck)
         _pausou(r)
         if "divergiu" not in r:

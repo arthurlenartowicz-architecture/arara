@@ -70,6 +70,7 @@ PhysicsNeMo (IA) · pymoo (otimização) · C# / RhinoCommon / Eto.Forms + WebVi
   - [x] 5a5 vento no servidor, aba Vento no painel e componente Vento no GH; conferido no Rhino
   - [x] 5a4 UTCI com vento local (`termico.utci_*_local`), validado contra o ladybug_comfort
   - [x] 5a6 visualização do vento: setas, linhas de corrente (espessura ajustável), cortes; conferido no Rhino
+  - [x] 5a7 entrada do túnel do AIJ com espectro de von Kármán e zona congelada (padrão desde 17/12; b/16: Gousseau 78/61/53, X_w/b 1,68)
   - [ ] validação b/16 com `ESCALA_ENTRADA_AIJ = 0,56` (pendente, o Arthur roda depois; ver o fim de `5-vento-ia.md`)
 
 ## Regras de trabalho

@@ -1810,3 +1810,155 @@ para b/20 perto do prédio pode dar. Se a b/20 não melhorar U e V/W, o refino t
   numa T4, ~5,7 h na RTX 5070) foi cancelada para mesclar o trabalho no main. Até ela rodar, o fator fica
   desligado (1,0) e a b/10 é a única evidência. Comparar com a b/16 com a lei (U antigo 80, Gousseau 75/47/41,
   X_w/b 1,83).
+
+## Turbulência de entrada: espectro (2026-12-16; o usuário abriu a frente)
+Branch `claude/project-thread-me425c`, rodada no PC no worktree `.wale\`.
+
+### Diagnóstico nos resultados que já existiam (só leitura dos JSON, `scripts/comparar_predio_aij.py`)
+- **V e W não saem fracos: saem fortes demais.** Na b/20 com a lei nas fachadas, Σ|V_sim|/Σ|V_exp| é 1,3–1,5 na
+  frente e nos lados; o V médio a |y| = 2b a 0,125b é −0,156 contra −0,077 medido (e piora com a malha: b/10
+  −0,09, b/16 −0,13, b/20 −0,15). Sobre o telhado o escoamento não recola: U em x = 0,5b, z = 2,125b sai 0,15
+  contra 0,61 medido (o experimento recola em X_r/b = 0,52, Gousseau et al. 2013). O W do telhado tem viés
+  +0,06 e sinal errado em 40–50% dos pontos; atrás do prédio a descida é mais forte que a medida.
+- **Leitura:** as camadas de cisalhamento das quinas (telhado e lados) se abrem demais e não recolam: bolhas
+  grandes demais. A causa clássica é faltar turbulência de escala ~b e menor chegando às quinas.
+- **Meta de referência corrigida:** Gousseau et al. 2013 (LES b/20, Smagorinsky 0,1, entrada pelo método de
+  vórtices) tiraram q U/V/W = 0,90/0,78/0,71 e X_w/b 1,65 (exp 1,42). Os "67/52/35" da tabela do marco 4 são
+  do XLB antigo (as funções de nota reproduzem esses números a partir do resultado do XLB), não do artigo.
+
+### O gerador (antes desta frente)
+- Em y e z o filtro é o de Klein et al. (2003), gaussiano, e não o exponencial de Xie & Castro (2008) que o
+  texto citava: o ruído filtrado tem ~1% da variância abaixo de 2L (von Kármán: ~22%).
+- No tempo, um AR(1) com a escala de u para os três componentes: v e w herdam ^xL_u. Na turbulência
+  isotrópica ^xL_v = ^xL_w = ½·^xL_u.
+- A zona de força gaussiana (σ = 0,3H = 0,6b) soma o mesmo d(y, z, t) em toda a zona: o ar que a atravessa
+  recebe a média do sinal no tempo, um filtro de amplitude exp(−(2πσ/λ)²/2) (~8e-4 em λ = b, 0,17 em λ = 2b).
+
+### Opções novas (padrão sem mudança, só no túnel do AIJ)
+- `--filtro-entrada vk`: filtro em y e z cuja correlação é a de von Kármán, b = F⁻¹[√S], S(k) = (1 + 1,793(kL)²)^(−5/6),
+  cortado em ±4L, com a mesma escala integral (teste: variância 1 e L ± 10%).
+- `--t-vw f`: escala no tempo de Ψ2 e Ψ3 (v e a parte própria de w) = f × a de u.
+- `--zona-congelada`: G só em x_c ± 3σ e um d por coluna x, com o atraso do transporte (x − x0)/U(z) (buffer
+  circular; b/10 ~0,2 GB, b/16 ~0,7 GB; não cabe na b/20 da RTX 5070). Com d igual em todas as colunas a
+  quantidade de movimento injetada é a mesma da zona comum (teste).
+- `--zona-sigma`: σ da zona em H.
+- `scripts/medir_entrada_aij.py`: séries no fim da zona e no centro do prédio (túnel vazio), σ, L_x (Taylor),
+  L_y e frações da variância por faixa de λ, contra von Kármán com ^xL_u = 0,56 × fórmula do AIJ e
+  ^xL_v = ^xL_w = ½·^xL_u.
+
+### Medição no prédio, túnel vazio b/10 (ganhos v3 1/1,48/2,07, 8192 amostras a cada 2 passos, 5,8 min cada)
+z = 2b, no centro do prédio (referência: σ u/v/w 0,180/0,137/0,117; L_x u 4,5b, v e w 2,25b; fração em λ < b
+de von Kármán 0,15–0,16):
+
+| variante | σu / σv / σw | L_x u / v / w (b) | L_y u / v / w (b) | λ < b u / v / w |
+|---|---|---|---|---|
+| atual | 0,156 / 0,132 / 0,127 | 6,1 / 6,5 / 5,7 | 1,1 / 2,1 / 1,2 | 0,000 / 0,000 / 0,000 |
+| escala × 0,56 | 0,167 / 0,137 / 0,134 | 2,6 / 2,9 / 2,4 | 0,7 / 1,2 / 0,8 | 0,002 / 0,003 / 0,004 |
+| filtro vk | 0,148 / 0,130 / 0,120 | 4,1 / 5,0 / 3,8 | 0,8 / 1,7 / 0,7 | 0,006 / 0,006 / 0,008 |
+| t_vw 0,5 | 0,152 / 0,125 / 0,123 | 4,8 / 3,7 / 3,4 | 1,1 / 1,8 / 1,2 | 0,000 / 0,000 / 0,000 |
+| zona σ 0,1H | 0,166 / 0,141 / 0,130 | 5,9 / 5,6 / 5,0 | 1,1 / 2,0 / 1,1 | 0,002 / 0,003 / 0,003 |
+| × 0,56 + vk + t_vw 0,5 | 0,138 / 0,121 / 0,120 | 2,1 / 1,6 / 1,3 | 0,6 / 1,0 / 0,5 | 0,011 / 0,018 / 0,018 |
+
+- **Em todas as variantes, quase nada abaixo de b chega ao prédio** (0–2%, contra 15–16% de von Kármán; parte
+  disso é a malha: b/10 não carrega λ < ~0,5b). Junto ao chão (0,125–0,25b) o combinado chega a 3–7% em w.
+- Hoje v e w chegam com ^xL ≈ 6b, ~2,7× o de referência. O t_vw 0,5 baixa para ~3,5b e mantém o u (4,8b ≈ 4,5b).
+- No fim da zona σu é ~0,10 (0,05 com a zona estreita) e chega a ~0,16 no prédio: boa parte do u' é refeita
+  pelo cisalhamento médio no caminho (por isso o L_x de u fica ~5–6b em quase todas).
+- σw junto ao chão segue ~1/3 do alvo em todas (efeito da 1ª célula; já registrado em 12/12).
+
+### Fila da madrugada (fixada antes de rodar; `scripts/rodar_vento_entrada_noite.py`, a pedido do usuário)
+- Testes do vento novos; medição do espectro com a zona congelada (A e B abaixo, túnel vazio).
+- Prédio b/10 com a lei nas fachadas, sementes 0 e 1, calibração e perfil incidente próprios de cada variante:
+  **A** = escala × 0,56 + vk + t_vw 0,5 + zona congelada; **B** = vk + t_vw 0,5 + zona congelada (escala 1,0).
+  Referência: b/10 com a lei (U antigo 74/74, Gousseau V 53/42, W 33/47, X_w/b 1,74/1,79).
+- **Regra da b/16:** entre A e B, as que mantêm a média das duas sementes do U antigo ≥ 73 e X_w/b ≤ 1,9; dessas,
+  a de maior média de Gousseau V + W. Se nenhuma passar, a b/16 não roda. b/16 com 26 passagens, checkpoint a cada hora.
+- Critérios e notas sem mudança. Ganho em V/W só conta acima do ruído entre sementes (±11–14 pontos) ou se os
+  números contínuos (U sobre o telhado, V a |y| = 2b, rms de W) melhorarem nas duas sementes.
+
+### Resultado da madrugada (2026-12-17, PC, 00:45–02:55)
+- **Espectro com a zona congelada** (túnel vazio b/10, z = 2b, frações da variância por faixa de λ: > 4b / 2–4b /
+  1–2b / 0,5–1b / < 0,5b; von Kármán de referência 0,555 / 0,188 / 0,095 / 0,067 / 0,096):
+
+  | variante | u | v | L_x u / v / w (b) |
+  |---|---|---|---|
+  | atual | 0,954 / 0,043 / 0,002 / 0 / 0 | 0,912 / 0,084 / 0,004 / 0 / 0 | 6,1 / 6,5 / 5,7 |
+  | A: × 0,56 + vk + t_vw 0,5 + congelada | 0,604 / 0,254 / 0,111 / 0,030 / 0,001 | 0,456 / 0,307 / 0,169 / 0,064 / 0,003 | 2,0 / 1,2 / 1,0 |
+  | B: vk + t_vw 0,5 + congelada | 0,672 / 0,218 / 0,088 / 0,021 / 0,000 | 0,559 / 0,278 / 0,120 / 0,041 / 0,002 | 3,2 / 2,3 / 1,9 |
+
+  - **O espectro passou a bater com von Kármán até λ ≈ b.** Abaixo de 0,5b nada chega (limite da malha b/10). A zona
+    congelada dobra a energia em 0,5–1b em relação à zona comum (combinado: 0,011 → 0,030 em u).
+- **Prédio b/10** (com a lei nas fachadas; sementes 0 / 1; X_w/b pela função corrigida, ver abaixo):
+
+  | rodada | antigo U | Gousseau U / V / W | X_w/b | U telhado x = 0,5b (exp 0,61) | incidente σ u/v/w ÷ alvo |
+  |---|---|---|---|---|---|
+  | b/10 com a lei (entrada atual) | 74 / 74 | 69/53/33 · 70/42/47 | 1,74 / 1,79 | 0,15 / 0,28 | 1,02 / 1,14 / 0,88 |
+  | A | 72 / 72 | 67/60/39 · 66/54/41 | 2,31 / 2,10 | 0,17 / 0,18 | 0,77 / 0,90 / 0,87 |
+  | B | 72 / 71 | 67/60/36 · 66/53/52 | 2,11 / 2,02 | 0,17 / 0,20 | 0,85 / 0,97 / 0,87 |
+
+  - V do Gousseau sobe ~+10 pontos em média (53/42 → 60/54 e 60/53), W fica igual ou sobe um pouco: dentro do ruído
+    entre sementes (±11–14), mas nas duas sementes e nas duas variantes.
+  - **Piora:** U antigo −2 a −3 pontos (fora do ruído de U, ±1) e a esteira fica mais longa (X_w/b ~2,0–2,3, contra
+    1,74–1,79; exp 1,42), com recirculação mais forte (U mínimo no eixo −0,17 a −0,21 contra −0,08). O telhado continua
+    sem recolar (0,17–0,20 contra 0,61).
+  - **Regra da b/16: nenhuma variante passou** (U antigo 72 e 71,5 < 73; X_w/b > 1,9). A b/16 não rodou.
+  - **Leitura:** a entrada atual tem ~95% da energia de u em λ > 4b. Esse excesso de turbilhões grandes faz a esteira
+    oscilar inteira e encurta a bolha média: o X_w/b "bom" de antes era em parte compensação. Com o espectro certo,
+    sobra o que a malha b/10 não resolve (camadas cisalhantes das quinas, λ < 0,5b) e o σu que chega 15–23% abaixo do
+    alvo (o ganho de u fica 1 pela regra da calibração única, e com v e w mais curtos o cisalhamento refaz menos u').
+- **X_w/b, correção da função (definição minha):** em `_ent_as1` U ≈ 0 junto à face trocou de sinal no vórtice do
+  canto e a função devolveu 0,10. Agora a busca do recolamento começa no mínimo de U. Nas rodadas antigas o valor não
+  muda (conferido em fach, fachs1, esc, escs1, b16_fach, ent_a, ent_b); em `_ent_as1` passa a 2,10.
+- **Diagnóstico B2 (fora da regra, só para separar os efeitos):** B com uma 2ª iteração dos ganhos dos três componentes,
+  ganho_k / razão_k do incidente de B → 1,174 / 1,551 / 1,989 (`scripts/rodar_vento_entrada_b2.py`, `--ganhos`).
+  Pergunta: com σu no alvo, a esteira volta e o ganho em V fica?
+- **Resultado do B2 (2026-12-17, só a semente 0; o PC desligou às 03:25 no começo da semente 1, sem erro no log):**
+  - Incidente com os ganhos 1,174 / 1,551 / 1,989: razões σ u/v/w 0,94 / 1,06 / 0,98 (B: 0,85 / 0,97 / 0,87). Portão sem
+    a correção: U 9,8% e σu 26% passam (B: σu 35% falhava), ρ 0,23% falha.
+  - Prédio b/10, semente 0: antigo U/V/W 76/94/90 (U_0125 80, U_esteira 65); Gousseau 72/57/44; VDI 73/88/83;
+    **X_w/b 1,92** (metades 1,90 / 1,93); ρ 0,995..1,005.
+  - Contra o b/10 com a entrada atual (sementes 0/1): antigo U 76 × 74/74, Gousseau U 72 × 69/70, V 57 × 53/42,
+    W 44 × 33/47, U_esteira 65 × 63/64; X_w/b 1,92 × 1,74/1,79. Contra B: U volta (+4) e a esteira encurta
+    (2,11 → 1,92), com o V do B mantido.
+  - **Leitura:** a esteira longa de A e B vinha em boa parte do σu baixo, não do espectro. Com σu no alvo e o espectro
+    de von Kármán, U melhora acima do ruído e V/W ficam no lado de cima do ruído; X_w/b fica 0,02 acima da meta de 1,9.
+    Uma semente só: falta a semente 1 para confirmar.
+- **Próximo passo preparado (fixado antes de rodar; `scripts/rodar_vento_entrada_b2_b16.py`):** semente 1 do B2 em b/10;
+  se a média das duas sementes tiver U antigo ≥ 74 (não pior que a entrada atual) e X_w/b ≤ 2,0, a b/16 roda com os
+  mesmos ganhos da b/10 (perfil incidente próprio e prédio com 26 passagens). Comparar com a b/16 com a lei
+  (U antigo 80, Gousseau 75/47/41, X_w/b 1,83).
+- **B2 semente 1 (2026-12-17, 09:34–09:53):** antigo U/V/W 73/90/90; Gousseau 68/52/55; VDI 72/83/84; X_w/b 2,00.
+  Média das duas sementes contra a entrada atual (b/10 com a lei): antigo U 74,5 × 74; Gousseau U/V/W 70 / 54,5 / 49,5 ×
+  69,5 / 47,5 / 40; X_w/b 1,96 × 1,77; U no telhado em x = 0,5b 0,20–0,22 × 0,15–0,28 (exp 0,61). V e W sobem 7–10 pontos
+  na média (cada semente ainda dentro do ruído), U igual, a esteira 0,2b mais longa (acima da meta de 1,9).
+  A regra passou (U 74,7 ≥ 74, X_w/b 1,96 ≤ 2,0): a b/16 começou às 09:53.
+- **B2 em b/16 (2026-12-17, 09:53–14:45, semente 0; ganhos da b/10 sem recalibrar):**
+  - Incidente b/16 (68 min): razões σ u/v/w 0,94 / 1,08 / 1,05 (b/16 com a entrada atual: 1,03 / 1,13 / 0,88). Portão
+    sem a correção: U 7,9% e σu 16% passam (atual: 8,0% e 22%); ρ 0,36% falha como na atual (0,43%).
+  - Prédio b/16, 26 passagens (224 min, 1029 MLUPS, ρ 0,993..1,006):
+
+    | b/16 | antigo U/V/W | Gousseau U/V/W | VDI U/V/W | X_w/b | U telhado 0,5b (exp 0,61) |
+    |---|---|---|---|---|---|
+    | entrada atual (`b16_fach`) | 80 / 90 / 91 | 75 / 47 / 41 | 78 / 81 / 84 | 1,83 | 0,18 |
+    | B2 | 81 / 95 / 94 | 78 / 61 / 53 | 80 / 86 / 89 | **1,68** | 0,19 |
+    | metades do B2 | 81 / 81 | 78/60/62 · 78/62/45 | | 1,65 / 1,70 | |
+
+  - Por região (`comparar_predio_aij.py`): V sobe na esteira (z = 0,125b: q 0,50 → 0,69; z = 1,25b: 0,50 → 0,81) e W na
+    frente (0,70 → 1,00) e na esteira (0,42 → 0,57). Não muda: V nos lados junto ao chão (q 0,10 → 0,15, o desvio lateral
+    ainda 30% forte), V a |y| = 2b (−0,139 × −0,077 exp) e o telhado, que segue sem recolar (W +0,05, U 0,19 × 0,61).
+  - **Leitura:** em b/16 a entrada nova melhora tudo ao mesmo tempo: U +1/+3, V +14, W +12 pontos (as metades de V
+    ficam ambas ~60, contra 47/46: acima do ruído; W varia 45–62 entre metades), e a esteira encurta para 1,68 (meta
+    1,4–1,9; Gousseau 2013 LES 1,65). Os ganhos achados em b/10 valem em b/16 sem recalibrar (razões 0,94–1,08).
+    O que falta (lados junto ao chão e telhado) é a separação nas quinas, não a entrada. Referência: Gousseau 2013
+    LES b/20 tirou 90/78/71.
+
+### Entrada nova como padrão do túnel do AIJ (2026-12-17; escolha do usuário)
+- `tunel_warp`: `FILTRO_ENTRADA_AIJ = "vk"`, `T_VW_ENTRADA_AIJ = 0.5`, `ZONA_CONGELADA = True` e
+  `GANHOS_ENTRADA_AIJ = (1,174; 1,551; 1,989)` (os do B2). Os ganhos fixos só valem com a entrada nova inteira e as
+  escalas ×1 (`ganhos_fixos_aij()`); com eles, `calibrar` só grava o json (sem rodar) e as outras etapas não leem a
+  calibração. Fora disso (ex.: `--escala-entrada 0.56`), calibra σv e σw como antes.
+- `--entrada-antiga` (validar e medir) / `tunel_warp.entrada_antiga()`: volta à entrada e à calibração de antes,
+  para refazer rodadas antigas. As filas da madrugada passam a usá-la (foram fixadas com a de antes).
+- O módulo do produto (servidor, comprimento de mistura) não muda: as opções são só do túnel do AIJ.
+- Memória da zona congelada: ~0,2 GB em b/10, ~0,7 GB em b/16, ~1,4 GB em b/20, ~6,5 GB em b/32 (cresce com
+  1/Δ³). A b/20 numa T4 do Kaggle (14,0 GB de 15) provavelmente deixa de caber; na GPU alugada de 80 GB cabe.
