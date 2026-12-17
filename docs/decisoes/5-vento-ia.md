@@ -1923,3 +1923,7 @@ de von Kármán 0,15–0,16):
   - **Leitura:** a esteira longa de A e B vinha em boa parte do σu baixo, não do espectro. Com σu no alvo e o espectro
     de von Kármán, U melhora acima do ruído e V/W ficam no lado de cima do ruído; X_w/b fica 0,02 acima da meta de 1,9.
     Uma semente só: falta a semente 1 para confirmar.
+- **Próximo passo preparado (fixado antes de rodar; `scripts/rodar_vento_entrada_b2_b16.py`):** semente 1 do B2 em b/10;
+  se a média das duas sementes tiver U antigo ≥ 74 (não pior que a entrada atual) e X_w/b ≤ 2,0, a b/16 roda com os
+  mesmos ganhos da b/10 (perfil incidente próprio e prédio com 26 passagens). Comparar com a b/16 com a lei
+  (U antigo 80, Gousseau 75/47/41, X_w/b 1,83).
