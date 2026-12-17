@@ -1875,3 +1875,40 @@ de von Kármán 0,15–0,16):
   a de maior média de Gousseau V + W. Se nenhuma passar, a b/16 não roda. b/16 com 26 passagens, checkpoint a cada hora.
 - Critérios e notas sem mudança. Ganho em V/W só conta acima do ruído entre sementes (±11–14 pontos) ou se os
   números contínuos (U sobre o telhado, V a |y| = 2b, rms de W) melhorarem nas duas sementes.
+
+### Resultado da madrugada (2026-12-17, PC, 00:45–02:55)
+- **Espectro com a zona congelada** (túnel vazio b/10, z = 2b, frações da variância por faixa de λ: > 4b / 2–4b /
+  1–2b / 0,5–1b / < 0,5b; von Kármán de referência 0,555 / 0,188 / 0,095 / 0,067 / 0,096):
+
+  | variante | u | v | L_x u / v / w (b) |
+  |---|---|---|---|
+  | atual | 0,954 / 0,043 / 0,002 / 0 / 0 | 0,912 / 0,084 / 0,004 / 0 / 0 | 6,1 / 6,5 / 5,7 |
+  | A: × 0,56 + vk + t_vw 0,5 + congelada | 0,604 / 0,254 / 0,111 / 0,030 / 0,001 | 0,456 / 0,307 / 0,169 / 0,064 / 0,003 | 2,0 / 1,2 / 1,0 |
+  | B: vk + t_vw 0,5 + congelada | 0,672 / 0,218 / 0,088 / 0,021 / 0,000 | 0,559 / 0,278 / 0,120 / 0,041 / 0,002 | 3,2 / 2,3 / 1,9 |
+
+  - **O espectro passou a bater com von Kármán até λ ≈ b.** Abaixo de 0,5b nada chega (limite da malha b/10). A zona
+    congelada dobra a energia em 0,5–1b em relação à zona comum (combinado: 0,011 → 0,030 em u).
+- **Prédio b/10** (com a lei nas fachadas; sementes 0 / 1; X_w/b pela função corrigida, ver abaixo):
+
+  | rodada | antigo U | Gousseau U / V / W | X_w/b | U telhado x = 0,5b (exp 0,61) | incidente σ u/v/w ÷ alvo |
+  |---|---|---|---|---|---|
+  | b/10 com a lei (entrada atual) | 74 / 74 | 69/53/33 · 70/42/47 | 1,74 / 1,79 | 0,15 / 0,28 | ~1,0 / ~1,0 / ~1,1 |
+  | A | 72 / 72 | 67/60/39 · 66/54/41 | 2,31 / 2,10 | 0,17 / 0,18 | 0,77 / 0,90 / 0,87 |
+  | B | 72 / 71 | 67/60/36 · 66/53/52 | 2,11 / 2,02 | 0,17 / 0,20 | 0,85 / 0,97 / 0,87 |
+
+  - V do Gousseau sobe ~+10 pontos em média (53/42 → 60/54 e 60/53), W fica igual ou sobe um pouco: dentro do ruído
+    entre sementes (±11–14), mas nas duas sementes e nas duas variantes.
+  - **Piora:** U antigo −2 a −3 pontos (fora do ruído de U, ±1) e a esteira fica mais longa (X_w/b ~2,0–2,3, contra
+    1,74–1,79; exp 1,42), com recirculação mais forte (U mínimo no eixo −0,17 a −0,21 contra −0,08). O telhado continua
+    sem recolar (0,17–0,20 contra 0,61).
+  - **Regra da b/16: nenhuma variante passou** (U antigo 72 e 71,5 < 73; X_w/b > 1,9). A b/16 não rodou.
+  - **Leitura:** a entrada atual tem ~95% da energia de u em λ > 4b. Esse excesso de turbilhões grandes faz a esteira
+    oscilar inteira e encurta a bolha média: o X_w/b "bom" de antes era em parte compensação. Com o espectro certo,
+    sobra o que a malha b/10 não resolve (camadas cisalhantes das quinas, λ < 0,5b) e o σu que chega 15–23% abaixo do
+    alvo (o ganho de u fica 1 pela regra da calibração única, e com v e w mais curtos o cisalhamento refaz menos u').
+- **X_w/b, correção da função (definição minha):** em `_ent_as1` U ≈ 0 junto à face trocou de sinal no vórtice do
+  canto e a função devolveu 0,10. Agora a busca do recolamento começa no mínimo de U. Nas rodadas antigas o valor não
+  muda (conferido em fach, fachs1, esc, escs1, b16_fach, ent_a, ent_b); em `_ent_as1` passa a 2,10.
+- **Diagnóstico B2 (fora da regra, só para separar os efeitos):** B com uma 2ª iteração dos ganhos dos três componentes,
+  ganho_k / razão_k do incidente de B → 1,174 / 1,551 / 1,989 (`scripts/rodar_vento_entrada_b2.py`, `--ganhos`).
+  Pergunta: com σu no alvo, a esteira volta e o ganho em V fica?
