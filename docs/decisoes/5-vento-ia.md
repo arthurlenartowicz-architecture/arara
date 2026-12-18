@@ -2007,3 +2007,23 @@ Com a entrada nova no padrão, o que falha é local: o telhado não recola e o V
   - **Leitura:** mexer no SGS das quinas não recola o telhado (instável ou sem efeito). O U no telhado a 0,5b também
     não melhora com a malha (b/10 0,20; b/16 0,19; b/20 0,15). O erro que cresce com a malha é o V junto ao chão a
     |y| = 2b (−0,10 / −0,14 / −0,16; ensaio −0,08), que aponta para o chão e a parte baixa do prédio, não para as arestas.
+
+### Frente do chão: V lateral junto ao chão (2026-12-18; escolha do usuário; fixado antes de rodar)
+- **Dados que já existiam (b/10 e b/16 com a entrada nova, b/20 antiga), plano z = 0,125b:**
+  - A |y| = 2b o V é forte demais e cresce com a malha; o U fica 10–15% abaixo do ensaio em todo x (−0,75 a 3,25b).
+    O ângulo de desvio V/U em (−0,75b, 2b) é −0,29 (b/16) contra −0,16 no ensaio; a z = 1,25b ele quase bate
+    (−0,075 × −0,065). Na frente (x = −0,75b, |y| = 0,25–0,62b) V já sai 25–35% forte em todas as malhas.
+  - O ar perto do chão chega lento e com pouca mistura vertical: no túnel vazio, σw/alvo = 0,22 / 0,37 / 0,69 em
+    z = 0,0625 / 0,125 / 0,25b (b/10) e 0,30 / 0,56 / 0,94 (b/16); a correção da entrada sobe U_in em 21–25% a 0,0625b.
+  - Nas médias b/16 (a montante, longe do prédio) a 1ª célula fica 27% abaixo da lei log com o z0 da tabela e a 2ª,
+    7% abaixo: é o **descasamento da camada log** típico de LES com modelo de parede amostrado na 1ª ou 2ª célula
+    (Kawai & Larsson 2012 recomendam amostrar a ≥ 3 células). Ar lento e pouco misturado junto ao chão é desviado
+    mais pelo mesmo gradiente de pressão do prédio (curvatura ∝ 1/U²).
+- **Código (opcional, padrão sem mudança):** `Contornos.amostra_chao` (camada de amostra do iMEM; 2 = como sempre,
+  bit a bit; sob beiral usa a mais alta com ar livre desde o chão), `tunel_warp.AMOSTRA_CHAO`, `--amostra-chao`.
+  Testes: equilíbrio do canal log com amostra 2 e 3; beiral com amostra 4. `diagnosticar_quinas_aij.py` mostra o
+  perfil junto ao chão contra a lei log e o σw.
+- **Fila** (`scripts/rodar_vento_chao.py`, b/10, ~2 h): `_c3` e `_c4` (amostra na 3ª e na 4ª célula), cada uma com
+  perfil incidente próprio (ganhos da entrada nova sem recalibrar) e prédio com 2 sementes. Melhora o chão se o erro
+  médio de V a |y| = 2b (z = 0,125b) cair ≥ 0,02 sem piorar U antigo (≥ 73,5), X_w/b (≤ 2,0) e Gousseau V + W
+  (no máximo −5). A b/16 fica para depois, com o resultado.

@@ -533,9 +533,11 @@ def _macro(A: wp.array2d(dtype=wp.float32), flag: wp.array(dtype=wp.uint8), nx: 
 @wp.kernel
 def _chao_log(A: wp.array2d(dtype=wp.float32), flag: wp.array(dtype=wp.uint8), nx: int, ny: int, nz: int,
               g: wp.vec3, u_in: wp.array(dtype=wp.vec3), eps: float, z0: float,
-              filt1: wp.array(dtype=wp.vec2), filts: wp.array(dtype=wp.vec2), tau_chao: wp.array(dtype=wp.vec2)):
+              filt1: wp.array(dtype=wp.vec2), filts: wp.array(dtype=wp.vec2), tau_chao: wp.array(dtype=wp.vec2),
+              ks: int):
     """iMEM (Asmuth et al. 2021): uma thread por coluna, depois do passo ímpar. Filtra no tempo a
-    velocidade da camada 1 (direção) e a da camada de amostra (2, ou 1 sob um beiral) e impõe
+    velocidade da camada 1 (direção) e a da camada de amostra (`ks`, padrão 2; a mais alta até `ks` com o ar
+    livre desde o chão, 1 sob um beiral) e impõe
     τ = u*²·Ū1/|Ū1|, com u* = κ|Ū_s|/ln((z_s + z0)/z0) (ρ_w = 1; forma de parede rugosa, a mesma da
     entrada; 5-vento-ia.md, diagnóstico rápido × padrão)."""
     c = wp.tid()
@@ -548,12 +550,17 @@ def _chao_log(A: wp.array2d(dtype=wp.float32), flag: wp.array(dtype=wp.uint8), n
     u1 = wp.vec2(m1[1], m1[2])
     us = u1
     zs = float(0.5)
-    if nz > 3:
-        n2 = n1 + nx * ny
-        if int(flag[n2]) != 1:
-            m2 = _macro_no(A, n2, int(flag[n2]), u_in[y + 2 * ny], g)
-            us = wp.vec2(m2[1], m2[2])
-            zs = 1.5
+    k = int(2)
+    livre = int(1)
+    while k <= ks and k < nz - 1 and livre != 0:
+        nk = n1 + (k - 1) * nx * ny
+        if int(flag[nk]) == 1:
+            livre = 0
+        else:
+            mk = _macro_no(A, nk, int(flag[nk]), u_in[y + k * ny], g)
+            us = wp.vec2(mk[1], mk[2])
+            zs = float(k) - 0.5
+        k += 1
     f1 = (1.0 - eps) * filt1[c] + eps * u1
     fs = (1.0 - eps) * filts[c] + eps * us
     filt1[c] = f1
@@ -621,6 +628,8 @@ class Contornos:
     tau_chao: tuple = (0.0, 0.0)
     z0: float = 0.0
     u_estrela_ref: float = 0.0
+    amostra_chao: int = 2               # camada de amostra do chão log (2 = como sempre; 3+ contra o
+                                        # descasamento da camada log, Kawai & Larsson 2012)
     topo: str = "parede"
     u_topo: tuple = (0.0, 0.0, 0.0)
     tau_topo: tuple = (0.0, 0.0)
@@ -766,7 +775,8 @@ class Simulacao:
     def _chao_log(self, eps: float):
         nx, ny, nz = self.forma
         wp.launch(_chao_log, dim=nx * ny, inputs=[self.A, self.flag, nx, ny, nz, self.g, self.u_in, eps,
-                                                  float(self.contornos.z0), self.filt1, self.filts, self.tau_chao],
+                                                  float(self.contornos.z0), self.filt1, self.filts, self.tau_chao,
+                                                  int(self.contornos.amostra_chao)],
                   device=self.disp)
 
     def impor_entrada(self, u_in):

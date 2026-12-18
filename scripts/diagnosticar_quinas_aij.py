@@ -7,6 +7,7 @@ Para cada arquivo, no eixo (y = 0, média das duas fileiras centrais) e em unida
   volta a ser ≥ 0 depois do mínimo, medido da aresta de barlavento (experimento: 0,52);
 - camada cisalhante que sai da aresta: σu máximo na vertical e a altura onde U = 0,5 (só com --momentos);
 - ν_t / (U_H·Δ) nas 4 primeiras células acima do telhado e na quina (só com --momentos);
+- chão a montante: U por célula contra a lei log (descasamento) e σw (só com --momentos);
 - lados, a x = 0 (meio da face lateral), z = 0,125b e 1,25b: U e V por distância à face (bolha lateral).
 
 Uso (PC): $env:PYTHONPATH="src"; ..\\.venv\\Scripts\\python.exe scripts\\diagnosticar_quinas_aij.py resultados\\vento\\nucleo_aij_predio_medias_q0.pt ...
@@ -91,6 +92,20 @@ def analisar(arq: str):
         i_ar = g["i0"] - 1                                         # a célula diagonal da aresta de barlavento
         print(f"   quina (x = −0,5b, 1ª célula acima e à frente): ν_t/(U_H·Δ) {ne[k1 + 1, i_ar] / uh:.3f}; "
               f"miolo da camada (x = −0,25b, máx em 1–4 células) {ne[k1 + 1:k1 + 5, ix[2]].max() / uh:.3f}")
+    # chão a montante e longe do prédio (x = −1,75..−1,5b, |y| > 2,5b): U por célula contra a lei log com o z0 da
+    # tabela, ajustada na 4ª célula (descasamento da camada log), e σw/U_H com --momentos
+    nj = u.shape[1]
+    lon = [j for j in range(nj) if abs((j + 0.5 - 0.5 * (g["j0"] + g["j1"] + 1)) / nb) > 2.5]
+    il = slice(0, max(1, nb // 4))
+    pu = u[:, lon][:, :, il, 0].mean((1, 2)) / uh
+    z0 = 0.00053 / (aij.B_PADRAO / nb)                              # z0 da tabela (ajuste log), em células
+    lei = [pu[4] * np.log((k - 0.5) / z0) / np.log(3.5 / z0) for k in range(1, 6)]
+    print("   chão a montante, U/U_H nas células 1..5 | lei log (z0 da tabela, ajustada na 4ª): "
+          + " ".join(f"{pu[k]:.3f}" for k in range(1, 6)) + " | " + " ".join(f"{v:.3f}" for v in lei))
+    if "u2" in m:
+        sw = np.sqrt(np.maximum(u2[:, lon][:, :, il, 2].mean((1, 2)) / uh ** 2 - (u[:, lon][:, :, il, 2].mean((1, 2)) / uh) ** 2, 0))
+        print("   σw/U_H nas células 1..5 (tabela: 0,042 a 0,0625b; 0,052 a 0,125b; 0,068 a 0,25b): "
+              + " ".join(f"{sw[k]:.3f}" for k in range(1, 6)) + f"  (células a {1 / nb:.4f}b)")
     # lados: meio da face lateral (x = 0), y > 0 e espelho
     ic = (g["i0"] + g["i1"]) // 2
     for zb in (0.125, 1.25):

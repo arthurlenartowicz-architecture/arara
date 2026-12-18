@@ -196,30 +196,33 @@ def test_cavidade_converge_com_a_grade(cavidades, capsys):
 
 # ---------- marco 2: chão log (iMEM), esponja ----------
 
-def _canal_log(tau_topo, z0: float, solido=None, forma=(4, 4, 33), passos: int = 80_000, u0=(0.0, 0.0, 0.0)):
+def _canal_log(tau_topo, z0: float, solido=None, forma=(4, 4, 33), passos: int = 80_000, u0=(0.0, 0.0, 0.0),
+               amostra: int = 2):
     t = np.hypot(*tau_topo)
     sim = Simulacao(forma, _nu(0.8), solido=solido, cs=0.0,
                     contornos=Contornos(chao="log", z0=z0, u_estrela_ref=np.sqrt(t),
-                                        topo="tensao", tau_topo=tuple(tau_topo)))
+                                        topo="tensao", tau_topo=tuple(tau_topo), amostra_chao=amostra))
     sim.iniciar(u=u0)
     sim.avancar(passos)
     return sim
 
 
-def test_chao_log_equilibra_a_tensao_do_topo():
-    """Regime permanente: a tensão do chão = a do topo, e a amostra (camada 2) segue a lei log.
-    Parte do perfil permanente (lei log na amostra + parte linear τ/ν) e roda ~3 tempos de relaxação
+@pytest.mark.parametrize("amostra", [2, 3])
+def test_chao_log_equilibra_a_tensao_do_topo(amostra):
+    """Regime permanente: a tensão do chão = a do topo, e a amostra (camada 2, ou 3 com `amostra_chao`) segue
+    a lei log. Parte do perfil permanente (lei log na amostra + parte linear τ/ν) e roda ~3 tempos de relaxação
     (H·U_s/2τ ≈ 1e5 passos): um chão errado teria tempo de levar a amostra para longe. Do repouso,
     o canal leva ~600 mil passos para acelerar."""
     tau, z0, nz = np.array([0.6e-6, 0.8e-6]), 0.1, 33
-    esperado = np.sqrt(np.hypot(*tau)) / 0.41 * np.log((1.5 + z0) / z0)     # parede rugosa, como a entrada
+    zs = amostra - 0.5
+    esperado = np.sqrt(np.hypot(*tau)) / 0.41 * np.log((zs + z0) / z0)      # parede rugosa, como a entrada
     z = np.arange(nz) - 0.5
-    perfil = esperado + np.hypot(*tau) / _nu(0.8) * (z - 1.5)
+    perfil = esperado + np.hypot(*tau) / _nu(0.8) * (z - zs)
     u0 = np.stack([perfil * tau[0] / np.hypot(*tau), perfil * tau[1] / np.hypot(*tau), 0 * z])
-    sim = _canal_log(tau, z0, u0=u0, passos=300_000)
+    sim = _canal_log(tau, z0, u0=u0, passos=300_000, amostra=amostra)
     t_chao = sim.tensao_chao().reshape(-1, 2).mean(axis=0)
     assert t_chao == pytest.approx(tau, rel=0.01)
-    us = sim.velocidade()[:2, :, :, 2].reshape(2, -1).mean(axis=1).astype(np.float64)
+    us = sim.velocidade()[:2, :, :, amostra].reshape(2, -1).mean(axis=1).astype(np.float64)
     assert np.hypot(*us) == pytest.approx(esperado, rel=0.01)
     angulo = np.degrees(np.arctan2(us[1], us[0]) - np.arctan2(tau[1], tau[0]))
     assert abs(angulo) < 1.0
@@ -531,3 +534,19 @@ def test_momentos_nut_igual_a_conta_em_numpy():
     assert (r["nut"].numpy()[~ar] == 0).all() and r["nut"].numpy()[ar].max() > 0
     np.testing.assert_allclose(r["u2"].numpy(), (u * u).cpu().numpy(), rtol=1e-6)
     assert isinstance(r["u2"], torch.Tensor)
+
+
+def test_chao_log_amostra_alta_sob_beiral_para_no_solido():
+    """Com `amostra_chao` = 4 e um beiral na camada 3, a amostra é a camada 2 (a mais alta com ar livre desde o
+    chão); fora do beiral, a camada 4."""
+    tau, z0 = np.array([1e-6, 0.0]), 0.05
+    forma = (8, 4, 33)
+    solido = np.zeros(forma, dtype=bool)
+    solido[2, :, 3] = True
+    sim = _canal_log(tau, z0, solido=solido, forma=forma, passos=2_000, amostra=4)
+    nx = forma[0]
+    fs = sim.filts.numpy().astype(np.float64)
+    for x, zs in ((2, 1.5), (5, 3.5)):
+        f = fs[x + nx * np.arange(forma[1])]
+        esperado = (0.41 * np.linalg.norm(f, axis=1) / np.log((zs + z0) / z0)) ** 2
+        assert sim.tensao_chao()[x, :, 0] == pytest.approx(esperado, rel=1e-4, abs=0)

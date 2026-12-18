@@ -87,6 +87,8 @@ if __name__ == "__main__":
     ap.add_argument("--cs", type=float, default=None, help="C_s do Smagorinsky no túnel (padrão 0.10)")
     ap.add_argument("--cs-quina", type=float, default=None,
                     help="C_s nas células de borda junto só ao prédio (faces, quinas, beirais); padrão = --cs")
+    ap.add_argument("--amostra-chao", type=int, default=None,
+                    help="camada de amostra do chão log (padrão 2; 3 ou 4 contra o descasamento da camada log)")
     ap.add_argument("--momentos", action="store_true",
                     help="predio: grava também u_i² e ν_t médios nas médias (.pt), para diagnosticar_quinas_aij.py")
     ap.add_argument("--de-novo-das-medias", action="store_true", help="predio: só refaz o pós-processamento")
@@ -110,6 +112,8 @@ if __name__ == "__main__":
         tunel_warp.CS = a.cs
     if a.cs_quina is not None:
         tunel_warp.CS_QUINA = a.cs_quina
+    if a.amostra_chao is not None:
+        tunel_warp.AMOSTRA_CHAO = a.amostra_chao
     etapa = a.etapa
     sys.stdout.reconfigure(encoding="utf-8")
     suf = ("" if a.passo is None else f"_b{round(10.0 / a.passo)}") + a.rotulo     # b = 10 m

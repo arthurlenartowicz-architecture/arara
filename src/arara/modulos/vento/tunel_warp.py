@@ -24,6 +24,9 @@ CS = 0.10
 # C_s nas células de borda junto só ao prédio (faces, quinas, beirais), onde nasce a camada cisalhante que se
 # separa; None = CS, como até 2026-12-17 (frente das quinas, 5-vento-ia.md). Só no túnel do AIJ.
 CS_QUINA: float | None = None
+# camada de amostra do chão log (iMEM) no túnel do AIJ: 2 = a 2ª célula (como até 2026-12-18); 3+ amostra mais
+# alto, contra o descasamento da camada log (Kawai & Larsson 2012). Frente do chão, 5-vento-ia.md.
+AMOSTRA_CHAO = 2
 ZONA_SIGMA_H, ZONA_SIGMA_MIN = 0.3, 2.0   # σ da zona de força: 0,3H, no mínimo 2 células; centro em 4σ
                                           # (antes 2 células fixas; mais larga = menos ruído de ρ) [sem fonte]
 ESPONJA_H = 3.0                       # comprimento da esponja, em H [sem fonte]
@@ -201,6 +204,7 @@ def preparar(t: dominio.Tunel, ganhos=(1.0, 1.0, 1.0), semente: int = 0, re_h: f
         z0_m = dominio.RUGOSIDADE[t.terreno]                     # o mesmo z0 da entrada, em todo nível
         tau_topo = (u_est * u_est, 0.0)
     cont = Contornos(x="tunel", chao="log", z0=z0_m / t.passo, u_estrela_ref=u_est,
+                     amostra_chao=AMOSTRA_CHAO if mistura is None else 2,       # só no túnel do AIJ
                      topo="tensao", tau_topo=tau_topo)
     L = ESPONJA_H * t.altura / t.passo
     sim = Simulacao(t.forma, nu, solido=t.solido.cpu().numpy(), contornos=cont, cs=cs,
