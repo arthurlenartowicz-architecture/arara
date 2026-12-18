@@ -507,7 +507,10 @@ def iniciar(lista=None, intervalo=INTERVALO):
                  "IGNORAR_GPU_OCUPADA = True: " + "; ".join(ocupada))
         return None
     doc = Rhino.RhinoDoc.ActiveDoc
-    if doc.Objects.Count:
+    es = Rhino.DocObjects.ObjectEnumeratorSettings()
+    es.HiddenObjects = True
+    es.LockedObjects = True
+    if list(doc.Objects.GetObjectList(es)):   # (Objects.Count conta também objetos internos do Jifto)
         escrever("Abra um arquivo NOVO e vazio no Rhino: este script cria e apaga geometria.")
         return None
     if doc.ModelUnitSystem != Rhino.UnitSystem.Meters:
