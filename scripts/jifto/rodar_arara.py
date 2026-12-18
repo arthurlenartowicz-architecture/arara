@@ -44,7 +44,11 @@ def gpu_ocupada() -> list[str]:
                                 "--format=csv,noheader"], capture_output=True, text=True, timeout=20).stdout
     except Exception:
         return []
-    return [linha.strip() for linha in saida.splitlines() if linha.strip()]
+    # no Windows o nvidia-smi lista todo programa com janela (explorer, navegador...): o que pesa aqui é
+    # outro Python (XLB/Arara rodando)
+    import os
+    return [linha.strip() for linha in saida.splitlines()
+            if "python" in linha.lower() and not linha.strip().startswith(f"{os.getpid()},")]
 
 
 def variante(malhas, sem_reflexao=False):
