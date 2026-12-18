@@ -23,11 +23,11 @@ import time
 from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
-RAIZ = AQUI.parents[1]
-sys.path.insert(0, str(RAIZ / "src"))
 sys.path.insert(0, str(AQUI))
-
 import casos  # noqa: E402
+
+RAIZ = Path(casos.RAIZ)
+sys.path.insert(0, str(RAIZ / "src"))
 
 SAIDA = RAIZ / "resultados" / "jifto" / "arara"
 AIJ_PADRAO = ["resultados/vento/nucleo_aij_predio_b16_ent_b2.json",

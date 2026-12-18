@@ -15,7 +15,26 @@ from __future__ import annotations
 import csv
 import os
 
-RAIZ = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def _achar_raiz() -> str:
+    """Pasta do arara_framework: a variável ARARA_RAIZ, ou a 1ª pasta acima deste arquivo com src/arara.
+
+    Assim os scripts rodam tanto de scripts/jifto/ quanto de uma cópia em resultados/jifto/scripts/.
+    """
+    if os.environ.get("ARARA_RAIZ"):
+        return os.environ["ARARA_RAIZ"]
+    pasta = os.path.dirname(os.path.abspath(__file__))
+    while True:
+        if os.path.isdir(os.path.join(pasta, "src", "arara")):
+            return pasta
+        acima = os.path.dirname(pasta)
+        if acima == pasta:
+            return os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        pasta = acima
+
+
+RAIZ = _achar_raiz()
 
 # ------------------------------------------------------------------ caso 1: AIJ
 B = 10.0                      # m

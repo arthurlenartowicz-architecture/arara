@@ -24,9 +24,10 @@ from pathlib import Path
 import numpy as np
 
 AQUI = Path(__file__).resolve().parent
-RAIZ = AQUI.parents[1]
 sys.path.insert(0, str(AQUI))
 import casos  # noqa: E402
+
+RAIZ = Path(casos.RAIZ)
 
 D_REL, W_ABS = 0.25, 0.08          # = arara.modulos.vento.aij (taxa de acerto)
 TOL_PAR = 0.6                      # m: distância máxima para casar um ponto do Jifto com um do Arara
