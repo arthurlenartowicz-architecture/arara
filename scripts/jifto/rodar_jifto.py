@@ -227,7 +227,7 @@ LIMPEZA = ["sunlight.geometry.analysis-meshes.clear", "sunlight.geometry.context
 
 
 class Rodada:
-    def __init__(self, doc, pasta, lista):
+    def __init__(self, doc, pasta, lista, info=None):
         self.pasta = pasta
         self.j = Jifto(pasta)
         self.m = Modelo(doc)
@@ -236,8 +236,8 @@ class Rodada:
         self.fase = "clima" if any(c != "aij" for _, c, _ in self.fila) else "preparar"
         self.ids = []
         self.atual = None
-        self.info = {"inicio": datetime.datetime.now().isoformat(timespec="seconds"), "versao_jifto": versao_jifto(),
-                     "metros_por_unidade": self.m.mpu, "casos": {}}
+        self.info = info or {"inicio": datetime.datetime.now().isoformat(timespec="seconds"),
+                             "versao_jifto": versao_jifto(), "metros_por_unidade": self.m.mpu, "casos": {}}
         self.t_inicio = time.time()
         self.pasta_exp = self.j("jifto_find").get("export_folder") or pasta
 
@@ -474,14 +474,15 @@ class Rodada:
                           ("daylight.settings.sda-hours", 8), ("daylight.settings.sda-end-hour", 18),
                           ("daylight.advanced.temporal-resolution", 60)]
             opcoes = self.j.ajustar(pares)
-            opcoes.update(self.j.ler(["daylight.advanced.ground-reflectance", "daylight.advanced.wall-offset"]))
+            opcoes.update(self.j.ler(["daylight.advanced.ground-reflectance"]))
             return "daylight", ("df" if tipo == "df" else "sda"), opcoes
         if tipo == "utci":
             self._dominio(*DOMINIO_UTCI)
-            opcoes = self.j.ajustar([
-                ("microclimate.settings.design-year", UTCI_ANO), ("microclimate.dropdown.sky", 3),
-                ("microclimate.slider.month", UTCI_DATA["mes"]), ("microclimate.slider.day", UTCI_DATA["dia"]),
-                ("microclimate.slider.hour", UTCI_DATA["hora"])])
+            pares = [("microclimate.settings.design-year", UTCI_ANO), ("microclimate.dropdown.sky", 3),
+                     ("microclimate.slider.month", UTCI_DATA["mes"]), ("microclimate.slider.day", UTCI_DATA["dia"]),
+                     ("microclimate.slider.hour", UTCI_DATA["hora"])]
+            self.j.ajustar(pares)
+            opcoes = self.j.ajustar(pares)   # 2ª vez: a 1ª pode cair antes de o microclima ligar (o céu voltava a Sunny)
             try:
                 self.j.acao("microclimate.slider.resolution", value=1.0)
             except ErroJifto as e:
@@ -494,8 +495,11 @@ class Rodada:
 
 
 # ------------------------------------------------------------------ início
-def iniciar(lista=None, intervalo=INTERVALO):
-    """Começa a rodada em segundo plano (timer da interface). Devolve a Rodada."""
+def iniciar(lista=None, pasta=None, intervalo=INTERVALO):
+    """Começa a rodada em segundo plano (timer da interface). Devolve a Rodada.
+
+    lista: parte de CASOS (padrão: todos). pasta: uma rodada anterior para refazer casos nela.
+    """
     import Rhino
     import scriptcontext as sc
     import Eto.Forms
@@ -520,9 +524,13 @@ def iniciar(lista=None, intervalo=INTERVALO):
         return None
     if doc.ModelUnitSystem != Rhino.UnitSystem.Meters:
         doc.AdjustModelUnitSystem(Rhino.UnitSystem.Meters, False)   # arquivo vazio: só muda a unidade
-    pasta = os.path.join(casos.RAIZ, "resultados", "jifto", datetime.datetime.now().strftime("%Y%m%d-%H%M"))
+    info = None
+    if pasta and os.path.isfile(os.path.join(pasta, "execucao.json")):
+        with open(os.path.join(pasta, "execucao.json"), encoding="utf-8") as f:
+            info = json.load(f)
+    pasta = pasta or os.path.join(casos.RAIZ, "resultados", "jifto", datetime.datetime.now().strftime("%Y%m%d-%H%M"))
     os.makedirs(pasta, exist_ok=True)
-    rodada = Rodada(doc, pasta, lista or CASOS)
+    rodada = Rodada(doc, pasta, lista or CASOS, info)
     escrever("Jifto %s; %d casos; resultados em %s" % (rodada.info["versao_jifto"], len(rodada.fila), pasta))
     timer = Eto.Forms.UITimer()
     timer.Interval = intervalo
