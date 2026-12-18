@@ -97,12 +97,16 @@ def rodar_salas(clima):
     tempos, metricas = {}, {}
     cenas = {nome: CenaLote([variante(casos.sala(bloco))], clima) for nome, bloco in casos.CASOS_SALA.items()}
     cenas["sala_A_sem_reflexao"] = CenaLote([variante(casos.sala(False), sem_reflexao=True)], clima)
+    def do_zero(cena):
+        # cada conta sozinha, como um job do Jifto: cena de raios (BVH) e cache refeitos
+        cena._cena = cena._sem_projeto = None
+        return Cache()
+
     for rodada in ("frio", "aquecido"):
         for nome, cena in cenas.items():
-            cena._cena = cena._sem_projeto = None   # refaz a cena de raios: o tempo inclui montar a BVH
-            cache = Cache()
             lista = CAMPOS if nome in casos.CASOS_SALA else []
             for chave in lista:
+                cache = do_zero(cena)
                 sincronizar()
                 t0 = time.perf_counter()
                 campo = campos(cena, [chave], NIVEL, cache)[chave]
@@ -112,6 +116,7 @@ def rodar_salas(clima):
                     salvar_campo(SAIDA / f"{nome}_{chave.split('.')[1]}.csv", campo)
             chaves = METRICAS if nome in casos.CASOS_SALA else ["sol_luz.df"]
             for chave in chaves:
+                cache = do_zero(cena)
                 sincronizar()
                 t0 = time.perf_counter()
                 valor = avaliar(cena, [chave], NIVEL, cache)[chave]

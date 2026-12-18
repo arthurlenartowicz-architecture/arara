@@ -184,6 +184,7 @@ class Modelo:
         self.doc = doc
         self.mpu = Rhino.RhinoMath.UnitScale(doc.ModelUnitSystem, Rhino.UnitSystem.Meters)
         self.k = 1.0 / self.mpu
+        self.rotulos = {}   # id do objeto -> rótulo do Arara (a coluna "receptor" do CSV do Jifto)
 
     def malha(self, v, f, nome):
         G = self.R.Geometry
@@ -204,6 +205,7 @@ class Modelo:
         for i, (v, f, rot) in enumerate(malhas):
             ids.setdefault(rot, []).append(str(self.malha(v, f, "arara_%s_%d" % (rot, i))))
         self.doc.Views.Redraw()
+        self.rotulos.update({i: rot for rot, lista in ids.items() for i in lista})
         return ids
 
     def caixa(self, x0, y0, z0, x1, y1, z1, nome):
@@ -300,8 +302,9 @@ class Rodada:
         escrever("caso %d/%d: %s" % (self.i + 1, len(self.fila), nome))
         self.atual = {"caso": nome, "parametros": p}
         self._limpar_jifto()
+        self.m.rotulos = {}
         modulo, tipo, opcoes = (self._montar_aij(p) if caso == "aij" else self._montar_sala(caso, p))
-        self.atual.update({"modulo": modulo, "tipo": tipo, "opcoes": opcoes})
+        self.atual.update({"modulo": modulo, "tipo": tipo, "opcoes": opcoes, "rotulos_por_receptor": self.m.rotulos})
         self.t0 = time.time()
         r = self.j("jifto_run", module=modulo, kind=tipo)
         self.job = r["job_id"]

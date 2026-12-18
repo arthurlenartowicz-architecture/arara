@@ -55,6 +55,23 @@ def ler_jifto_csv(caminho: Path):
     return np.array(xyz).reshape(-1, 3), np.array(val), linhas[0][iv]
 
 
+def rotulos_jifto(caminho_csv: Path, n: int):
+    """Rótulo do Arara de cada ponto do Jifto, pela coluna receptor e o mapa id → rótulo do resumo."""
+    resumo = caminho_csv.with_name(caminho_csv.name.replace("_pontos.csv", "_resumo.json"))
+    mapa = {}
+    if resumo.is_file():
+        mapa = json.loads(resumo.read_text(encoding="utf-8")).get("rotulos_por_receptor") or {}
+    if not mapa:
+        return None
+    with open(caminho_csv, newline="", encoding="utf-8") as arq:
+        r = [mapa.get(x.get("receptor", ""), "") for x in csv.DictReader(arq)]
+    return np.array(r) if len(r) == n else None
+
+
+# rótulo do ponto do Jifto -> rótulos do Arara com que ele pode ser casado
+EQUIVALENTES = {"fachada": {"fachada", "vidro"}, "plano": {"piso", "plano"}}
+
+
 def ler_arara_csv(caminho: Path):
     with open(caminho, newline="", encoding="utf-8") as arq:
         r = list(csv.DictReader(arq))
@@ -162,7 +179,8 @@ def casar(xyz_j, xyz_a):
 def comparar_salas(pasta: Path, destino: Path, linhas_md: list[str]):
     pares = []
     tabela = ["## Caso 2: sala simples, ponto a ponto", "",
-              "Pares = pontos do Jifto com um sensor do Arara a até 0,6 m. Diferença = Jifto − Arara.", "",
+              ("Pares = pontos do Jifto com um sensor do Arara da mesma superfície a até 0,6 m. "
+               "Diferença = Jifto − Arara."), "",
               "| Caso | Grandeza | Superfície | Pares | Média Jifto | Média Arara | Diferença média | Erro médio absoluto | Correlação |",
               "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
     graficos = []
@@ -178,7 +196,16 @@ def comparar_salas(pasta: Path, destino: Path, linhas_md: list[str]):
                 continue
             fora = np.array([not casos.dentro_do_bloco(x, y) or casos.CASOS_SALA[variante] is False
                              for x, y, _ in xyz_j])
+            rot_j = rotulos_jifto(cj, len(xyz_j))
             idx, dist = casar(xyz_j, xyz_a)
+            if rot_j is not None:   # casa só com sensores da mesma superfície (fachada com fachada...)
+                for r in set(rot_j.tolist()):
+                    mj = rot_j == r
+                    ma = np.isin(rot_a, list(EQUIVALENTES.get(r, {r})))
+                    if mj.any() and ma.any():
+                        i_a = np.nonzero(ma)[0]
+                        ii, dd = casar(xyz_j[mj], xyz_a[ma])
+                        idx[mj], dist[mj] = i_a[ii], dd
             ok = (dist <= TOL_PAR) & fora
             for rot in sorted(set(rot_a[idx[ok]])):
                 m = ok & (rot_a[idx] == rot)
