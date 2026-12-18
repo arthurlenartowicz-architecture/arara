@@ -396,6 +396,7 @@ class Rodada:
         escrever("fim em %.0f s. Agora rode: .venv\\Scripts\\python.exe %s" %
                  (self.info["total_s"], os.path.join(AQUI, "comparar.py")))
         self.fase = "fim"
+        self.j.registro.close()
         return False
 
     def _fim(self):
