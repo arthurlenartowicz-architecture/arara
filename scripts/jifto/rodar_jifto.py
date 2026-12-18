@@ -53,6 +53,7 @@ CASOS = [
     ("sala_B_utci", "sala_B", {"tipo": "utci"}),
 ]
 VENTO_ENTRADA = 5.0          # m/s (o resultado é normalizado; o valor só muda a escala)
+MEDIA_DA_RAPIDEZ = False     # wind.toggle.average (ver _montar_aij)
 SUAVIZACAO_VENTO = 0         # % (o padrão do Jifto é 25: média espacial só para a imagem ficar limpa)
 ESPERA_MAX = 4 * 3600        # s por caso
 UTCI_DATA = {"mes": 1, "dia": 15, "hora": 15}   # uma hora quente de verão; o Arara faz o ano inteiro
@@ -427,8 +428,11 @@ class Rodada:
             ("wind.toggle.velocity-speedup", False), ("wind.toggle.direction-comfort", False),
             ("wind.slider.direction", casos.DIRECAO_VENTO), ("wind.slider.velocity", VENTO_ENTRADA),
             ("wind.toggle.uniform-adaptive", p["adaptativa"]), ("wind.slider.resolution", p["resolucao"]),
-            ("wind.slider.smoothing", SUAVIZACAO_VENTO)])
-        opcoes.update(self.j.ler(["wind.slider.amr-steps", "wind.toggle.average", "wind.state.domain"]))
+            ("wind.slider.smoothing", SUAVIZACAO_VENTO),
+            # média do vetor velocidade (rajadas opostas se anulam), como o U e o V médios do ensaio e do Arara;
+            # ligado, o Jifto faz a média da rapidez (maior na esteira)
+            ("wind.toggle.average", MEDIA_DA_RAPIDEZ)])
+        opcoes.update(self.j.ler(["wind.slider.amr-steps", "wind.state.domain"]))
         return "wind", "velocity", opcoes
 
     def _montar_sala(self, variante, p):
