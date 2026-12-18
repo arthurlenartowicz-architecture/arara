@@ -1,21 +1,26 @@
-"""Roda os casos da comparação no Jifto, sozinho, pela API de scripts do próprio Jifto (1.5+).
+"""Roda os casos da comparação no Jifto (1.6 ou mais novo), pela API de scripts do próprio Jifto.
 
-Rodar DENTRO do Rhino 8 (Python 3), num arquivo NOVO e VAZIO, com o painel do Jifto aberto e a
-sessão do Jifto ativa:
+Rodar DENTRO do Rhino 8 (Python 3), num arquivo NOVO e VAZIO, com o Jifto carregado
+(comando jiftoTogglePanel se o painel não abriu):
     _-ScriptEditor _Run "C:\\Users\\PC\\Documents\\arara_framework\\scripts\\jifto\\rodar_jifto.py"
-(ou abra no Script Editor e aperte Run). O Rhino fica ocupado até o fim (de 30 min a algumas horas,
-conforme os casos escolhidos em CASOS abaixo).
 
-O que faz, para cada caso: cria a geometria de `casos.py` (a mesma que o `rodar_arara.py` usa),
-diz ao Jifto o que analisar, ajusta as opções, roda, cronometra e salva em
-resultados/jifto/<data-hora>/:
-  - <caso>_pontos.csv: todos os pontos da análise (x, y, z em metros e o valor)
-  - <caso>_resumo.json: legenda, estatísticas, resumo, tempo, opções usadas
-  - <caso>.png: imagem em planta com a legenda do Jifto
-  - registro.jsonl: cada chamada à API e a resposta (para achar erro)
+O Rhino NÃO fica travado: o script avança um passo por segundo (timer da interface) e escreve o
+andamento na linha de comando. Rodar o script de novo enquanto ele roda = parar.
 
-A API (jifto_status, jifto_geometry, jifto_analysis, jifto_settings, jifto_run, jifto_job,
-jifto_results, jifto_capture) é a que o Jifto documenta para scripts e agentes (jifto_help).
+O que faz:
+1. Se faltar clima no Jifto (casos das salas), importa o EPW de data/epw (Start > Climate = Local,
+   sem terreno, prédios nem árvores). O Jifto pergunta se pode ler a pasta do EPW: responda Yes.
+2. Para cada caso de CASOS: cria a geometria de `casos.py` (a mesma do `rodar_arara.py`), diz ao
+   Jifto o que analisar, ajusta as opções, roda o job, lê as estatísticas, exporta os pontos e salva
+   em resultados/jifto/<data-hora>/:
+     <caso>_pontos.csv  x, y, z (m), valor, receptor, lado
+     <caso>_resumo.json opções usadas (lidas de volta), estatísticas, tempo do job
+     <caso>.png         planta com a legenda do Jifto
+     registro.jsonl     cada chamada à API e a resposta
+   e apaga a geometria antes do próximo caso.
+
+API (Jifto 1.6): jifto_find (ações e papéis), jifto_get/jifto_set (opções), jifto_run (ação ou job),
+jifto_job, jifto_results, jifto_capture. Importar e exportar exigem chamada assíncrona (CallAsync).
 """
 import datetime
 import json
@@ -30,11 +35,11 @@ sys.path.insert(0, AQUI)
 import casos  # noqa: E402
 
 # ------------------------------------------------------------------ o que rodar
-# Comente as linhas que não quiser. Tempos aproximados ainda não medidos: veja o resumo depois.
+# Comente as linhas que não quiser.
 CASOS = [
-    ("aij_r1.0_uniforme", "aij", {"resolucao": 1.0, "grade": "uniform"}),
-    ("aij_r0.625_uniforme", "aij", {"resolucao": 0.625, "grade": "uniform"}),
-    ("aij_r0.625_adaptativa", "aij", {"resolucao": 0.625, "grade": "adaptive"}),
+    ("aij_r1.0_uniforme", "aij", {"resolucao": 1.0, "adaptativa": False}),
+    ("aij_r0.625_uniforme", "aij", {"resolucao": 0.625, "adaptativa": False}),
+    ("aij_r0.625_adaptativa", "aij", {"resolucao": 0.625, "adaptativa": True}),
     ("sala_A_horas_sol", "sala_A", {"tipo": "horas_sol"}),
     ("sala_A_radiacao", "sala_A", {"tipo": "radiacao"}),
     ("sala_A_df", "sala_A", {"tipo": "df"}),
@@ -48,9 +53,13 @@ CASOS = [
     ("sala_B_utci", "sala_B", {"tipo": "utci"}),
 ]
 VENTO_ENTRADA = 5.0          # m/s (o resultado é normalizado; o valor só muda a escala)
+SUAVIZACAO_VENTO = 0         # % (o padrão do Jifto é 25: média espacial só para a imagem ficar limpa)
 ESPERA_MAX = 4 * 3600        # s por caso
-UTCI_HORA = {"microclimate.UtciMonth": 1, "microclimate.UtciDay": 15, "microclimate.UtciHour": 15}
+UTCI_DATA = {"mes": 1, "dia": 15, "hora": 15}   # uma hora quente de verão; o Arara faz o ano inteiro
+UTCI_ANO = 2025              # ano de projeto do microclima (o padrão do Jifto, 2050, aquece o EPW)
+DOMINIO_UTCI = (-30.0, -25.0, 0.0, 30.0, 35.0, 30.0)   # caixa (m) em volta da sala e do bloco
 IGNORAR_GPU_OCUPADA = False  # True roda mesmo com outro programa na GPU (o tempo fica errado)
+INTERVALO = 1.0              # s entre passos
 
 
 # ------------------------------------------------------------------ API do Jifto
@@ -62,11 +71,14 @@ def _carregar_jifto():
         import System
         achados = [a for a in System.AppDomain.CurrentDomain.GetAssemblies() if a.GetName().Name == "jifto"]
         if not achados:
-            raise RuntimeError("O Jifto não está carregado neste Rhino (ou é anterior à 1.5). "
-                               "Abra o painel com jiftoTogglePanel e rode de novo.")
+            raise RuntimeError("O Jifto não está carregado neste Rhino. Abra o painel com jiftoTogglePanel.")
         clr.AddReference(achados[0].Location)
     from jifto.Agents import JiftoAgentApi
     return JiftoAgentApi
+
+
+class ErroJifto(RuntimeError):
+    pass
 
 
 class Jifto:
@@ -74,280 +86,456 @@ class Jifto:
         self.api = _carregar_jifto()
         self.registro = open(os.path.join(pasta, "registro.jsonl"), "a", encoding="utf-8")
 
+    def _anotar(self, ferramenta, args, resposta, t0):
+        self.registro.write(json.dumps({"t": round(time.time() - t0, 3), "ferramenta": ferramenta, "args": args,
+                                        "resposta": resposta}, ensure_ascii=False) + "\n")
+        self.registro.flush()
+
     def __call__(self, ferramenta, **args):
         t0 = time.time()
         resposta = json.loads(self.api.Call(ferramenta, json.dumps(args)))
-        self.registro.write(json.dumps({"t": round(time.time() - t0, 3), "ferramenta": ferramenta,
-                                        "args": args, "resposta": resposta}, ensure_ascii=False) + "\n")
-        self.registro.flush()
+        self._anotar(ferramenta, args, resposta, t0)
         if resposta.get("ok") is False:
-            raise RuntimeError("%s: %s %s" % (ferramenta, resposta.get("error"), resposta.get("fix", "")))
+            raise ErroJifto("%s: %s %s" % (ferramenta, resposta.get("error"), resposta.get("fix", "")))
         return resposta
+
+    def acao(self, acao, **parametros):
+        return self("jifto_run", action=acao, parameters=parametros) if parametros else self("jifto_run", action=acao)
+
+    def acao_async(self, acao, **parametros):
+        """Ações que o Jifto só aceita assíncronas (importar, exportar). Devolve a Task do .NET."""
+        args = {"action": acao, "parameters": parametros}
+        self._anotar("jifto_run (async)", args, None, time.time())
+        return self.api.CallAsync("jifto_run", json.dumps(args))
+
+    def ajustar(self, pares):
+        """[(id, valor), ...] um a um, na ordem dada (um limite pode depender do anterior, como o último
+        dia do mês); devolve {id: valor lido de volta} e, em "_recusados", o que o Jifto não aceitou."""
+        recusados = {}
+        for i, v in pares:
+            try:
+                self("jifto_set", set=[{"id": i, "value": v}])
+            except ErroJifto as e:
+                recusados[i] = "%r: %s" % (v, e)
+        lidos = self.ler([i for i, _ in pares])
+        if recusados:
+            lidos["_recusados"] = recusados
+            escrever("  opções recusadas: %s" % recusados)
+        return lidos
+
+    def ler(self, ids):
+        r = self("jifto_get", get=list(ids))["settings"]
+        return {k: (v.get("label") or v.get("value")) if isinstance(v, dict) else v for k, v in r.items()}
 
 
 # ------------------------------------------------------------------ utilidades
+def escrever(msg):
+    import Rhino
+    Rhino.RhinoApp.WriteLine("[arara×jifto] " + msg)
+
+
 def gpu_ocupada():
-    """Processos (fora o Rhino) usando a GPU, pelo nvidia-smi; [] se não der para saber."""
+    """Processos (fora o Rhino) usando a GPU para cálculo, pelo nvidia-smi; [] se não der para saber."""
     try:
         saida = subprocess.run(["nvidia-smi", "--query-compute-apps=pid,process_name,used_memory",
                                 "--format=csv,noheader"], capture_output=True, text=True, timeout=20).stdout
     except Exception:
         return []
-    return [l.strip() for l in saida.splitlines() if l.strip() and "rhino" not in l.lower()]
-
-
-def achar_csv(resposta):
-    """Caminho do arquivo de pontos na resposta de jifto_results (procura em qualquer campo)."""
-    if isinstance(resposta, dict):
-        for v in resposta.values():
-            c = achar_csv(v)
-            if c:
-                return c
-    elif isinstance(resposta, list):
-        for v in resposta:
-            c = achar_csv(v)
-            if c:
-                return c
-    elif isinstance(resposta, str) and resposta.lower().endswith((".csv", ".json")) and os.path.isfile(resposta):
-        return resposta
-    return None
+    return [l.strip() for l in saida.splitlines()
+            if l.strip() and "python" in l.lower()]   # o que importa aqui: o Arara/XLB rodando
 
 
 def converter_csv(origem, destino, m_por_unidade):
-    """Copia o CSV de pontos do Jifto passando x, y, z para metros (o resto igual)."""
+    """CSV do Jifto (Receiver, Side, X, Y, Z, valor) → x, y, z em metros, valor, receptor, lado."""
     import csv
     with open(origem, newline="", encoding="utf-8-sig") as a, open(destino, "w", newline="", encoding="utf-8") as b:
         leitor, escritor = csv.reader(a), csv.writer(b)
         cab = next(leitor)
-        escritor.writerow(cab)
-        idx = [i for i, n in enumerate(cab) if n.strip().lower() in ("x", "y", "z")]
+        nomes = [c.strip().lower() for c in cab]
+        ix = [i for i, n in enumerate(nomes) if n.startswith(("x ", "x(")) or n == "x"][0]
+        iy, iz = ix + 1, ix + 2
+        iv = iz + 1
+        escritor.writerow(["x", "y", "z", "valor", "receptor", "lado"])
         for linha in leitor:
-            for i in idx:
-                try:
-                    linha[i] = repr(float(linha[i]) * m_por_unidade)
-                except ValueError:
-                    pass
-            escritor.writerow(linha)
+            try:
+                escritor.writerow([repr(float(linha[ix]) * m_por_unidade), repr(float(linha[iy]) * m_por_unidade),
+                                   repr(float(linha[iz]) * m_por_unidade), linha[iv],
+                                   linha[0] if ix > 0 else "", linha[1] if ix > 1 else ""])
+            except (ValueError, IndexError):
+                continue
+    return cab[iv] if len(cab) > iv else "valor"
 
 
-class Execucao:
-    def __init__(self, pasta):
-        self.pasta = pasta
-        self.j = Jifto(pasta)
-        st = self.j("jifto_status")
-        if not st.get("ready", False):
-            raise RuntimeError("O Jifto não está pronto: %s" % json.dumps(st.get("not_ready", st), ensure_ascii=False))
-        doc = st["document"]
-        if doc.get("objects", 0):
-            raise RuntimeError("Abra um arquivo NOVO e vazio no Rhino: este script cria e apaga geometria.")
-        self.mpu = float(doc["metres_per_unit"])   # metros por unidade do modelo
-        self.k = 1.0 / self.mpu                    # unidades do modelo por metro
-        self.status_inicial = st
+def versao_jifto():
+    import Rhino
+    try:
+        pid = Rhino.PlugIns.PlugIn.IdFromName("jifto")
+        return str(Rhino.PlugIns.PlugIn.GetPlugInInfo(pid).Version)
+    except Exception:
+        return None
 
-    def u(self, xyz):
-        return [c * self.k for c in xyz]
 
-    def criar(self, malhas, camada):
-        """Cria as malhas (metros) como objetos do Rhino; {rotulo: [ids]}."""
-        itens = []
-        for i, (v, f, rot) in enumerate(malhas):
-            itens.append({"kind": "mesh", "vertices": [self.u(p) for p in v], "faces": f,
-                          "name": "%s_%d" % (rot, i), "layer": "arara_jifto::%s::%s" % (camada, rot)})
-        criados = self.j("jifto_geometry", action="add", items=itens)["created"]
+# ------------------------------------------------------------------ geometria no Rhino
+class Modelo:
+    def __init__(self, doc):
+        import Rhino
+        self.R = Rhino
+        self.doc = doc
+        self.mpu = Rhino.RhinoMath.UnitScale(doc.ModelUnitSystem, Rhino.UnitSystem.Meters)
+        self.k = 1.0 / self.mpu
+
+    def malha(self, v, f, nome):
+        G = self.R.Geometry
+        m = G.Mesh()
+        for p in v:
+            m.Vertices.Add(p[0] * self.k, p[1] * self.k, p[2] * self.k)
+        for t in f:
+            m.Faces.AddFace(*t)
+        m.Normals.ComputeNormals()
+        m.Compact()
+        a = self.R.DocObjects.ObjectAttributes()
+        a.Name = nome
+        return self.doc.Objects.AddMesh(m, a)
+
+    def criar(self, malhas):
+        """{rotulo: [ids]} a partir de [(vertices, faces, rotulo)] em metros."""
         ids = {}
-        for item, c in zip(itens, criados):
-            ids.setdefault(item["name"].rsplit("_", 1)[0], []).append(c["id"])
+        for i, (v, f, rot) in enumerate(malhas):
+            ids.setdefault(rot, []).append(str(self.malha(v, f, "arara_%s_%d" % (rot, i))))
+        self.doc.Views.Redraw()
         return ids
 
+    def caixa(self, x0, y0, z0, x1, y1, z1, nome):
+        G = self.R.Geometry
+        bb = G.BoundingBox(x0 * self.k, y0 * self.k, z0 * self.k, x1 * self.k, y1 * self.k, z1 * self.k)
+        a = self.R.DocObjects.ObjectAttributes()
+        a.Name = nome
+        return str(self.doc.Objects.AddBrep(G.Box(bb).ToBrep(), a))
+
     def apagar(self, ids):
-        todos = [i for lista in ids.values() for i in lista]
-        for modulo in ("sunlight", "daylight", "wind", "microclimate"):
-            try:
-                self.j("jifto_analysis", module=modulo, clear="both")
-            except RuntimeError:
-                pass
-        if todos:
-            self.j("jifto_geometry", action="delete", ids=todos)
+        import System
+        for i in ids:
+            self.doc.Objects.Delete(System.Guid(i), True)
+        self.doc.Views.Redraw()
 
-    def ajustar(self, opcoes):
-        """Muda as opções e devolve como ficaram (o Jifto valida e lê de volta)."""
-        return self.j("jifto_settings", set=opcoes)
 
-    def rodar(self, nome, modulo, tipo, opcoes_usadas):
-        t0 = time.time()
-        r = self.j("jifto_run", module=modulo, kind=tipo, wait_seconds=600)
-        job = r.get("job_id") or (r.get("job") or {}).get("job_id")
-        estado = r
-        while _estado(estado) not in ("done", "failed", "cancelled"):
-            if time.time() - t0 > ESPERA_MAX:
-                self.j("jifto_job", job_id=job, cancel=True)
+# ------------------------------------------------------------------ a rodada
+LIMPEZA = ["sunlight.geometry.analysis-meshes.clear", "sunlight.geometry.context-meshes.clear",
+           "daylight.selection.interior-analysis.clear", "daylight.selection.facade-analysis.clear",
+           "daylight.selection.context.clear", "wind.domain.clear"]
+
+
+class Rodada:
+    def __init__(self, doc, pasta, lista):
+        self.pasta = pasta
+        self.j = Jifto(pasta)
+        self.m = Modelo(doc)
+        self.fila = list(lista)
+        self.i = 0
+        self.fase = "clima" if any(c != "aij" for _, c, _ in self.fila) else "preparar"
+        self.ids = []
+        self.atual = None
+        self.info = {"inicio": datetime.datetime.now().isoformat(timespec="seconds"), "versao_jifto": versao_jifto(),
+                     "metros_por_unidade": self.m.mpu, "casos": {}}
+        self.t_inicio = time.time()
+        self.pasta_exp = self.j("jifto_find").get("export_folder") or pasta
+
+    # ---------------------------------------------------------- passos
+    def passo(self):
+        """Avança um pouco; False quando acabou."""
+        try:
+            return getattr(self, "_" + self.fase)()
+        except Exception as e:   # um caso que falha não para os outros
+            if self.fase in ("clima",):
+                escrever("ERRO no clima: %s" % e)
+                self.fase = "fim"
+                return False
+            self._falhou(str(e))
+            return self.fase != "fim"
+
+    def _clima(self):
+        st = self.j.ler(["start.state.project-setup-complete", "start.state.climate-data-requested"])
+        if st.get("start.state.project-setup-complete") and st.get("start.state.climate-data-requested"):
+            escrever("clima já carregado no Jifto")
+            self.fase = "preparar"
+            return True
+        _, _, rotulo, epw = casos.local_do_epw()
+        if not epw:
+            raise RuntimeError("não achei EPW em data/epw")
+        escrever("importando o clima %s (o Jifto vai pedir para ler a pasta: Yes)" % os.path.basename(epw))
+        self.j.ajustar([("start.import.climate", 2), ("start.import.terrain", 0), ("start.import.buildings", 0),
+                        ("start.import.trees", 0), ("start.import.point-clouds", 0)])
+        self.j.acao("start.import.climate-file", path=epw)
+        self.tarefa = self.j.acao_async("start.actions.set-up-project")
+        self.fase = "clima_esperar"
+        return True
+
+    def _clima_esperar(self):
+        if not self.tarefa.IsCompleted:
+            return True
+        r = json.loads(self.tarefa.Result)
+        if r.get("ok") is False:
+            raise RuntimeError(r.get("error"))
+        self.job = r.get("job_id")
+        self.fase = "clima_job"
+        return True
+
+    def _clima_job(self):
+        r = self.j("jifto_job", job_id=self.job)
+        if r["state"] == "running":
+            return True
+        if r["state"] != "done":
+            raise RuntimeError("importação: %s" % r.get("error"))
+        sitio = self.j("jifto_find")["status"].get("site")
+        self.info["local"] = sitio
+        escrever("clima importado: %s" % json.dumps(sitio, ensure_ascii=False))
+        self.fase = "preparar"
+        return True
+
+    def _preparar(self):
+        if self.i >= len(self.fila):
+            return self._terminar()
+        nome, caso, p = self.fila[self.i]
+        escrever("caso %d/%d: %s" % (self.i + 1, len(self.fila), nome))
+        self.atual = {"caso": nome, "parametros": p}
+        self._limpar_jifto()
+        modulo, tipo, opcoes = (self._montar_aij(p) if caso == "aij" else self._montar_sala(caso, p))
+        self.atual.update({"modulo": modulo, "tipo": tipo, "opcoes": opcoes})
+        self.t0 = time.time()
+        r = self.j("jifto_run", module=modulo, kind=tipo)
+        self.job = r["job_id"]
+        self.fase = "rodando"
+        return True
+
+    def _rodando(self):
+        r = self.j("jifto_job", job_id=self.job)
+        if r["state"] == "running":
+            if time.time() - self.t0 > ESPERA_MAX:
+                self.j("jifto_job", job_id=self.job, cancel=True)
                 raise RuntimeError("passou de %d s; cancelado" % ESPERA_MAX)
-            estado = self.j("jifto_job", job_id=job, wait_seconds=600)
-        parede = time.time() - t0
-        st = _estado(estado)
-        if st != "done":
-            raise RuntimeError("o job terminou como %s: %s" % (st, json.dumps(estado, ensure_ascii=False)[:500]))
-        res = self.j("jifto_results", module=modulo, points=True)
-        csv = achar_csv(res)
-        if csv:
-            converter_csv(csv, os.path.join(self.pasta, nome + "_pontos.csv"), self.mpu)
+            return True
+        self.atual["job"] = r
+        self.atual["tempo_parede_s"] = round(time.time() - self.t0, 1)
+        if r["state"] != "done":
+            raise RuntimeError("o job terminou como %s: %s" % (r["state"], r.get("error")))
+        self.atual["tempo_job_s"] = r.get("elapsed_seconds")
+        self.atual["resultados"] = self.j("jifto_results", module=self.atual["modulo"])
         try:
-            img = self.j("jifto_capture", view="top", overlay=True)
-            png = achar_png(img)
-            if png:
-                shutil.copy(png, os.path.join(self.pasta, nome + ".png"))
-        except RuntimeError as e:
-            print("  (sem imagem: %s)" % e)
-        resumo = {"caso": nome, "modulo": modulo, "tipo": tipo, "tempo_parede_s": round(parede, 2),
-                  "job": estado, "resultados": res, "opcoes": opcoes_usadas,
-                  "metros_por_unidade": self.mpu, "pontos_csv": bool(csv)}
-        with open(os.path.join(self.pasta, nome + "_resumo.json"), "w", encoding="utf-8") as arq:
-            json.dump(resumo, arq, ensure_ascii=False, indent=1)
-        print("  %s: %.1f s, pontos %s" % (nome, parede, "ok" if csv else "NÃO salvos"))
-        return resumo
+            png = self.j("jifto_capture", view="top").get("file")
+            if png and os.path.isfile(png):
+                shutil.copy(png, os.path.join(self.pasta, self.atual["caso"] + ".png"))
+        except ErroJifto as e:
+            escrever("  (sem imagem: %s)" % e)
+        # exporta na pasta do próprio Jifto (fora dela ele pede confirmação) e depois copia
+        self.csv_jifto = os.path.join(self.pasta_exp, "arara_%s.csv" % self.atual["caso"])
+        if os.path.isfile(self.csv_jifto):
+            os.remove(self.csv_jifto)
+        self.tarefa = self.j.acao_async("export.results", path=self.csv_jifto, format="csv")
+        self.fase = "exportando"
+        return True
 
-    # -------------------------------------------------------------- casos
-    def caso_aij(self, nome, p):
-        ids = self.criar(casos.predio_aij(), "aij")
+    def _exportando(self):
+        if not self.tarefa.IsCompleted:
+            return True
+        r = json.loads(self.tarefa.Result)
+        if r.get("ok") is False:
+            raise RuntimeError("exportar: %s" % r.get("error"))
+        self.job_exp = r.get("job_id")
+        self.fase = "exportando_job"
+        return True
+
+    def _exportando_job(self):
+        if self.job_exp:
+            r = self.j("jifto_job", job_id=self.job_exp)
+            if r["state"] == "running":
+                return True
+            if r["state"] != "done":
+                raise RuntimeError("exportar: %s" % r.get("error"))
+            arq = (r.get("result") or {}).get("file") or self.csv_jifto
+        else:
+            arq = self.csv_jifto
+        nome = self.atual["caso"]
+        self.atual["coluna_valor"] = converter_csv(arq, os.path.join(self.pasta, nome + "_pontos.csv"), self.m.mpu)
+        self.atual["metros_por_unidade"] = self.m.mpu
+        with open(os.path.join(self.pasta, nome + "_resumo.json"), "w", encoding="utf-8") as f:
+            json.dump(self.atual, f, ensure_ascii=False, indent=1)
+        self.info["casos"][nome] = {"ok": True, "tempo_parede_s": self.atual.get("tempo_job_s"),
+                                    "tempo_ate_o_fim_s": self.atual["tempo_parede_s"]}
+        escrever("  %s: job %.1f s, %s pontos" % (nome, self.atual.get("tempo_job_s") or -1,
+                                                  self.atual["resultados"].get("point_count")))
+        self._proximo()
+        return True
+
+    def _falhou(self, erro):
+        nome = self.fila[self.i][0] if self.i < len(self.fila) else "?"
+        escrever("  ERRO em %s: %s" % (nome, erro))
+        self.info["casos"][nome] = {"ok": False, "erro": erro}
+        if self.atual:
+            self.atual["erro"] = erro
+            with open(os.path.join(self.pasta, nome + "_resumo.json"), "w", encoding="utf-8") as f:
+                json.dump(self.atual, f, ensure_ascii=False, indent=1, default=str)
+        self._proximo()
+
+    def _proximo(self):
         try:
-            d = casos.DOMINIO_AIJ
-            self.j("jifto_analysis", module="wind", context=ids["contexto"],
-                   domain={"center": self.u(d["centro"]), "radius": d["raio"] * self.k,
-                           "height": d["altura"] * self.k})
-            usadas = self.ajustar({"wind.Mode": "velocity", "wind.Display": "velocity",
-                                   "wind.AnalysisMeshRotation": casos.DIRECAO_VENTO,
-                                   "wind.InletVelocity": VENTO_ENTRADA, "wind.Resolution": p["resolucao"],
-                                   "wind.Grid": p["grade"]})
-            return self.rodar(nome, "wind", "velocity", usadas)
-        finally:
-            self.apagar(ids)
+            self._limpar_jifto()
+        except Exception:
+            pass
+        self.m.apagar(self.ids)
+        self.ids = []
+        self.i += 1
+        self.fase = "preparar"
+        self._salvar()
 
-    def caso_sala(self, nome, variante, p):
-        malhas = casos.sala(casos.CASOS_SALA[variante])
-        sem_vidro = [m for m in malhas if m[2] != "vidro"]   # no Jifto a janela fica como vão aberto
-        ids = self.criar(sem_vidro, variante)
+    def _terminar(self):
+        self.info["total_s"] = round(time.time() - self.t_inicio, 1)
+        self._salvar()
+        with open(os.path.join(casos.RAIZ, "resultados", "jifto", "ultimo.txt"), "w", encoding="utf-8") as f:
+            f.write(self.pasta)
+        escrever("fim em %.0f s. Agora rode: .venv\\Scripts\\python.exe %s" %
+                 (self.info["total_s"], os.path.join(AQUI, "comparar.py")))
+        self.fase = "fim"
+        return False
+
+    def _fim(self):
+        return False
+
+    def _salvar(self):
+        with open(os.path.join(self.pasta, "execucao.json"), "w", encoding="utf-8") as f:
+            json.dump(self.info, f, ensure_ascii=False, indent=1, default=str)
+
+    def _limpar_jifto(self):
+        for a in LIMPEZA:
+            try:
+                self.j.acao(a)
+            except ErroJifto:
+                pass
+
+    # ---------------------------------------------------------- casos
+    def _dominio(self, x0, y0, z0, x1, y1, z1):
+        """Caixa do domínio do vento/microclima: o Jifto copia a caixa e a caixa pode sair do modelo."""
+        cx = self.m.caixa(x0, y0, z0, x1, y1, z1, "arara_dominio")
+        self.j.acao("wind.domain.replace", domain=cx)
+        self.m.apagar([cx])
+
+    def _montar_aij(self, p):
+        ids = self.m.criar(casos.predio_aij())
+        self.ids += [i for lista in ids.values() for i in lista]
+        c, r, h = casos.DOMINIO_AIJ["centro"], casos.DOMINIO_AIJ["raio"], casos.DOMINIO_AIJ["altura"]
+        self._dominio(c[0] - r, c[1] - r, c[2], c[0] + r, c[1] + r, c[2] + h)
+        opcoes = self.j.ajustar([
+            ("wind.toggle.velocity-speedup", False), ("wind.toggle.direction-comfort", False),
+            ("wind.slider.direction", casos.DIRECAO_VENTO), ("wind.slider.velocity", VENTO_ENTRADA),
+            ("wind.toggle.uniform-adaptive", p["adaptativa"]), ("wind.slider.resolution", p["resolucao"]),
+            ("wind.slider.smoothing", SUAVIZACAO_VENTO)])
+        opcoes.update(self.j.ler(["wind.slider.amr-steps", "wind.toggle.average", "wind.state.domain"]))
+        return "wind", "velocity", opcoes
+
+    def _montar_sala(self, variante, p):
         tipo = p["tipo"]
-        try:
-            contexto = ids.get("contexto", [])
-            envoltoria = ids["fachada"] + ids["piso"] + ids["cobertura"]
-            if tipo in ("horas_sol", "radiacao"):
-                self.j("jifto_analysis", module="sunlight",
-                       analysis=ids["fachada"] + ids["cobertura"] + ids["entorno"], context=contexto)
-                ajustes = {"sunlight.Period": "season", "sunlight.SeasonStartMonth": 1, "sunlight.SeasonStartDay": 1,
-                           "sunlight.EndMonth": 12, "sunlight.EndDay": 31, "sunlight.Resolution": casos.GRADE_EXTERNA,
-                           "sunlight.TemporalResolution": 60,
-                           # horas de sol geométricas (como o Arara) × radiação com o clima do lugar
-                           "sunlight.Sky": "sunny" if tipo == "horas_sol" else "historical"}
-                usadas = self.ajustar(ajustes)
-                return self.rodar(nome, "sunlight", "season" if tipo == "horas_sol" else "season_energy", usadas)
-            if tipo in ("df", "da"):
-                plano = self.criar([casos.plano_trabalho()], variante)["plano"]
-                ids["plano"] = plano
-                self.j("jifto_analysis", module="daylight", analysis=plano,
-                       context=envoltoria + ids["entorno"] + contexto)
-                ajustes = {"daylight.Metric": "df" if tipo == "df" else "sda",
-                           "daylight.Resolution": casos.GRADE_INTERNA}
-                if tipo == "da":   # os mesmos do Arara: DA300, horas ocupadas 8–18 h
-                    ajustes.update({"daylight.SdaTargetIlluminance": 300, "daylight.SdaTargetTime": 50,
-                                    "daylight.SdaStartHour": 8, "daylight.SdaEndHour": 18})
-                antes = self.j("jifto_settings", get=["daylight.Bounces", "daylight.InteriorSamples"])["settings"]
-                amostras = antes.get("daylight.InteriorSamples", {})
-                if "max" in amostras:
-                    ajustes["daylight.InteriorSamples"] = amostras["max"]   # Final (16 384 amostras/ponto)
-                reflexoes_padrao = antes.get("daylight.Bounces", {}).get("value")
-                if "reflexoes" in p:
-                    ajustes["daylight.Bounces"] = p["reflexoes"]
-                usadas = self.ajustar(ajustes)
-                try:
-                    return self.rodar(nome, "daylight", tipo if tipo == "df" else "sda", usadas)
-                finally:
-                    if "reflexoes" in p and reflexoes_padrao is not None:
-                        self.ajustar({"daylight.Bounces": reflexoes_padrao})
-            if tipo == "utci":
-                self.j("jifto_analysis", module="microclimate", context=envoltoria + contexto,
-                       domain={"center": self.u([0.0, 5.0, 0.0]), "radius": 30.0 * self.k, "height": 30.0 * self.k})
-                ajustes = dict(UTCI_HORA)
-                ajustes.update({"microclimate.AnalysisMeshRotation": casos.DIRECAO_VENTO,
-                                "microclimate.Resolution": 1.0})
-                usadas = self.ajustar(ajustes)
-                return self.rodar(nome, "microclimate", "utci", usadas)
-            raise ValueError("tipo desconhecido: %s" % tipo)
-        finally:
-            self.apagar(ids)
+        malhas = casos.sala(casos.CASOS_SALA[variante])
+        # no Jifto a janela fica como vão aberto (o Arara usa vidro com τ = 1 para ficar igual)
+        ids = self.m.criar([m for m in malhas if m[2] != "vidro"])
+        self.ids += [i for lista in ids.values() for i in lista]
+        contexto = ids.get("contexto", [])
+        envoltoria = ids["fachada"] + ids["piso"] + ids["cobertura"]
+        if tipo in ("horas_sol", "radiacao"):
+            self.j.acao("sunlight.geometry.analysis-meshes.add", objects=ids["fachada"] + ids["cobertura"] + ids["entorno"])
+            if contexto:
+                self.j.acao("sunlight.geometry.context-meshes.add", objects=contexto)
+            energia = tipo == "radiacao"
+            opcoes = self.j.ajustar([
+                ("sunlight.mode.shadow-study", False), ("sunlight.mode.analysis", True),
+                ("sunlight.mode.day-season", True), ("sunlight.mode.energy", energia),
+                ("sunlight.datetime.start-month", 1), ("sunlight.datetime.start-day", 1),
+                ("sunlight.datetime.end-month", 12), ("sunlight.datetime.end-day", 31),
+                ("sunlight.datetime.hours", 0), ("sunlight.settings.end-hour", 23),
+                # horas de sol: céu limpo (geometria, como o Arara); radiação: o clima do EPW
+                ("sunlight.appearance.sky-condition", 3 if energia else 0),
+                ("sunlight.advanced.resolution", casos.GRADE_EXTERNA),
+                ("sunlight.advanced.temporal-resolution", 60), ("sunlight.advanced.sides", False)])
+            return "sunlight", ("season_energy" if energia else "season"), opcoes
+        if tipo in ("df", "da"):
+            plano = self.m.criar([casos.plano_trabalho()])["plano"]
+            self.ids += plano
+            self.j.acao("daylight.selection.interior-analysis.add", objects=plano)
+            self.j.acao("daylight.selection.context.add", objects=envoltoria + ids["entorno"] + contexto)
+            pares = [("daylight.scope", 1), ("daylight.interior.metric", 0 if tipo == "df" else 1),
+                     ("daylight.advanced.resolution", casos.GRADE_INTERNA),
+                     ("daylight.slider.interior-samples", 16384),
+                     ("daylight.settings.bounces", p.get("reflexoes", 12))]
+            if tipo == "da":   # os mesmos do Arara: DA300, horas ocupadas 8–18 h
+                pares += [("daylight.settings.sda-target-illuminance", 300), ("daylight.settings.sda-target-time", 50),
+                          ("daylight.settings.sda-hours", 8), ("daylight.settings.sda-end-hour", 18),
+                          ("daylight.advanced.temporal-resolution", 60)]
+            opcoes = self.j.ajustar(pares)
+            opcoes.update(self.j.ler(["daylight.advanced.ground-reflectance", "daylight.advanced.wall-offset"]))
+            return "daylight", ("df" if tipo == "df" else "sda"), opcoes
+        if tipo == "utci":
+            self._dominio(*DOMINIO_UTCI)
+            opcoes = self.j.ajustar([
+                ("microclimate.settings.design-year", UTCI_ANO), ("microclimate.dropdown.sky", 3),
+                ("microclimate.slider.month", UTCI_DATA["mes"]), ("microclimate.slider.day", UTCI_DATA["dia"]),
+                ("microclimate.slider.hour", UTCI_DATA["hora"])])
+            try:
+                self.j.acao("microclimate.slider.resolution", value=1.0)
+            except ErroJifto as e:
+                escrever("  (resolução do microclima: %s)" % e)
+            opcoes.update(self.j.ler(["microclimate.slider.air-temp", "microclimate.slider.humidity",
+                                      "microclimate.slider.dni", "microclimate.slider.dhi", "wind.slider.velocity",
+                                      "wind.slider.direction", "wind.slider.resolution", "wind.state.domain"]))
+            return "microclimate", "utci", opcoes
+        raise ValueError("tipo desconhecido: %s" % tipo)
 
 
-def _estado(r):
-    """running, done, failed ou cancelled, onde quer que venha na resposta (jifto_run ou jifto_job)."""
-    for chave in ("state", "status"):
-        v = r.get(chave)
-        if isinstance(v, str):
-            return v
-    for chave in ("job", "result"):
-        if isinstance(r.get(chave), dict):
-            v = _estado(r[chave])
-            if v:
-                return v
-    return None
+# ------------------------------------------------------------------ início
+def iniciar(lista=None, intervalo=INTERVALO):
+    """Começa a rodada em segundo plano (timer da interface). Devolve a Rodada."""
+    import Rhino
+    import scriptcontext as sc
+    import Eto.Forms
 
-
-def achar_png(resposta):
-    if isinstance(resposta, dict):
-        for v in resposta.values():
-            c = achar_png(v)
-            if c:
-                return c
-    elif isinstance(resposta, list):
-        for v in resposta:
-            c = achar_png(v)
-            if c:
-                return c
-    elif isinstance(resposta, str) and resposta.lower().endswith(".png") and os.path.isfile(resposta):
-        return resposta
-    return None
-
-
-def main():
+    anterior = sc.sticky.get("arara_jifto")
+    if anterior is not None:
+        anterior["timer"].Stop()
+        sc.sticky.pop("arara_jifto", None)
+        escrever("rodada anterior parada")
+        return None
     ocupada = gpu_ocupada()
     if ocupada and not IGNORAR_GPU_OCUPADA:
-        print("A GPU está sendo usada por outro programa; os tempos sairiam errados. Pare-o ou ponha "
-              "IGNORAR_GPU_OCUPADA = True:\n  " + "\n  ".join(ocupada))
-        return
+        escrever("A GPU está sendo usada por outro programa; os tempos sairiam errados. Pare-o ou ponha "
+                 "IGNORAR_GPU_OCUPADA = True: " + "; ".join(ocupada))
+        return None
+    doc = Rhino.RhinoDoc.ActiveDoc
+    if doc.Objects.Count:
+        escrever("Abra um arquivo NOVO e vazio no Rhino: este script cria e apaga geometria.")
+        return None
+    if doc.ModelUnitSystem != Rhino.UnitSystem.Meters:
+        doc.AdjustModelUnitSystem(Rhino.UnitSystem.Meters, False)   # arquivo vazio: só muda a unidade
     pasta = os.path.join(casos.RAIZ, "resultados", "jifto", datetime.datetime.now().strftime("%Y%m%d-%H%M"))
     os.makedirs(pasta, exist_ok=True)
-    ex = Execucao(pasta)
-    lat, lon, rotulo, epw = casos.local_do_epw()
-    sitio = ex.j("jifto_settings", get=["site.location"])["settings"]["site.location"]["value"]
-    sem_clima = "no hourly weather" in str(sitio.get("weather", ""))
-    if sem_clima and any(c != "aij" for _, c, _ in CASOS):
-        # A API não importa clima: isso é um passo do painel (Start). Sem ele o Jifto não tem sol
-        # nem céu do lugar, e o sDA e o UTCI não rodam.
-        print("Falta o clima no Jifto. No painel do Jifto, aba Start: procure %s, em Climate escolha "
-              "Local e o arquivo %s, desligue Terrain, Buildings e Trees, e clique em Import site "
-              "context. Depois rode este script de novo (num arquivo vazio)." % (rotulo, epw or "EPW de data/epw"))
-        return
-    if sem_clima:   # só o AIJ: basta a posição
-        ex.j("jifto_settings", set={"site.location": {"latitude": lat, "longitude": lon, "label": rotulo}})
-    st = ex.j("jifto_status")
-    info = {"inicio": datetime.datetime.now().isoformat(timespec="seconds"), "versao_jifto": st.get("version"),
-            "local": st.get("location"), "epw_arara": epw, "metros_por_unidade": ex.mpu, "casos": {}}
-    print("Jifto %s, %s; resultados em %s" % (st.get("version"), rotulo, pasta))
-    t0 = time.time()
-    for nome, caso, p in CASOS:
-        print("- %s" % nome)
+    rodada = Rodada(doc, pasta, lista or CASOS)
+    escrever("Jifto %s; %d casos; resultados em %s" % (rodada.info["versao_jifto"], len(rodada.fila), pasta))
+    timer = Eto.Forms.UITimer()
+    timer.Interval = intervalo
+    ocupado = [False]
+
+    def tique(_s, _e):
+        if ocupado[0]:
+            return
+        ocupado[0] = True
         try:
-            r = ex.caso_aij(nome, p) if caso == "aij" else ex.caso_sala(nome, caso, p)
-            info["casos"][nome] = {"ok": True, "tempo_parede_s": r["tempo_parede_s"]}
-        except Exception as e:   # um caso que falha não para os outros
-            print("  ERRO: %s" % e)
-            info["casos"][nome] = {"ok": False, "erro": str(e)}
-        with open(os.path.join(pasta, "execucao.json"), "w", encoding="utf-8") as arq:
-            json.dump(info, arq, ensure_ascii=False, indent=1)
-    info["total_s"] = round(time.time() - t0, 1)
-    with open(os.path.join(pasta, "execucao.json"), "w", encoding="utf-8") as arq:
-        json.dump(info, arq, ensure_ascii=False, indent=1)
-    with open(os.path.join(casos.RAIZ, "resultados", "jifto", "ultimo.txt"), "w", encoding="utf-8") as arq:
-        arq.write(pasta)
-    print("Fim em %.0f s. Agora rode: .venv\\Scripts\\python.exe scripts\\jifto\\comparar.py" % info["total_s"])
+            if not rodada.passo():
+                timer.Stop()
+                sc.sticky.pop("arara_jifto", None)
+        finally:
+            ocupado[0] = False
+
+    timer.Elapsed += tique
+    sc.sticky["arara_jifto"] = {"timer": timer, "rodada": rodada}
+    timer.Start()
+    return rodada
 
 
-main()
+if __name__ == "__main__":
+    iniciar()
