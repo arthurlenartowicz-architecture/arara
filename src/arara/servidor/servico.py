@@ -293,13 +293,17 @@ class Config:
         if d.get("termico") is not None:
             from arara.nucleo import normas
             t = d["termico"]
-            if not isinstance(t, dict) or set(t) - {"zona_bioclimatica", "h_ventilacao_atico_cm"}:
+            if not isinstance(t, dict) or set(t) - {"zona_bioclimatica", "h_ventilacao_atico_cm", "utci_hora"}:
                 raise pr.ErroProtocolo("termico: use {'zona_bioclimatica': '1'…'8' ou '1R'…'6B', "
-                                       "'h_ventilacao_atico_cm': número}")
+                                       "'h_ventilacao_atico_cm': número, 'utci_hora': 0–8759}")
             try:
                 normas.u_max_parede(str(t.get("zona_bioclimatica", normas.ZONA_PADRAO)), 0.5)
                 if t.get("h_ventilacao_atico_cm") is not None:
                     float(t["h_ventilacao_atico_cm"])
+                if t.get("utci_hora") is not None:
+                    hu = t["utci_hora"]
+                    if isinstance(hu, bool) or int(hu) != hu or not 0 <= int(hu) < 8760:
+                        raise ValueError(f"utci_hora deve ser inteiro de 0 a 8759, não {hu!r}")
             except (ValueError, TypeError) as e:
                 raise pr.ErroProtocolo(f"termico: {e}") from None
             self.opcoes["termico"] = dict(t)
