@@ -41,7 +41,7 @@ def carregar_modulos():
     import arara.modulos.vento  # noqa: F401
 
 
-DETALHES = {"programa", "vento"}
+DETALHES = {"programa", "vento", "trajetoria_solar", "sombras"}
 
 
 def metricas() -> dict:
@@ -123,6 +123,18 @@ class Servico:
             if "vento" in detalhes:
                 from arara.modulos.vento import rosa
                 vals["__detalhes__"]["vento"] = rosa.resumo(clima, rosa.setores(cena.opcoes.get("vento"), nivel))
+            if "trajetoria_solar" in detalhes:      # onda 1 (Jifto): arcos e analemas para desenhar
+                from arara.nucleo.sombras import trajetoria
+                vals["__detalhes__"]["trajetoria_solar"] = trajetoria(clima.local)
+            if "sombras" in detalhes:               # onda 1 (Jifto): contorno da sombra hora a hora
+                from arara.nucleo import periodo as per
+                from arara.nucleo.sombras import sombras_da_cena
+                op = per.de_cena(cena)
+                horas = per.mascara(clima, op.get("periodo", "06-21"), op.get("horas")).nonzero().flatten().tolist()
+                if len(horas) > 48:
+                    raise pr.ErroProtocolo(f"sombras: o período tem {len(horas)} horas; use um dia "
+                                           "(sol_luz.periodo 'MM-DD') ou uma faixa de horas")
+                vals["__detalhes__"]["sombras"] = sombras_da_cena(cena, horas)
         if nomes_campos is None:
             return vals
         return vals, campos_motor(cena, nomes_campos, nivel, cache)
