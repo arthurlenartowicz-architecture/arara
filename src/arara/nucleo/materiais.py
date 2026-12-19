@@ -280,6 +280,19 @@ class Biblioteca:
                 dados[secao] = {**e.get(secao, {}), **dados[secao]}
         return Biblioteca(dados)
 
+    def superficie(self, i: str) -> dict:
+        """Propriedades da pele `i` (onda 1, funções do Jifto): alfa (absortância solar), epsilon
+        (emissividade), rho_solo (refletância solar; sem ela 1 − α), e, quando a fonte dá, C_escoamento
+        (método racional) e G_solo (ISO 9613-2). Ausente = None."""
+        if i not in self.acabamentos:
+            raise ErroMaterial(f"acabamento desconhecido {i!r} (há {sorted(self.acabamentos)})")
+        a = self.acabamentos[i]
+        alfa = float(a["alfa"])
+        opc = lambda k: None if a.get(k) is None else float(a[k])   # noqa: E731
+        return {"alfa": alfa, "epsilon": float(a.get("epsilon", 0.9)),
+                "rho_solo": float(a.get("rho_solo", 1.0 - alfa)),
+                "C_escoamento": opc("C_escoamento"), "G_solo": opc("G_solo")}
+
     # ids
     def construcoes(self, tipo: str | None = None) -> list[str]:
         return [k for k, v in self._construcoes.items() if tipo is None or v["tipo"] == tipo]
