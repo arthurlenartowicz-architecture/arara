@@ -160,9 +160,30 @@ class Servico:
                      tempo_s=round(time.perf_counter() - t0, 4))
         if cps:
             saida["campos"] = {k: campo_para_dict(c, len(objs), cfg.escala) for k, c in cps.items()}
+        if pedido.get("exportar"):
+            saida["arquivos"] = self._exportar_campos(pedido["exportar"], cps, cfg.escala)
         if det is not None:
             saida["detalhes"] = det
         return saida
+
+    @staticmethod
+    def _exportar_campos(op, cps: dict, escala: float) -> list[str]:
+        """Onda 1 (Jifto), campo opcional do /avaliar: "exportar": {"formatos": ["csv", "png", "geotiff"],
+        "pasta"?: caminho (padrão resultados/exportar/<data-hora>), "passo"?: m da grade, "variante"?: 0}."""
+        from pathlib import Path
+
+        from arara.nucleo.exportar import exportar_campos
+        if not isinstance(op, dict):
+            raise pr.ErroProtocolo("'exportar' deve ser {formatos, pasta?, passo?, variante?}")
+        formatos = [str(f) for f in op.get("formatos") or ["csv"]]
+        if set(formatos) - {"csv", "png", "geotiff"}:
+            raise pr.ErroProtocolo(f"exportar.formatos: use csv, png ou geotiff, não {formatos}")
+        if not cps:
+            raise pr.ErroProtocolo("'exportar' precisa de 'campos' no pedido")
+        pasta = op.get("pasta") or Path("resultados") / "exportar" / time.strftime("%Y%m%d-%H%M%S")
+        passo = None if op.get("passo") is None else float(op["passo"])
+        return exportar_campos(cps, pasta, formatos, passo, 1.0 / float(escala or 1.0),
+                               int(op.get("variante", 0)))
 
     @staticmethod
     def gerar(pedido: dict) -> dict:
