@@ -9,6 +9,9 @@ Período (`cena.opcoes["sol_luz"]["periodo"]`):
                   trocadas pelo hemisfério: no sul o verão vai de 21/12 a 20/03.
 Opcionalmente `"horas": [h_ini, h_fim]` limita as horas do dia (hora local, 0–24, o meio da hora conta).
 
+Iluminância numa hora (motor B): "hora" (0–8759), "ceu_luz" ("epw" = Perez e sol da hora do EPW, ou
+"cie_encoberto") e "e_horiz" (lux na horizontal externa do CIE encoberto, padrão 10 000).
+
 Céu (`cena.opcoes["sol_luz"]["ceu"]`), só para a radiação (motor A):
   "epw"     o clima histórico do arquivo (padrão)
   "limpo"   céu limpo ASHRAE original (Handbook of Fundamentals 2005, cap. 31), o mesmo do Ladybug
@@ -29,7 +32,8 @@ ESTACOES_NORTE = {                 # (início, fim) inclusive, 2017
 }
 TROCA_SUL = {"primavera": "outono", "verao": "inverno", "outono": "primavera", "inverno": "verao"}
 CEUS = ("epw", "limpo", "difuso")
-CHAVES = ("periodo", "horas", "ceu")
+CEUS_LUZ = ("epw", "cie_encoberto")
+CHAVES = ("periodo", "horas", "ceu", "hora", "ceu_luz", "e_horiz")
 
 # ASHRAE 2005 (cap. 31), por mês: irradiância aparente A (W/m²) e extinção B
 ASHRAE_A = (1202, 1187, 1164, 1130, 1106, 1092, 1093, 1107, 1136, 1166, 1190, 1204)
@@ -103,6 +107,23 @@ def opcoes(d) -> dict:
         if d["ceu"] not in CEUS:
             raise ValueError(f"sol_luz.ceu deve ser um de {list(CEUS)}, não {d['ceu']!r}")
         r["ceu"] = d["ceu"]
+    if d.get("hora") is not None:
+        h = d["hora"]
+        if isinstance(h, bool) or not isinstance(h, (int, float)) or int(h) != h or not 0 <= int(h) < 8760:
+            raise ValueError(f"sol_luz.hora deve ser inteiro de 0 a 8759, não {h!r}")
+        r["hora"] = int(h)
+    if d.get("ceu_luz") is not None:
+        if d["ceu_luz"] not in CEUS_LUZ:
+            raise ValueError(f"sol_luz.ceu_luz deve ser um de {list(CEUS_LUZ)}, não {d['ceu_luz']!r}")
+        r["ceu_luz"] = d["ceu_luz"]
+    if d.get("e_horiz") is not None:
+        try:
+            e = float(d["e_horiz"])
+        except (TypeError, ValueError):
+            raise ValueError(f"sol_luz.e_horiz deve ser número (lux), não {d['e_horiz']!r}") from None
+        if not e > 0:
+            raise ValueError(f"sol_luz.e_horiz deve ser > 0 lux, não {e}")
+        r["e_horiz"] = e
     return r
 
 

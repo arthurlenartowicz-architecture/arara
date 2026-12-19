@@ -15,7 +15,7 @@ from arara.modulos.sol_luz.modulo import SOL_LUZ
 from arara.nucleo import periodo as per
 from arara.nucleo.cache import Cache
 from arara.nucleo.cena import CODIGO, CenaLote, Variante
-from arara.nucleo.clima import Clima, Local
+from arara.nucleo.clima import CAMPOS, Clima, Local
 from arara.nucleo.geometria import retangulo
 from arara.nucleo.motor import avaliar
 from testes.referencias import PASTA, carregar
@@ -34,7 +34,11 @@ def clima_de(lb) -> Clima:
     dia = torch.tensor([d + 1 for n in DIAS for d in range(n) for _ in range(24)])
     hora = torch.arange(1, 25).repeat(365)
     z = torch.zeros(8760, dtype=torch.float64)
-    dados = {k: z.clone() for k in ("dni", "dhi", "ghi", "temp_bulbo_seco", "umidade_relativa")}
+    dados = {k: z.clone() for k in CAMPOS}
+    dados["temp_bulbo_seco"] += 20.0
+    dados["temp_orvalho"] += 10.0
+    dados["umidade_relativa"] += 50.0
+    dados["pressao"] += 101_325.0
     loc = Local("Curitiba", "PR", "BRA", "Ladybug", "838420", lb["latitude"], lb["longitude"], lb["fuso"],
                 lb["elevacao"])
     return Clima(loc, mes, dia, hora, dados)
