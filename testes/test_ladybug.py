@@ -1,5 +1,5 @@
 """Comparações contra o Ladybug, usando casos exportados pelo script
-rhino/grasshopper/exportar_referencias.py. Pulados se não houver casos."""
+plugin/grasshopper/exportar_referencias.py. Pulados se não houver casos."""
 import pytest
 import torch
 
@@ -49,7 +49,7 @@ def test_matriz_ceu_contra_ladybug(caso, i):
     nome_epw = ref["data"][0][5]  # "city : ...", só para mensagem
     epws = sorted(PASTA_EPW.rglob("*.epw"))
     if not epws:
-        pytest.skip("EPW do caso não está em data/epw")
+        pytest.skip("EPW do caso não está em dados/epw")
     clima = ler_epw(epws[0])
     ceu = criar_ceu(2 if ref["high_density"] else 1)
     m = matriz_ceu(clima, ceu)

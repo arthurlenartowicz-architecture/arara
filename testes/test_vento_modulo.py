@@ -10,7 +10,7 @@ from arara.modulos.vento import lawson, rosa
 from arara.nucleo.clima import ler_epw
 from testes.referencias import PASTA
 
-EPW = next((PASTA.parents[1] / "data" / "epw").glob("*.epw"))
+EPW = next((PASTA.parents[1] / "dados" / "epw").glob("*.epw"))
 
 
 def test_rosa_bate_com_a_contagem_do_epw():

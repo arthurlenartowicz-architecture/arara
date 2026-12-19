@@ -26,7 +26,7 @@ from arara.nucleo.sol import posicao_solar_clima
 from arara.servidor import protocolo as pr
 from testes.conftest import EPWS_REAIS
 
-precisa_epw = pytest.mark.skipif(not EPWS_REAIS, reason="sem EPW em data/epw")
+precisa_epw = pytest.mark.skipif(not EPWS_REAIS, reason="sem EPW em dados/epw")
 TORRE = caixa(-10, 14, 0, 16, 24, 30)
 PRACA = retangulo(-15, -15, 25, 30)
 

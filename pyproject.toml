@@ -7,4 +7,4 @@ dependencies = ["torch", "warp-lang", "numpy", "pymoo"]
 
 [tool.pytest.ini_options]
 testpaths = ["testes"]
-pythonpath = ["src"]
+pythonpath = ["motor"]

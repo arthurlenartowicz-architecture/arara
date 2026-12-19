@@ -31,7 +31,7 @@ DW, CONC = "parede_drywall_la", "parede_concreto_10"
 @pytest.fixture(scope="module")
 def clima():
     if not EPWS_REAIS:
-        pytest.skip("sem EPW real em data/epw")
+        pytest.skip("sem EPW real em dados/epw")
     return ler_epw(EPWS_REAIS[0])
 
 

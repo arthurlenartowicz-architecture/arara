@@ -121,7 +121,7 @@ def test_fator_de_luz_diurna_ceu_livre():
     assert fator_luz_diurna(c, CEU).item() == pytest.approx(100.0, rel=0.01)
 
 
-@pytest.mark.skipif(not EPWS_REAIS, reason="nenhum EPW real em data/epw")
+@pytest.mark.skipif(not EPWS_REAIS, reason="nenhum EPW real em dados/epw")
 def test_ceu_visivel_contra_iluminancias_do_epw():
     c = ler_epw(EPWS_REAIS[0])
     s = posicao_solar_clima(c)
@@ -136,7 +136,7 @@ def test_ceu_visivel_contra_iluminancias_do_epw():
     assert dn[ok].sum() / c["ilum_direta_normal"][ok].sum() == pytest.approx(1.0, abs=0.03)
 
 
-@pytest.mark.skipif(not EPWS_REAIS, reason="nenhum EPW real em data/epw")
+@pytest.mark.skipif(not EPWS_REAIS, reason="nenhum EPW real em dados/epw")
 def test_iluminancia_anual_ceu_livre():
     c = ler_epw(EPWS_REAIS[0])
     s = posicao_solar_clima(c)

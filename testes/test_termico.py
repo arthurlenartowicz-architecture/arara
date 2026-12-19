@@ -1,5 +1,5 @@
 """4a: módulo termico (🟢) — envoltória/WWR analíticos, ganho solar contra o EPW,
-UTCI e MRT contra o ladybug_comfort (gabarito de scripts/gerar_ref_termico.py)."""
+UTCI e MRT contra o ladybug_comfort (gabarito de ferramentas/gerar_ref_termico.py)."""
 import math
 
 import pytest

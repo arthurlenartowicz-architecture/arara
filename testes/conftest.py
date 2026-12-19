@@ -2,6 +2,8 @@ from pathlib import Path
 
 import pytest
 
+from arara.caminhos import EPW
+
 DIAS_MES = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
 CABECALHO = [
     "LOCATION,Cidade Teste,SP,BRA,Sintetico,000000,-23.55,-46.63,-3.0,760.0",
@@ -39,5 +41,5 @@ def epw_sintetico(tmp_path):
     return escrever_epw_sintetico(tmp_path / "teste.epw")
 
 
-PASTA_EPW = Path(__file__).resolve().parents[1] / "data" / "epw"
+PASTA_EPW = EPW
 EPWS_REAIS = sorted(PASTA_EPW.glob("*.epw"))

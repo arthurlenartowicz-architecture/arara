@@ -1,8 +1,8 @@
 """Etapa 2: FEM de barras contra o Karamba3D.
 
 Entradas em testes/referencias/karamba/entrada_<caso>.json (geradas por
-scripts/gerar_casos_karamba.py, versionadas). No Grasshopper, o componente
-"Validar Karamba" (rhino/grasshopper/karamba_validar.py, montado por
+ferramentas/gerar_casos_karamba.py, versionadas). No Grasshopper, o componente
+"Validar Karamba" (plugin/grasshopper/karamba_validar.py, montado por
 montar_karamba.py) roda cada caso pela API do Karamba e grava
 karamba_<caso>.json. Pulados até essa exportação existir.
 

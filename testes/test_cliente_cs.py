@@ -1,6 +1,6 @@
-"""Cliente C# (rhino/plugin/Arara.Cliente) contra o servidor Python real, sem Rhino.
+"""Cliente C# (plugin/Arara.Cliente) contra o servidor Python real, sem Rhino.
 
-Compila e roda o rhino/plugin/Arara.Testes, que faz o papel do Rhino com caixas
+Compila e roda o plugin/Arara.Testes, que faz o papel do Rhino com caixas
 paramétricas em mm (base64 float32/int32 por rótulo, contexto em `fixas`): /metricas,
 /avaliar e uma otimização com 1 principal + 2 trabalhadores (um para no meio e devolve
 tarefas). Confere volume, área e compacidade contra a conta analítica.
@@ -21,8 +21,8 @@ from testes.conftest import EPWS_REAIS
 
 RAIZ = Path(__file__).resolve().parents[1]
 REFS = Path(__file__).parent / "referencias"
-PROJETO = RAIZ / "rhino" / "plugin" / "Arara.Testes"
-DLL = RAIZ / "rhino" / "plugin" / "bin" / "testes" / "Arara.Testes.dll"
+PROJETO = RAIZ / "plugin" / "Arara.Testes"
+DLL = RAIZ / "plugin" / "bin" / "testes" / "Arara.Testes.dll"
 
 
 def _tem_sdk():
@@ -33,7 +33,7 @@ def _tem_sdk():
 
 
 pytestmark = [pytest.mark.skipif(not _tem_sdk(), reason="sem o .NET SDK"),
-              pytest.mark.skipif(not EPWS_REAIS, reason="sem EPW em data/epw")]
+              pytest.mark.skipif(not EPWS_REAIS, reason="sem EPW em dados/epw")]
 
 
 @pytest.fixture(scope="module")

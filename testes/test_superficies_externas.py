@@ -1,7 +1,7 @@
 """Etapa 4g4: superfícies externas (acabamento do chão do entorno no UTCI).
 
 Validação contra o Ladybug (LB Outdoor Solar MRT, floor_reflectance) com os valores dos
-acabamentos de chão da biblioteca (scripts/gerar_ref_mrt_solo.py): MRT hora a hora e, no
+acabamentos de chão da biblioteca (ferramentas/gerar_ref_mrt_solo.py): MRT hora a hora e, no
 módulo, o UTCI do campo aberto com o chão de cada acabamento.
 """
 import pytest
@@ -22,7 +22,7 @@ REF = PASTA / "curitiba" / "mrt_solo_ladybug.json"
 REF_4A = PASTA / "curitiba" / "termico_ladybug.json"
 EPW = PASTA_EPW / "BRA_PR_Curitiba.838420_INMET.epw"
 precisa_ref = pytest.mark.skipif(not (REF.is_file() and REF_4A.is_file() and EPW.is_file()),
-                                 reason="rode scripts/gerar_ref_mrt_solo.py (Python do Ladybug)")
+                                 reason="rode ferramentas/gerar_ref_mrt_solo.py (Python do Ladybug)")
 BIB = Biblioteca.carregar()
 ACAB = {round(1 - 0.915, 3): "asfalto", 0.15: "asfalto_envelhecido", 0.25: "grama", 0.30: "piso_concreto_externo"}
 

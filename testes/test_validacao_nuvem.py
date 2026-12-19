@@ -1,4 +1,4 @@
-"""Validador do vento na nuvem (scripts/nuvem/validar_vento_nuvem.py), sem GPU: um script falso faz o
+"""Validador do vento na nuvem (ferramentas/nuvem/validar_vento_nuvem.py), sem GPU: um script falso faz o
 papel do validar_vento_nucleo_aij.py (pausa com o código 75, retoma, grava os JSON), e o relatório é
 conferido contra critérios montados à mão."""
 import importlib.util
@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 RAIZ = Path(__file__).resolve().parents[1]
-_spec = importlib.util.spec_from_file_location("validar_vento_nuvem", RAIZ / "scripts/nuvem/validar_vento_nuvem.py")
+_spec = importlib.util.spec_from_file_location("validar_vento_nuvem", RAIZ / "ferramentas/nuvem/validar_vento_nuvem.py")
 vn = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(vn)
 

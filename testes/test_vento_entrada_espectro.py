@@ -1,4 +1,4 @@
-"""Medição da turbulência de entrada (scripts/medir_entrada_aij.py) e opções do gerador (filtro de von
+"""Medição da turbulência de entrada (ferramentas/medir_entrada_aij.py) e opções do gerador (filtro de von
 Kármán, escala no tempo de v e w). 5-vento-ia.md, "turbulência de entrada: espectro"."""
 import importlib.util
 import math
@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-_ARQ = Path(__file__).resolve().parents[1] / "scripts" / "medir_entrada_aij.py"
+_ARQ = Path(__file__).resolve().parents[1] / "ferramentas" / "medir_entrada_aij.py"
 _spec = importlib.util.spec_from_file_location("medir_entrada_aij", _ARQ)
 me = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(me)

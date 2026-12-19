@@ -253,7 +253,7 @@ def test_erro_de_geometria_vira_inviavel(tmp_path):
 
 
 # ---------------------------------------------------------------- sol_luz (precisa de EPW)
-@pytest.mark.skipif(not EPWS_REAIS, reason="sem EPW em data/epw")
+@pytest.mark.skipif(not EPWS_REAIS, reason="sem EPW em dados/epw")
 def test_sol_luz_pelo_protocolo_igual_ao_prototipo():
     """Mesma sala (predio) pelo protocolo — por rótulo, contexto em 'fixas', em mm — dá as
     mesmas métricas do sol_luz que o protótipo avaliado direto."""

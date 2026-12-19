@@ -14,7 +14,7 @@ from arara.nucleo.motor import Problema, avaliar, avaliar_problema, ordem_de_exe
 from arara.nucleo.prototipos import predio
 from testes.conftest import EPWS_REAIS
 
-precisa_epw = pytest.mark.skipif(not EPWS_REAIS, reason="nenhum EPW real em data/epw")
+precisa_epw = pytest.mark.skipif(not EPWS_REAIS, reason="nenhum EPW real em dados/epw")
 
 
 # ---------------------------------------------------------------- contrato

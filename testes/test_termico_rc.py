@@ -1,5 +1,5 @@
 """4b: modelo RC multicamadas contra o EnergyPlus (honeybee_energy) e conforto interno contra
-o ladybug_comfort. Gabarito: scripts/gerar_ref_rc.py → testes/referencias/rc/eplus_rc.json."""
+o ladybug_comfort. Gabarito: ferramentas/gerar_ref_rc.py → testes/referencias/rc/eplus_rc.json."""
 import pytest
 import torch
 
@@ -283,7 +283,7 @@ def test_construcoes_pelo_modulo_e_protocolo(clima):
 REF_CONS = PASTA / "rc" / "eplus_rc_construcoes.json"
 
 
-@pytest.mark.skipif(not REF_CONS.is_file(), reason="rode scripts/gerar_ref_rc_construcoes.py (Python do Ladybug Tools)")
+@pytest.mark.skipif(not REF_CONS.is_file(), reason="rode ferramentas/gerar_ref_rc_construcoes.py (Python do Ladybug Tools)")
 def test_construcoes_da_biblioteca_contra_energyplus(clima, capsys):
     """4g2: as construções brasileiras (padrão) e uma leve; 4g3: uma sala com 3 paredes diferentes
     (padrão N/S, drywall a leste, concreto a oeste). Mesma sala e tolerâncias da 4b."""

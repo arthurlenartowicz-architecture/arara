@@ -213,7 +213,7 @@ def test_incorporado_nao_roda_o_termico():
     assert not any(k.startswith("termico.") or k.startswith("sol_luz.") for k in cache.resultados)
 
 
-@pytest.mark.skipif(not EPWS_REAIS, reason="sem EPW real em data/epw")
+@pytest.mark.skipif(not EPWS_REAIS, reason="sem EPW real em dados/epw")
 def test_operacional_pelo_motor_com_termico():
     clima = ler_epw(EPWS_REAIS[0])
     cena = CenaLote([predio(), predio(janelas={"N": 0.8, "O": 0.5})], clima)

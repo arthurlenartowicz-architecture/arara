@@ -14,7 +14,7 @@ from arara.nucleo.parametros import cena_de
 from arara.nucleo.prototipos import predio_de
 from testes.conftest import EPWS_REAIS
 
-pytestmark = pytest.mark.skipif(not EPWS_REAIS, reason="precisa de um EPW real em data/epw")
+pytestmark = pytest.mark.skipif(not EPWS_REAIS, reason="precisa de um EPW real em dados/epw")
 
 # motor B (da, udi, df, medi_horas) e motor C (ga)
 CHAVES = ["sol_luz.da", "sol_luz.udi", "sol_luz.df", "sol_luz.medi_horas", "sol_luz.ga"]
