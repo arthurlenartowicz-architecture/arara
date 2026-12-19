@@ -289,6 +289,13 @@ class Config:
                 self.opcoes["vento"] = opcoes_vento(d["vento"])
             except ValueError as e:
                 raise pr.ErroProtocolo(str(e)) from None
+        # sol_luz (onda 1, funções do Jifto): período das horas de sol/radiação e tipo de céu da radiação
+        if d.get("sol_luz") is not None:
+            from arara.nucleo.periodo import opcoes as opcoes_sol
+            try:
+                self.opcoes["sol_luz"] = opcoes_sol(d["sol_luz"])
+            except ValueError as e:
+                raise pr.ErroProtocolo(str(e)) from None
         # termico (4g5): zona bioclimática da NBR 15575 e abertura do ático (FT)
         if d.get("termico") is not None:
             from arara.nucleo import normas
