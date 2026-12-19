@@ -399,3 +399,56 @@ def fator_luz_diurna(coef: Coeficientes, ceu: Ceu, refletancia_solo: float = 0.2
     L[-1] = refletancia_solo * e_ext / math.pi
     L = L.to(device=coef.direto.device, dtype=torch.float32)
     return (coef.direto + coef.refletido) @ L / e_ext * 100
+
+
+# ------------------------------------------------------------------ normas de luz (onda 1, funções do Jifto)
+EN17037 = ((100.0, 300.0), (300.0, 500.0), (500.0, 750.0))   # (mínima em 95%, alvo em 50%): mínimo, médio, alto
+NBR15575_LUX = (60.0, 90.0, 120.0)                             # M, I, S (sala, dormitório, cozinha, serviço)
+NBR15575_INSTANTES = ((4, 23, 10), (4, 23, 16), (10, 23, 10), (10, 23, 16))   # (mês, dia, hora do EPW) = 9h30 e 15h30
+
+
+def horas_de_luz_en17037(clima, n: int = 4380) -> torch.Tensor:
+    """(8760,) bool: as `n` horas do ano com mais luz natural (iluminância global horizontal do EPW; sem ela,
+    a radiação global), como pede a EN 17037 ("a metade do ano com mais luz")."""
+    ilum = clima["ilum_global_horiz"].double()
+    if float(ilum.max()) <= 0:
+        ilum = clima["ghi"].double()
+    m = torch.zeros(ilum.shape[0], dtype=torch.bool)
+    m[torch.argsort(ilum, descending=True, stable=True)[:n]] = True
+    return m
+
+
+def nivel_en17037(e: torch.Tensor, horas_luz: torch.Tensor, variante: torch.Tensor, n: int,
+                  areas: torch.Tensor | None = None) -> torch.Tensor:
+    """(n,) nível da EN 17037 por variante (método da iluminância): 0 não atende, 1 mínimo, 2 médio, 3 alto.
+    Um nível passa se ≥ 95% da área tem a iluminância mínima e ≥ 50% tem a alvo, cada uma em ≥ 50% das horas
+    de luz (`horas_luz`, de `horas_de_luz_en17037`). e (S, 8760) lux."""
+    dev = e.device
+    eh = e[:, horas_luz.to(dev)]
+    w = torch.ones(e.shape[0], dtype=torch.float64, device=dev) if areas is None else areas.to(dev).double()
+    var = variante.to(dev).long()
+    tot = torch.zeros(n, dtype=torch.float64, device=dev).index_add_(0, var, w)
+
+    def fracao_area(lim):
+        ok = ((eh >= lim).double().mean(1) >= 0.5).double()
+        return torch.zeros(n, dtype=torch.float64, device=dev).index_add_(0, var, ok * w) / tot.clamp(min=1e-30)
+
+    nivel = torch.zeros(n, dtype=torch.float64, device=dev)
+    for k, (minima, alvo) in enumerate(EN17037, start=1):
+        passa = (fracao_area(minima) >= 0.95) & (fracao_area(alvo) >= 0.5)
+        nivel = torch.where(passa, torch.full_like(nivel, float(k)), nivel)
+    return torch.where(tot > 0, nivel, torch.full_like(nivel, float("nan")))
+
+
+def horas_nbr15575(clima) -> list[int]:
+    """Índices das horas do EPW dos 4 instantes da NBR 15575-1 (23/04 e 23/10, 9h30 e 15h30)."""
+    r = []
+    for mes, dia, hora in NBR15575_INSTANTES:
+        i = ((clima.mes == mes) & (clima.dia == dia) & (clima.hora == hora)).nonzero().flatten()
+        r.append(int(i[0]))
+    return r
+
+
+def nivel_nbr15575(lux_min: torch.Tensor) -> torch.Tensor:
+    """0 não atende, 1 M (≥ 60 lux), 2 I (≥ 90), 3 S (≥ 120), pela menor iluminância dos 4 instantes."""
+    return sum((lux_min >= lim).double() for lim in NBR15575_LUX)

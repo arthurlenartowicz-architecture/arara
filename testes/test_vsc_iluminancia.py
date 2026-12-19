@@ -133,3 +133,45 @@ def test_iluminancia_cie_encoberto_igual_ao_df(lb):  # noqa: F811
 
 
 SOL_LUZ_NIVEL = {"mf": 1, "grade_int": 1.0, "raios": 512, "reflexoes": 2}
+
+
+# ---------------------------------------------------------------- normas de luz (EN 17037, NBR 15575-1)
+def test_nivel_en17037_conta_a_mao():
+    """4 sensores de mesma área, 10 horas de luz. Conta à mão de cada nível pelas tabelas da EN 17037."""
+    luz = torch.zeros(20, dtype=torch.bool)
+    luz[:10] = True
+    e = torch.zeros(4, 20)
+    e[:, 10:] = 5000.0                                   # fora das horas de luz: não conta
+    # 6 das 10 horas: sensores 0–1 com 800 lux, sensor 2 com 350, sensor 3 com 120
+    e[0, :6] = e[1, :6] = 800.0
+    e[2, :6] = 350.0
+    e[3, :6] = 120.0
+    var = torch.zeros(4, dtype=torch.long)
+    # mínimo: 100 lux em ≥ 95% da área (4/4 ok) e 300 lux em ≥ 50% (3/4 ok) → passa
+    # médio: 300 lux em 95% (3/4 = 75%, falha)                               → nível 1
+    assert motor_b.nivel_en17037(e, luz, var, 1).item() == 1.0
+    e[3, :6] = 600.0                                      # agora todos ≥ 300 e 3/4 ≥ 500: médio passa
+    assert motor_b.nivel_en17037(e, luz, var, 1).item() == 2.0
+    e[:, :6] = 800.0                                      # todos ≥ 500 e ≥ 750: alto
+    assert motor_b.nivel_en17037(e, luz, var, 1).item() == 3.0
+    e[:, :6] = 800.0
+    e[:, :5] = 0.0                                        # só 1 de 10 horas: não atende
+    assert motor_b.nivel_en17037(e, luz, var, 1).item() == 0.0
+
+
+def test_horas_e_niveis_da_nbr15575(lb):  # noqa: F811
+    c = clima_de(lb)
+    h = motor_b.horas_nbr15575(c)
+    # 23/04 = dia 113 do ano (índice 112); 9h30 = intervalo que termina às 10h (índice 9 do dia)
+    assert h == [112 * 24 + 9, 112 * 24 + 15, 295 * 24 + 9, 295 * 24 + 15]
+    assert motor_b.nivel_nbr15575(torch.tensor([59.0, 60.0, 95.0, 130.0])).tolist() == [0.0, 1.0, 2.0, 3.0]
+
+
+def test_nbr15575_no_modulo_usa_o_centro(lb):  # noqa: F811
+    cena, c = _sala(lb, {})
+    cache = Cache()
+    r = avaliar(cena, ["sol_luz.nbr15575_luz_lux", "sol_luz.nbr15575_luz", "sol_luz.en17037"], "rapido", cache)
+    lux = r["sol_luz.nbr15575_luz_lux"].item()
+    assert lux > 0
+    assert r["sol_luz.nbr15575_luz"].item() == motor_b.nivel_nbr15575(torch.tensor([lux])).item()
+    assert 0 <= r["sol_luz.en17037"].item() <= 3
