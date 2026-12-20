@@ -81,10 +81,22 @@ PhysicsNeMo (IA) · pymoo (otimização) · C# / RhinoCommon / Eto.Forms + WebVi
 - [ ] 6. Funções do Jifto (plano aprovado em 19/12; `6-funcoes-jifto.md`): [ ] 6a onda 1 (motor pronto, falta o C# e rodar no PC) · [ ] 6b onda 2 · [ ] 6c onda 3
 
 ## Várias IAs ao mesmo tempo
-- Uma branch por tarefa e por IA; nada direto no `main`. Tudo entra por PR, revisado antes do merge.
+- Cada tarefa é uma issue do GitHub com critério de pronto e uma etiqueta da IA responsável (`claude`, `codex`,
+  `gemini`, `antigravity`; `arthur` = só ele faz) e uma da frente (`vento`, `marca`, `site`). Pegue só issues
+  da sua etiqueta; ao abrir o PR, escreva `Fecha #<n>`.
+- Uma branch por tarefa com o nome da IA na frente (`codex/aij-caso-b`, `antigravity/site-v1`, `claude/...`);
+  nada direto no `main` e ninguém mexe na branch de outra IA. Tudo entra por PR; o Claude revisa a física e o
+  Arthur mescla (ou manda mesclar).
+- Donos de pasta: `motor/arara/modulos/vento/` = Claude; `testes/referencias/aij/` e `ferramentas/aij/` = Codex;
+  `divulgacao/site/` = Antigravity; `divulgacao/marca/` só muda com o ok do Arthur. Fora da sua pasta, só o que
+  a issue pedir.
+- Todo PR diz o que rodou (testes, caso validado, números). Pesquisa entra em `docs/pesquisa/` com links e só
+  vira código por uma issue com teste.
+- Visual (site, posters, painel, slides): só cores, fontes e logo de `divulgacao/marca/`.
 - No PC, cada IA trabalha numa cópia própria (`git worktree`) em `C:\Users\PC\Documents\Arara\trabalho\`,
   nunca na pasta principal `Documents\Arara\arara` (ela pode estar empacotando uma rodada para o Kaggle).
-- A GPU é uma só: um programa por vez (Arara, Jifto ou outra IA), sempre com o ok do Arthur.
+- A GPU é uma só: um programa por vez (Arara, Jifto ou outra IA), sempre com o ok do Arthur. Lotes grandes vão
+  para o Colab (`ferramentas/colab/`).
 - Validação continua sendo o critério de "pronto" (regra abaixo), seja qual for a IA que escreveu o código.
 
 ## Regras de trabalho

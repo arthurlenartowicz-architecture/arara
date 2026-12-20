@@ -2043,3 +2043,42 @@ Com a entrada nova no padrão, o que falha é local: o telhado não recola e o V
     A leitura acima usa a comparação por semente, que tira o ruído comum.
   - **Leitura:** a altura da amostra do chão explica uma parte pequena do V lateral. O que fica é a turbulência
     vertical que falta junto ao chão (σw), que o modelo de parede não cria. A amostra fica opcional e desligada.
+
+## Curva acerto × tempo (2026-12-20; pedido do usuário, roda no Colab; fixado antes de rodar)
+
+Pergunta: quanto acerto se perde ao baratear a conta, para escolher o nível `rapido` (meta proposta em 18/12:
+≤ 2 min por caso na 5070 e ≥ 80% de acerto no AIJ). Script `ferramentas/curva_acerto_tempo.py`, notebook
+`ferramentas/colab/curva_acerto_tempo.ipynb`.
+
+- Alavancas: malha (b/10, b/12, b/16), domínio (padrão 5/15/5/6 H e reduzido 3/8/3/4 H, com
+  `validar_vento_nucleo_aij.py --margens`; o reduzido mantém a caixa das médias, 3 H de esponja e bloqueio
+  ~1,9%) e passagens (6, 14, 26 = 2 de transiente + média). Cada rodada também dá a nota da primeira metade da
+  média, como ponto a mais.
+- Grade (da mais barata à mais cara): b10_red_p14, b10_red_p6, b12_red_p14, b16_red_p6, b16_red_p14,
+  b10_pad_p26, b12_pad_p14; mais a b/16 padrão com 26 passagens do PC (17/12) sem rodar de novo.
+- O `incidente` (correção do perfil de entrada) roda uma vez por malha e domínio e não entra no tempo do caso:
+  é propriedade do túnel, não do prédio.
+- Métrica principal: a da comparação com o Jifto (|U,V| a 1,25 m nos 60 pontos, |P − O| ≤ 25% de |O| ou
+  ≤ 0,08), também por região; guarda Gousseau U/V/W e X_w/b. O tempo vai para a 5070 pela razão de MLUPS
+  (tempo × MLUPS da rodada ÷ 1028, a 5070 no caso inteiro na b/16 de 17/12; o núcleo puro faz ~2000).
+
+### Resultado (2026-12-20, Colab L4; o usuário parou antes das 2 rodadas com domínio padrão)
+
+Sem A100 disponível, rodou numa L4 (~545 MLUPS no caso inteiro, metade da 5070, que faz 1028; 1ª compilação do
+núcleo 4 min). A 1ª tentativa caiu porque o notebook não instalava o xlb (corrigido). Tempo = só o prédio,
+convertido para a 5070 pela razão de MLUPS; o `incidente` (1,5 a 8 min na 5070) fica à parte, uma vez por túnel.
+
+| rodada (domínio reduzido, semente 0) | média | 5070 (min) | acerto 1,25 m | Gousseau U/V/W | X_w/b |
+| --- | --- | --- | --- | --- | --- |
+| b/10, 6 passagens | 4 | 1,1 | 87% | 69/50/36 | 2,05 |
+| b/10, 14 passagens | 12 | 2,6 | 85% | 70/54/29 | 1,98 |
+| b/12, 14 passagens | 12 | 5,4 | 87% | 72/65/48 | 1,98 |
+| b/16, 6 passagens | 4 | 6,9 | 82% | 73/52/55 | 1,74 |
+| b/16, 14 passagens | 12 | 16,1 | 87% | 76/48/38 | 1,64 |
+| b/16 domínio padrão, 26 (PC, 17/12) | 24 | 224 | 90% | 78/61/53 | 1,68 |
+
+Jifto: 73% em 12 s e 71 s; 63% em 2 s. Leitura: o acerto do pedestre fica em 82–88% de 1 a 16 min (cada ponto
+vale 1,7%, então essas diferenças estão no ruído de uma semente) e o domínio padrão soma ~3 pontos a 7–15× o tempo.
+A esteira (X_w/b, meta 1,4–1,9) pede b/16: b/10 e b/12 dão ~2,0 com o domínio reduzido. W fica fraco na b/10.
+Proposta: nível rápido = b/10 + domínio reduzido + 6 passagens (≤ 2 min, ≥ 80%); nível padrão = b/16 + domínio
+reduzido; o domínio padrão só na validação. Falta confirmar com mais sementes antes de levar ao módulo.

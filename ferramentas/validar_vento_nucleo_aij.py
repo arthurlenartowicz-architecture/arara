@@ -14,7 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
-from arara.modulos.vento import tunel_warp
+from arara.modulos.vento import dominio, tunel_warp
 
 SAIDA = Path(__file__).resolve().parents[1] / "resultados" / "vento"
 
@@ -91,6 +91,8 @@ if __name__ == "__main__":
                     help="camada de amostra do chão log (padrão 2; 3 ou 4 contra o descasamento da camada log)")
     ap.add_argument("--momentos", action="store_true",
                     help="predio: grava também u_i² e ν_t médios nas médias (.pt), para diagnosticar_quinas_aij.py")
+    ap.add_argument("--margens", type=float, nargs=4, default=None, metavar=("ANTES", "DEPOIS", "LADOS", "ALTURA"),
+                    help="margens do domínio em H (padrão 5 15 5 6, a recomendação do COST/AIJ); para a curva acerto × tempo")
     ap.add_argument("--de-novo-das-medias", action="store_true", help="predio: só refaz o pós-processamento")
     a = ap.parse_args()
     if a.entrada_antiga:
@@ -114,6 +116,8 @@ if __name__ == "__main__":
         tunel_warp.CS_QUINA = a.cs_quina
     if a.amostra_chao is not None:
         tunel_warp.AMOSTRA_CHAO = a.amostra_chao
+    if a.margens is not None:
+        dominio.MARGENS.update(zip(("antes", "depois", "lados", "altura"), a.margens))
     etapa = a.etapa
     sys.stdout.reconfigure(encoding="utf-8")
     suf = ("" if a.passo is None else f"_b{round(10.0 / a.passo)}") + a.rotulo     # b = 10 m
@@ -166,6 +170,8 @@ if __name__ == "__main__":
             r = tunel_warp.tunel_predio_aij(tuple(g), salvar=arq, passo=a.passo,
                                             correcao=_correcao(suf), semente=a.semente, **extra, **ck)
         _pausou(r)
+        r["margens_H"] = dict(dominio.MARGENS)
+        r["passagens_pedidas"] = a.passagens if a.passagens is not None else 14.0
         if "divergiu" not in r:
             r["notas"] = {h: tunel_warp.notas(r["pontos"], h) for h in ("total", "metade1", "metade2")}
             r["X_w_b"] = {h: tunel_warp.recolamento(np.asarray(r["eixo_x_b"]), np.asarray(r["eixo_U"][h]))

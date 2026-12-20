@@ -1,0 +1,33 @@
+# Colab (Google AI Pro): rodadas de GPU no navegador
+
+O Colab do AI Pro dá ~200 unidades por mês. Uma A100 40 GB gasta ~5,4 unidades por hora (≈ 37 h/mês). No
+plano Pro **não roda em segundo plano**: a aba precisa ficar aberta, e a GPU não é garantida (às vezes só
+tem L4 ou T4). Por isso cada notebook daqui grava tudo no Google Drive e retoma de onde parou.
+
+## Curva acerto × tempo do vento (`curva_acerto_tempo.ipynb`)
+
+Roda a grade de `ferramentas/curva_acerto_tempo.py` (AIJ caso A; malha b/10 a b/16, domínio padrão e
+reduzido, 6 a 26 passagens de média) e desenha o acerto a 1,25 m contra o tempo, com o Jifto no mesmo
+gráfico. Estimativa: ~1 h 15 numa A100, ~7 unidades (a velocidade da A100 neste núcleo ainda não foi medida).
+
+1. **No PC** (pasta principal; não usa a GPU nem troca de branch):
+   ```
+   .venv\Scripts\python.exe ferramentas\colab\preparar_drive.py
+   ```
+   Põe em `<Drive>\Arara\colab\` o `arara_codigo.zip` (código do `origin/main` via `git archive`; outra
+   branch com `--ref origin/<branch>`), o notebook e a rodada b/16 do PC (17/12), que entra na curva sem rodar.
+2. **No navegador:** drive.google.com → `Arara/colab/curva_acerto_tempo.ipynb` → Abrir com →
+   Google Colaboratory.
+3. **Ambiente de execução → Alterar o tipo → GPU A100**, depois **Executar tudo** e aceite o acesso ao Drive.
+4. Deixe a aba aberta. Se cair, "Executar tudo" de novo: o que já terminou não é refeito.
+5. No fim o notebook mostra a tabela e o gráfico e desliga a máquina. Os resultados ficam em
+   `Arara/colab/resultados/` no Drive (`curva/curva.md`, `curva/curva.png`, `curva/curva.csv`, JSON e logs).
+
+O que o notebook faz: confere a GPU e o driver; instala torch 2.15 e Warp 1.20 (CUDA 13 se o driver for
+R580 ou mais novo, senão as versões para CUDA 12) e o XLB 0.3.2 sem dependências, com jax, nvtx, trimesh e
+pyvista nas versões do PC (o túnel importa o `lbm.py`, que importa o xlb); confere que o torch e o Warp
+enxergam a GPU e que o túnel importa; roda `curva_acerto_tempo.py rodar --espelho <Drive>/Arara/colab/resultados`.
+Se uma rodada falha em menos de 2 min (pacote faltando, sem GPU), a grade para e o erro aparece na célula.
+
+Primeira tentativa (20/12): A100, driver 580.82 (CUDA 13.0), Warp ok; as 7 rodadas caíram em 4 s porque o
+notebook não instalava o xlb. Corrigido no notebook.

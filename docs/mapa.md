@@ -12,7 +12,7 @@ Onde fica cada coisa. Leia só a parte que interessa à tarefa; os porquês de c
 | `ferramentas/` | scripts de validação, medição, gabaritos, Kaggle, nuvem e Jifto | `scripts/` |
 | `testes/` | testes e gabaritos (`testes/referencias/`) | igual |
 | `dados/` | clima (`dados/epw/`, fora do git) e fontes dos materiais | `data/` |
-| `docs/` | `decisoes/` (histórico por etapa), `planos/`, `etapas.md`, este mapa | igual |
+| `docs/` | `decisoes/` (histórico por etapa), `planos/`, `pesquisa/` (relatórios com fontes, ex.: casos do AIJ), `etapas.md`, este mapa | igual |
 | `divulgacao/` | site, posters, marca | novo |
 | `resultados/` | saídas das simulações (fora do git) | igual |
 
@@ -67,6 +67,7 @@ Compilar (Rhino fechado): `dotnet build plugin\Arara.GH -c Release` → `plugin\
   (gabaritos com o Ladybug Tools/EnergyPlus), `otimizar_exemplo.py`, `medir_nativo.py` (4f5: sala 48 × 20 nativa),
   `check_gpu.py`; `nuvem/` (validação final do vento em b/32 numa GPU alugada: `empacotar.py` no PC, `preparar.sh` e `rodar.sh` na máquina, `validar_vento_nuvem.py` retomável com relatório aprovado/reprovado; ver `nuvem/LEIAME.md`); vento no núcleo: `validar_vento_nucleo_aij.py` (calibrar | portao | predio, `--passo 0.625` = b/16), `rodar_vento_b16.ps1` (b/16 inteiro, ~3 h), `medir_vento_nucleo.py` (MLUPS e memória), `medir_entrada_aij.py` (espectro e escalas da turbulência que chega ao prédio, túnel vazio), `comparar_predio_aij.py` (erros de V e W por região), `diagnosticar_quinas_aij.py` (telhado, camada cisalhante, ν_t, chão e lados a partir das médias; σ e ν_t com `--momentos`), `rodar_vento_entrada_*.py` (filas da frente da entrada, 16–17/12), `rodar_vento_quinas.py` e `rodar_vento_chao.py` (frentes das quinas e do chão, 17–20/12; opções `--cs-quina`, `--amostra-chao`, desligadas).
   `jifto/`: comparação automática Arara × Jifto (`casos.py`, `rodar_jifto.py` dentro do Rhino pela API de scripts do Jifto, `rodar_arara.py`, `comparar.py`; ver `jifto/LEIAME.md`).
+  `colab/`: rodadas no Colab do AI Pro, com tudo no Google Drive: `preparar_drive.py` (no PC: código via `git archive`, notebook e rodadas do PC no Drive), `curva_acerto_tempo.ipynb` (curva acerto × tempo do vento; ver `colab/LEIAME.md`). A grade da curva fica em `ferramentas/curva_acerto_tempo.py` (`rodar`, `resumir`, `--espelho`; `validar_vento_nucleo_aij.py --margens` muda o domínio).
   `kaggle/`: rodar scripts e testes na GPU grátis do Kaggle (T4 x2): `kaggle_rodar.py` (enviar, status, baixar), `kernel_arara.py` (o que roda lá), `LEIAME.md` (login, uso e b/20 em várias sessões). Salvar e retomar no núcleo: `Simulacao.estado/restaurar`, `Gerador.estado/restaurar`, `tunel_warp.Retomada` (teste em `testes/test_vento_checkpoint.py`).
 - `constraints.txt`: versões travadas (torch, Warp, numpy); toda instalação usa `pip install -c constraints.txt`.
 - `dados/epw/`: arquivo climático de Curitiba. `resultados/`: saídas (fora do git).
