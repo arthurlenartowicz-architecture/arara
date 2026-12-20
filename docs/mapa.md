@@ -12,7 +12,7 @@ Onde fica cada coisa. Leia só a parte que interessa à tarefa; os porquês de c
 | `ferramentas/` | scripts de validação, medição, gabaritos, Kaggle, nuvem e Jifto | `scripts/` |
 | `testes/` | testes e gabaritos (`testes/referencias/`) | igual |
 | `dados/` | clima (`dados/epw/`, fora do git) e fontes dos materiais | `data/` |
-| `docs/` | `decisoes/` (histórico por etapa), `planos/`, `etapas.md`, este mapa | igual |
+| `docs/` | `decisoes/` (histórico por etapa), `planos/`, `pesquisa/` (relatórios com fontes, ex.: casos do AIJ), `etapas.md`, este mapa | igual |
 | `divulgacao/` | site, posters, marca | novo |
 | `resultados/` | saídas das simulações (fora do git) | igual |
 
