@@ -2060,4 +2060,4 @@ Pergunta: quanto acerto se perde ao baratear a conta, para escolher o nível `ra
   é propriedade do túnel, não do prédio.
 - Métrica principal: a da comparação com o Jifto (|U,V| a 1,25 m nos 60 pontos, |P − O| ≤ 25% de |O| ou
   ≤ 0,08), também por região; guarda Gousseau U/V/W e X_w/b. O tempo vai para a 5070 pela razão de MLUPS
-  (tempo × MLUPS da rodada ÷ 2000).
+  (tempo × MLUPS da rodada ÷ 1028, a 5070 no caso inteiro na b/16 de 17/12; o núcleo puro faz ~2000).

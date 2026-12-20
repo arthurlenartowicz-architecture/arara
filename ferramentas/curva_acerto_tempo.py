@@ -37,7 +37,9 @@ SCRIPT = RAIZ / "ferramentas" / "validar_vento_nucleo_aij.py"
 
 PADRAO = (5.0, 15.0, 5.0, 6.0)        # margens em H: antes, depois, lados, altura (dominio.MARGENS)
 REDUZIDO = (3.0, 8.0, 3.0, 4.0)       # depois ≥ caixa das médias (3 H) + esponja (3 H) + folga
-MLUPS_5070 = 2000.0                   # RTX 5070 no núcleo D3Q27 (medido em 09/12); para estimar o tempo no PC
+# RTX 5070 no caso inteiro do AIJ (entrada turbulenta, médias, contornos): 1028 MLUPS na b/16 de 17/12. O núcleo
+# puro chega a ~2000 (09/12), mas o caso real é o que conta para estimar o tempo no PC.
+MLUPS_5070 = 1028.5
 
 # da mais barata à mais cara: se a sessão cair, o que já rodou serve
 GRADE = [
@@ -254,7 +256,7 @@ def resumir() -> list[dict]:
     md += ["", "Jifto 1.6.3 no mesmo caso (18/12, na 5070): " +
            "; ".join(f"{n}: {100 * a:.0f}% em {s:.0f} s" for n, s, a in JIFTO),
            "", "Tempo = só a conta do prédio (sem o `incidente`, feito uma vez por malha e domínio) até o fim da "
-           "média daquela linha. 5070 est. = tempo × MLUPS da rodada ÷ 2000."]
+           "média daquela linha. 5070 est. = tempo × MLUPS da rodada ÷ 1028 (a 5070 no caso inteiro, b/16 de 17/12)."]
     (SAIDA / "curva.md").write_text("\n".join(md) + "\n", encoding="utf-8")
     try:
         grafico(linhas)
