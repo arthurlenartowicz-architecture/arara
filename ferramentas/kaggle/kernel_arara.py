@@ -75,8 +75,8 @@ def instalar() -> None:
         raise SystemExit("Falhou a instalação do torch (internet ligada? telefone verificado?)")
     if rodar(pip + restr + ["warp-lang", "numpy", "scipy", "pytest", "pymoo"]):
         raise SystemExit("Falhou a instalação do warp-lang/numpy/scipy/pytest")
-    # XLB como no PC (5.0): sem checar dependências, porque ele pede warp < 1.20. Só os testes
-    # antigos (lbm.py, casos.py) usam; o núcleo próprio não precisa dele.
+    # XLB como no PC (5.0): sem checar dependências, porque ele pede warp < 1.20. O túnel do núcleo
+    # próprio também precisa dele: tunel_warp → entrada → lbm importa o xlb.
     # O pacote xlb importa jax, matplotlib (já na imagem), nvtx, trimesh e pyvista logo no import.
     rodar(pip + ["--no-deps", "xlb==0.3.2"])
     rodar(pip + restr + ["nvtx", "trimesh", "pyvista"])

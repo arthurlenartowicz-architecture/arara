@@ -24,5 +24,10 @@ gráfico. Estimativa: ~1 h 15 numa A100, ~7 unidades (a velocidade da A100 neste
    `Arara/colab/resultados/` no Drive (`curva/curva.md`, `curva/curva.png`, `curva/curva.csv`, JSON e logs).
 
 O que o notebook faz: confere a GPU e o driver; instala torch 2.15 e Warp 1.20 (CUDA 13 se o driver for
-R580 ou mais novo, senão as versões para CUDA 12); confere que os dois enxergam a GPU; roda
-`curva_acerto_tempo.py rodar --espelho <Drive>/Arara/colab/resultados`.
+R580 ou mais novo, senão as versões para CUDA 12) e o XLB 0.3.2 sem dependências, com jax, nvtx, trimesh e
+pyvista nas versões do PC (o túnel importa o `lbm.py`, que importa o xlb); confere que o torch e o Warp
+enxergam a GPU e que o túnel importa; roda `curva_acerto_tempo.py rodar --espelho <Drive>/Arara/colab/resultados`.
+Se uma rodada falha em menos de 2 min (pacote faltando, sem GPU), a grade para e o erro aparece na célula.
+
+Primeira tentativa (20/12): A100, driver 580.82 (CUDA 13.0), Warp ok; as 7 rodadas caíram em 4 s porque o
+notebook não instalava o xlb. Corrigido no notebook.

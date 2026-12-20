@@ -94,6 +94,18 @@ def _rodar(args: list[str], log: Path, aviso_s: float = 300.0) -> tuple[int, flo
     return cod, time.time() - t0
 
 
+def _mostrar_falha(log: Path, n: int = 15) -> None:
+    """Põe o fim do log na saída (no Colab, a célula mostra o erro sem abrir o arquivo)."""
+    try:
+        linhas = log.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return
+    print("\n".join("   | " + x for x in linhas[-n:]), flush=True)
+
+
+FALHA_RAPIDA_S = 120.0     # falhar antes disso é problema do ambiente (pacote faltando, sem GPU): para a grade
+
+
 def espelhar(espelho: Path, volta: bool = False) -> None:
     """Copia os resultados pequenos (JSON do vento, tabela, gráfico, tempos, logs) para `espelho`; com volta=True,
     traz de lá. Os .pt (médias, checkpoint) ficam só na máquina: são grandes e a curva não precisa deles."""
@@ -132,24 +144,35 @@ def rodar(so: list[str] | None = None, espelho: Path | None = None) -> int:
                 shutil.copyfile(arq, inc)             # mesmo túnel (malha e domínio): mesma correção
         if not inc.exists():
             print(f"{item['id']}: incidente...", flush=True)
-            cod, seg = _rodar(_args(item, "incidente"), SAIDA / "logs" / f"{item['id']}_incidente.log")
+            log = SAIDA / "logs" / f"{item['id']}_incidente.log"
+            cod, seg = _rodar(_args(item, "incidente"), log)
             tempos.setdefault(item["id"], {})["incidente_s"] = seg
             tempos_arq.write_text(json.dumps(tempos, indent=1), encoding="utf-8")
             if cod != 0:
                 print(f"{item['id']}: incidente falhou (código {cod}); ver o log", flush=True)
+                _mostrar_falha(log)
                 falhas += 1
                 if espelho is not None:
                     espelhar(espelho)
+                if seg < FALHA_RAPIDA_S:
+                    print("falhou logo no começo: parece o ambiente, não a malha; parei a grade", flush=True)
+                    return falhas
                 continue
         print(f"{item['id']}: prédio ({item['passagens']} passagens)...", flush=True)
-        cod, seg = _rodar(_args(item, "predio"), SAIDA / "logs" / f"{item['id']}_predio.log")
+        log = SAIDA / "logs" / f"{item['id']}_predio.log"
+        cod, seg = _rodar(_args(item, "predio"), log)
         tempos.setdefault(item["id"], {})["predio_s"] = seg
         tempos_arq.write_text(json.dumps(tempos, indent=1), encoding="utf-8")
         print(f"{item['id']}: {'ok' if cod == 0 else f'falhou (código {cod})'} em {seg / 60:.1f} min", flush=True)
         falhas += cod != 0
+        if cod != 0:
+            _mostrar_falha(log)
         resumir()                                     # tabela parcial a cada rodada
         if espelho is not None:
             espelhar(espelho)
+        if cod != 0 and seg < FALHA_RAPIDA_S:
+            print("falhou logo no começo: parece o ambiente, não a malha; parei a grade", flush=True)
+            return falhas
     return falhas
 
 

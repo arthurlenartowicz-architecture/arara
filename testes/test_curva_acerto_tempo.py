@@ -122,3 +122,21 @@ def test_preparar_drive_empacota_o_commit(tmp_path, monkeypatch):
         assert z.comment.decode() == sha.strip()
     assert "motor/arara/caminhos.py" in nomes and "constraints.txt" in nomes
     assert not any(n.startswith(("resultados/", "plugin/", "dados/")) for n in nomes)
+
+
+def test_falha_rapida_para_a_grade_e_mostra_o_erro(tmp_path, monkeypatch, capsys):
+    """Pacote faltando (como o xlb no 1º Colab): a 1ª rodada cai em segundos; a grade para e o erro aparece."""
+    monkeypatch.setattr(curva, "VENTO", tmp_path)
+    monkeypatch.setattr(curva, "SAIDA", tmp_path / "curva")
+    chamadas = []
+
+    def falso(args, log, aviso_s=300.0):
+        chamadas.append(args[3])
+        log.parent.mkdir(parents=True, exist_ok=True)
+        log.write_text("Traceback (most recent call last):\nModuleNotFoundError: No module named 'xlb'\n", "utf-8")
+        return 1, 4.0
+
+    monkeypatch.setattr(curva, "_rodar", falso)
+    assert curva.rodar() == 1
+    assert chamadas == ["incidente"]
+    assert "No module named 'xlb'" in capsys.readouterr().out
