@@ -1,4 +1,5 @@
-"""AIJ caso A, túnel vazio, no núcleo novo (5a2, opção B, marco 3): calibração única e portão.
+"""Casos do AIJ no núcleo novo (5a2, opção B): túnel vazio (calibração única e portão, marco 3) e prédio (marco 4).
+`--caso A..G` escolhe o caso (padrão A; os arquivos do A têm os nomes de antes, os outros levam _casoB etc.).
 
 Uso (PowerShell): $env:PYTHONPATH="motor"; .venv\\Scripts\\python.exe ferramentas\\validar_vento_nucleo_aij.py calibrar
                   depois ... portao | predio (marco 4); --passo 0.625 roda em b/16 (arquivos com _b16)
@@ -14,7 +15,7 @@ from pathlib import Path
 
 import numpy as np
 
-from arara.modulos.vento import dominio, tunel_warp
+from arara.modulos.vento import aij, dominio, tunel_warp
 
 SAIDA = Path(__file__).resolve().parents[1] / "resultados" / "vento"
 
@@ -93,6 +94,7 @@ if __name__ == "__main__":
                     help="predio: grava também u_i² e ν_t médios nas médias (.pt), para diagnosticar_quinas_aij.py")
     ap.add_argument("--margens", type=float, nargs=4, default=None, metavar=("ANTES", "DEPOIS", "LADOS", "ALTURA"),
                     help="margens do domínio em H (padrão 5 15 5 6, a recomendação do COST/AIJ); para a curva acerto × tempo")
+    ap.add_argument("--caso", default="A", help="caso do AIJ (A..G; padrão A). Casos prontos: aij.CASOS")
     ap.add_argument("--de-novo-das-medias", action="store_true", help="predio: só refaz o pós-processamento")
     a = ap.parse_args()
     if a.entrada_antiga:
@@ -120,7 +122,8 @@ if __name__ == "__main__":
         dominio.MARGENS.update(zip(("antes", "depois", "lados", "altura"), a.margens))
     etapa = a.etapa
     sys.stdout.reconfigure(encoding="utf-8")
-    suf = ("" if a.passo is None else f"_b{round(10.0 / a.passo)}") + a.rotulo     # b = 10 m
+    caso = aij.caso(a.caso)
+    suf = ("" if a.passo is None else f"_b{round(10.0 / a.passo)}") + caso.sufixo() + a.rotulo   # b = 10 m
     SAIDA.mkdir(parents=True, exist_ok=True)
     # salvar e retomar: se ARARA_PRAZO estiver definido (kernel do Kaggle), a rodada para antes do prazo e
     # grava este checkpoint; rodar de novo com o checkpoint na pasta continua de onde parou.
@@ -133,7 +136,7 @@ if __name__ == "__main__":
         print("ganhos fixos da entrada nova (u, v, w):", r["ganhos_novos"])
         raise SystemExit(0)
     if etapa == "calibrar":
-        r = tunel_warp.tunel_vazio_aij((1.0, 1.0, 1.0), passo=a.passo, **ck)
+        r = tunel_warp.tunel_vazio_aij((1.0, 1.0, 1.0), passo=a.passo, caso=caso, **ck)
         _pausou(r)
         rz = razoes(r)
         r["razoes"] = rz
@@ -142,14 +145,14 @@ if __name__ == "__main__":
         # correção única do perfil de entrada (escolha do usuário, 2026-12-09): com os ganhos da calibração,
         # U_in ← U_in·U_tabela/U_medido no prédio. Uma iteração só.
         g = a.ganhos or fixos or json.loads((SAIDA / f"nucleo_aij_vazio_calibrar{suf}.json").read_text(encoding="utf-8"))["ganhos_novos"]
-        r = tunel_warp.tunel_vazio_aij(tuple(g), passo=a.passo, **ck)
+        r = tunel_warp.tunel_vazio_aij(tuple(g), passo=a.passo, caso=caso, **ck)
         _pausou(r)
         r["razoes"] = razoes(r)
         r["portao_sem_correcao"] = portao(r)
         r["correcao"] = (np.asarray(r["U_ref"]) / np.asarray(r["total"]["U"])).tolist()
     elif etapa == "portao":
         g = a.ganhos or fixos or json.loads((SAIDA / f"nucleo_aij_vazio_calibrar{suf}.json").read_text(encoding="utf-8"))["ganhos_novos"]
-        r = tunel_warp.tunel_vazio_aij(tuple(g), passo=a.passo, correcao=_correcao(suf), **ck)
+        r = tunel_warp.tunel_vazio_aij(tuple(g), passo=a.passo, correcao=_correcao(suf), caso=caso, **ck)
         _pausou(r)
         r["razoes"] = razoes(r)
         r["portao"] = portao(r)
@@ -161,19 +164,20 @@ if __name__ == "__main__":
             m = torch.load(arq)
             r = {"passos": m.pop("passos", None), "segundos": m.pop("segundos", None), "mlups": float("nan"),
                  "rho_min": m.get("rho", (float("nan"),) * 2)[0], "rho_max": m.pop("rho", (float("nan"),) * 2)[1],
-                 **tunel_warp.pos_predio(tunel_warp.tunel_aij(predio=True, passo=a.passo, correcao=_correcao(suf)), m,
-                                           m.pop("caixa", None))}
+                 **tunel_warp.pos_predio(tunel_warp.tunel_aij(predio=True, passo=a.passo, correcao=_correcao(suf),
+                                                              caso=caso), m, m.pop("caixa", None), caso)}
         else:
             extra = {} if a.passagens is None else {"passagens": a.passagens}
             if a.momentos:
                 extra["momentos"] = True
             r = tunel_warp.tunel_predio_aij(tuple(g), salvar=arq, passo=a.passo,
-                                            correcao=_correcao(suf), semente=a.semente, **extra, **ck)
+                                            correcao=_correcao(suf), semente=a.semente, caso=caso, **extra, **ck)
         _pausou(r)
         r["margens_H"] = dict(dominio.MARGENS)
+        r["caso"] = caso.nome
         r["passagens_pedidas"] = a.passagens if a.passagens is not None else 14.0
         if "divergiu" not in r:
-            r["notas"] = {h: tunel_warp.notas(r["pontos"], h) for h in ("total", "metade1", "metade2")}
+            r["notas"] = {h: tunel_warp.notas(r["pontos"], h, caso) for h in ("total", "metade1", "metade2")}
             r["X_w_b"] = {h: tunel_warp.recolamento(np.asarray(r["eixo_x_b"]), np.asarray(r["eixo_U"][h]))
                           for h in ("total", "metade1", "metade2")}
             print(f"predio{suf}: {r['passos']} passos, {r['segundos']} s, {r['mlups']:.0f} MLUPS, "

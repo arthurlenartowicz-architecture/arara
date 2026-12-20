@@ -1,11 +1,15 @@
-"""Validação contra o AIJ caso A (prédio isolado b × b × 2b; Meng & Hibi 1998): gabarito,
-geometria, entrada medida, interpolação nos pontos e taxa de acerto. Regras em
-`docs/decisoes/5-vento-ia.md` (5a2, AIJ caso A); gabarito em `testes/referencias/aij/`.
+"""Validação contra os casos do AIJ: gabarito, geometria, entrada medida, interpolação nos pontos e taxa de
+acerto. Cada caso é um `CasoAIJ` (geometria, entrada, pontos, direção, simetria, caixa das médias, regiões);
+`caso("A")` devolve o caso A (prédio isolado b × b × 2b; Meng & Hibi 1998). As funções soltas (`pontos`,
+`entrada_medida`, `predio`, `regiao`) são as do caso A, como antes. Regras em `docs/decisoes/5-vento-ia.md`
+(5a2, AIJ caso A; "como acrescentar um caso do AIJ"); gabaritos em `testes/referencias/aij/`.
 """
 from __future__ import annotations
 
 import csv
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Callable
 
 import numpy as np
 import torch
@@ -108,3 +112,73 @@ def regiao(x_b: np.ndarray, y_b: np.ndarray, z_b: np.ndarray) -> np.ndarray:
     r[x_b > 0.5] = "esteira"
     r[(np.abs(x_b) <= 0.5) & (np.abs(y_b) <= 0.5) & (z_b > 2.0)] = "telhado"
     return r
+
+
+# ---------------------------------------------------------------------------------------------------------
+# Casos do AIJ (issue #21): um `CasoAIJ` por caso; o túnel (`tunel_warp`) e as ferramentas recebem o caso.
+
+
+@dataclass(frozen=True)
+class CasoAIJ:
+    """Tudo o que muda de um caso do AIJ para outro. Coordenadas dos pontos em b; velocidades do gabarito em m/s
+    do túnel (÷ `u_h_tunel` = U da entrada na altura de referência `z_ref_b`, 2b no caso A).
+
+    - `geometria(b)` → (vértices, faces) em m, vento em +x (o túnel gira por `direcao`, 270° = de oeste);
+    - `entrada(b)` → perfil para `Tunel.entrada_dados` (z em m; U, σu, σv, σw, u'w', u_estrela);
+    - `conjuntos`: nome → CSV dos pontos medidos (colunas x_b, y_b, z_b, U, V, W) na `pasta`;
+    - `verticais`: conjuntos de corte vertical (entram no W da nota de Gousseau; os outros no V);
+    - `pedestre`: conjunto à altura do pedestre (acerto de |U,V| da curva acerto × tempo e do Jifto);
+    - `simetria_y`: o prédio é simétrico em y = 0, então cada ponto é a média dele com o espelho (V troca de sinal);
+    - `caixa_b`: ((x0, x1), |y|, z) em b, onde se guardam as médias no tempo (tem de cobrir todos os pontos);
+    - `regioes(x_b, y_b, z_b)` → rótulo por ponto (frente, telhado, lados, esteira) para os diagnósticos.
+    """
+    nome: str
+    descricao: str
+    geometria: Callable[[float], tuple[np.ndarray, np.ndarray]]
+    entrada: Callable[[float], dict]
+    conjuntos: dict[str, str]
+    arquivo_entrada: str
+    u_h_tunel: float
+    z_ref_b: float = 2.0
+    verticais: tuple[str, ...] = ("vertical",)
+    pedestre: str = "z0125"
+    direcao: float = 270.0
+    simetria_y: bool = True
+    caixa_b: tuple = ((-1.75, 6.0), 3.0, 4.5)
+    regioes: Callable[[np.ndarray, np.ndarray, np.ndarray], np.ndarray] = field(default=regiao)
+    pasta: Path = PASTA
+
+    def pontos(self) -> dict[str, dict[str, np.ndarray]]:
+        return {k: _ler(n, self.pasta) for k, n in self.conjuntos.items()}
+
+    def tabela_entrada(self) -> dict[str, np.ndarray]:
+        """A tabela do perfil de entrada como está no CSV (z_b, U, su, sv, sw em m/s do túnel)."""
+        return _ler(self.arquivo_entrada, self.pasta)
+
+    def sufixo(self) -> str:
+        """Sufixo dos arquivos de resultado: vazio no caso A (os nomes de antes), "_casoB" etc. nos outros."""
+        return "" if self.nome == "A" else f"_caso{self.nome}"
+
+
+CASO_A = CasoAIJ(
+    nome="A", descricao="prédio isolado b × b × 2b (1:1:2), vento perpendicular; Meng & Hibi 1998",
+    geometria=predio, entrada=entrada_medida, conjuntos=dict(ABAS), arquivo_entrada="caso_a_entrada.csv",
+    u_h_tunel=U_H_TUNEL)
+
+CASOS: dict[str, CasoAIJ] = {"A": CASO_A}
+PLANEJADOS = "ABCDEFG"          # casos de vento do guia (H a L são de dispersão; M sem dados)
+
+
+def caso(nome: str | CasoAIJ | None = None) -> CasoAIJ:
+    """O `CasoAIJ` pelo nome ("A", "b", ...); None = caso A; um `CasoAIJ` volta como está."""
+    if nome is None:
+        return CASO_A
+    if isinstance(nome, CasoAIJ):
+        return nome
+    n = str(nome).strip().upper()
+    if n in CASOS:
+        return CASOS[n]
+    if n in PLANEJADOS:
+        raise NotImplementedError(f"caso {n} do AIJ ainda não acrescentado (ver 'como acrescentar um caso do AIJ' "
+                                  "em docs/decisoes/5-vento-ia.md)")
+    raise KeyError(f"caso do AIJ desconhecido: {nome!r} (casos de vento: {', '.join(PLANEJADOS)})")
