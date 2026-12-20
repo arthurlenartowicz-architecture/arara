@@ -2061,3 +2061,24 @@ Pergunta: quanto acerto se perde ao baratear a conta, para escolher o nível `ra
 - Métrica principal: a da comparação com o Jifto (|U,V| a 1,25 m nos 60 pontos, |P − O| ≤ 25% de |O| ou
   ≤ 0,08), também por região; guarda Gousseau U/V/W e X_w/b. O tempo vai para a 5070 pela razão de MLUPS
   (tempo × MLUPS da rodada ÷ 1028, a 5070 no caso inteiro na b/16 de 17/12; o núcleo puro faz ~2000).
+
+### Resultado (2026-12-20, Colab L4; o usuário parou antes das 2 rodadas com domínio padrão)
+
+Sem A100 disponível, rodou numa L4 (~545 MLUPS no caso inteiro, metade da 5070, que faz 1028; 1ª compilação do
+núcleo 4 min). A 1ª tentativa caiu porque o notebook não instalava o xlb (corrigido). Tempo = só o prédio,
+convertido para a 5070 pela razão de MLUPS; o `incidente` (1,5 a 8 min na 5070) fica à parte, uma vez por túnel.
+
+| rodada (domínio reduzido, semente 0) | média | 5070 (min) | acerto 1,25 m | Gousseau U/V/W | X_w/b |
+| --- | --- | --- | --- | --- | --- |
+| b/10, 6 passagens | 4 | 1,1 | 87% | 69/50/36 | 2,05 |
+| b/10, 14 passagens | 12 | 2,6 | 85% | 70/54/29 | 1,98 |
+| b/12, 14 passagens | 12 | 5,4 | 87% | 72/65/48 | 1,98 |
+| b/16, 6 passagens | 4 | 6,9 | 82% | 73/52/55 | 1,74 |
+| b/16, 14 passagens | 12 | 16,1 | 87% | 76/48/38 | 1,64 |
+| b/16 domínio padrão, 26 (PC, 17/12) | 24 | 224 | 90% | 78/61/53 | 1,68 |
+
+Jifto: 73% em 12 s e 71 s; 63% em 2 s. Leitura: o acerto do pedestre fica em 82–88% de 1 a 16 min (cada ponto
+vale 1,7%, então essas diferenças estão no ruído de uma semente) e o domínio padrão soma ~3 pontos a 7–15× o tempo.
+A esteira (X_w/b, meta 1,4–1,9) pede b/16: b/10 e b/12 dão ~2,0 com o domínio reduzido. W fica fraco na b/10.
+Proposta: nível rápido = b/10 + domínio reduzido + 6 passagens (≤ 2 min, ≥ 80%); nível padrão = b/16 + domínio
+reduzido; o domínio padrão só na validação. Falta confirmar com mais sementes antes de levar ao módulo.

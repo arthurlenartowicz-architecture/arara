@@ -282,14 +282,21 @@ def grafico(linhas: list[dict]) -> None:
             ax.scatter(x, y, s=64, marker="o", facecolors=cor[dom] if cheio else "white", edgecolors=cor[dom],
                        linewidths=2, zorder=3,
                        label=f"Arara, domínio {dom}" + ("" if cheio else " (metade da média)"))
-            for r, xi, yi in zip(rs, x, y):
-                if cheio:
-                    ax.annotate(f"b/{r['b_div']}, {r['passagens_media']:.0f} pass.", (xi, yi), xytext=(6, 4),
+            if cheio:
+                postos = []                           # rótulo embaixo se colar num rótulo já posto em cima
+                for xi, yi, r in sorted(zip(x, y, rs), key=lambda t: t[0]):
+                    perto = any(abs(yi - yj) < 1.5 and abs(np.log10(xi / xj)) < 0.6 and dj > 0
+                                for xj, yj, dj in postos)
+                    dy = -12 if perto else 4
+                    ax.annotate(f"b/{r['b_div']}, {r['passagens_media']:.0f} pass.", (xi, yi), xytext=(6, dy),
                                 textcoords="offset points", fontsize=8, color="#444444")
+                    postos.append((xi, yi, dy))
     xs = [s / 60 for _, s, _ in JIFTO]
     ax.scatter(xs, [100 * a for _, _, a in JIFTO], s=64, marker="s", color=cor["Jifto"], zorder=3,
                label="Jifto 1.6.3")
     ax.set_xscale("log")
+    from matplotlib.ticker import FuncFormatter
+    ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}".replace(".", ",")))
     ax.set_xlabel("tempo por caso na RTX 5070 (min, estimado; escala log)")
     ax.set_ylabel("acerto a 1,25 m (% dos 60 pontos)")
     ax.set_title("Vento no AIJ caso A: acerto × tempo", loc="left", fontsize=11)
