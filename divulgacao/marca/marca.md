@@ -32,7 +32,7 @@ Herança direta do painel no Rhino (`plugin/web/painel.css`):
    Cartões fechados só quando agrupa conteúdo interativo (diagramas, tabelas de índices, listas de paletas).
 4. **Sem sombras e sem cantos arredondados:** `box-shadow: none` e `border-radius: 0` em toda a interface,
    botões, campos, amostras e gráficos.
-5. **Um destaque em vermelho por tela:** `#E30613` é reservado à ação principal, à aba ativa ou à seleção
+5. **Um destaque em vermelho por tela:** `#CC0000` é reservado à ação principal, à aba ativa ou à seleção
    atual — nunca como decoração nem como fundo de bloco inteiro.
 
 ---
@@ -54,21 +54,22 @@ Decisão de 20/12/2026: **fundo claro `#F4F2EE` como padrão** no site e no plug
 | Apagado | `--claro` | `#8E8B85` | 3,04:1 / 2,73:1 | `#8E8B85` | 4,46:1 / 3,78:1 | apenas placeholders, desabilitados e decorativo |
 | Fio | `--fio` | `#D2CEC6` | — | `#474744` | — | divisórias finas de `1px` |
 | Realce | `--realce` | `#E1DDD5` | — | `#3D3D3B` | — | hover e trilhas de barra |
-| Vermelho | `--vermelho` | `#E30613` | 4,37:1 / 3,92:1 | `#E30613` | 3,10:1 / 2,63:1 | 1 destaque por tela; botão com `#FFFFFF` (4,88:1) |
-| Vermelho hover | `--vermelho-hover` | `#B80510` | — | `#C00511` | — | estado hover da ação principal |
-| Aviso / erro | `--aviso` | `#C8102E` | 5,26:1 / 4,73:1 | `#FF5C66` | 5,03:1 / 4,27:1 | texto de erro, alerta ou critério reprovado |
+| Vermelho | `--vermelho` | `#CC0000` | 5,26:1 / 4,73:1 | `#CC0000` | 2,57:1 / 2,18:1 | 1 destaque por tela; botão com `#FFFFFF` (5,89:1) |
+| Vermelho hover | `--vermelho-hover` | `#A30000` | — | `#AD0000` | — | estado hover da ação principal |
+| Aviso / erro | `--aviso` | `#CC0000` | 5,26:1 / 4,73:1 | `#FF5C66` | 5,03:1 / 4,27:1 | texto de erro, alerta ou critério reprovado |
 | Tema padrão | `--tema` | `#1E1E1E` | 14,91:1 / 13,40:1 | `#F4F2EE` | 13,55:1 / 11,49:1 | sobrescrita pela cor do módulo ativo |
 
-> **Regra do vermelho `#E30613`:** no tema claro ele atinge `4,37:1` contra `#F4F2EE` (abaixo de `4,5:1` para
-> texto corrido pequeno). Use-o como **texto grande** (≥ 18 px ou ≥ 14 px em negrito), **fio/indicador ativo**
-> ou **preenchimento de botão com texto branco `#FFFFFF`** (`4,88:1`). Para mensagens curtas de erro em texto
-> pequeno, use `--aviso` (`#C8102E`, `5,26:1` no claro; `#FF5C66`, `5,03:1` no escuro).
+> **Regra do vermelho `#CC0000`:** no tema claro ele atinge `5,26:1` contra `#F4F2EE` e `4,73:1` sobre o
+> papel `#EAE6DF`, passando em **WCAG AA inclusive para texto pequeno**; como botão com texto branco
+> `#FFFFFF`, atinge `5,89:1`. No modo escuro (`#262625`), o contraste cai para `2,57:1` (`2,18:1` no papel):
+> use-o apenas como **preenchimento com `#FFFFFF`** e deixe textos de erro/alerta em `--aviso` (`#FF5C66`,
+> `5,03:1` no escuro).
 
 ### 3.2 Painel atual (legado 4f4, transição via Issue #14)
 
-O painel atual (`plugin/web/painel.css`) usa fundo cinza `#3B3B3A`. Em `tokens.json`, cada token base preserva
-esse conjunto em `$extensions.arara.modos.painel_legado` para permitir a migração pela Issue #14 sem quebrar
-variáveis nem alterar cores antes da hora:
+O painel atual (`plugin/web/painel.css`) usa fundo cinza `#3B3B3A` e vermelho `#E30613`. Em `tokens.json`,
+cada token base (e `cor.modulo.otimizacao`) preserva esse conjunto em `$extensions.arara.modos.painel_legado`
+para permitir a migração pela Issue #14 sem quebrar variáveis nem alterar cores antes da hora:
 
 | variável CSS | `--fundo` | `--papel` | `--tinta` | `--escuro` | `--cinza` | `--claro` | `--fio` | `--realce` | `--vermelho` | aviso (literal) |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -81,15 +82,16 @@ posters, site, ilustrações e destaques editoriais — sempre dentro do rigor s
 
 | cor | variável CSS | hex | vs claro `#F4F2EE` | vs escuro `#262625` | vs `#1E1E1E` | vs `#FFFFFF` | regra de uso |
 |---|---|---|---|---|---|---|---|
-| Azul | `--arara-azul` | `#257DE0` | 3,69:1 | 3,67:1 | 4,04:1 | 4,13:1 | elementos gráficos, links de destaque, série 1 |
-| Amarelo | `--arara-amarelo` | `#F5B800` | **1,60:1** | 8,47:1 | **9,32:1** | 1,79:1 | **nunca texto no claro**; só preenchimento com `#1E1E1E` ou acento no escuro |
-| Verde | `--arara-verde` | `#2E8B57` | 3,80:1 | 3,57:1 | 3,93:1 | 4,25:1 | identidade e selos; **não parear com laranja em gráficos** |
-| Vermelho | `--arara-vermelho` | `#E30613` | 4,37:1 | 3,10:1 | 3,41:1 | 4,88:1 | destaque único da tela (ação principal, aba ativa, seleção) |
+| Azul | `--arara-azul` | `#043366` | **11,24:1** | **1,20:1** | 1,33:1 | **12,57:1** | textos/destaques no claro; no escuro, só bloco com texto branco ou recorrer a `#3A8EE6` |
+| Amarelo | `--arara-amarelo` | `#F79E00` | **1,91:1** | 7,10:1 | **7,82:1** | 2,13:1 | **nunca texto no claro**; só preenchimento com `#1E1E1E` ou acento no escuro |
+| Verde | `--arara-verde` | `#2A6000` | **6,78:1** | **2,00:1** | 2,20:1 | **7,58:1** | identidade/selos no claro; no escuro só bloco com texto branco; **não parear com vermelho nem laranja em gráficos** |
+| Vermelho | `--arara-vermelho` | `#CC0000` | **5,26:1** | 2,57:1 | 2,83:1 | **5,89:1** | destaque único da tela (ação principal com `#FFFFFF`, aba ativa, seleção) |
 | Laranja | `--arara-laranja` | `#F07A1A` | 2,50:1 | 5,41:1 | 5,96:1 | 2,80:1 | preenchimentos, gráficos (rotular direto) e acentos |
 
 ### 3.4 Cores dos 9 módulos (identidade apenas)
 
-Valores idênticos aos já usados em `plugin/web/painel.css`:
+Valores de `plugin/web/painel.css`, com `Otimização` atualizado para o novo vermelho `#CC0000` (`#E30613`
+preservado em `painel_legado`):
 
 | módulo | variável CSS | hex | vs claro `#F4F2EE` | vs escuro `#262625` | vs legado `#3B3B3A` |
 |---|---|---|---|---|---|
@@ -101,7 +103,7 @@ Valores idênticos aos já usados em `plugin/web/painel.css`:
 | Carbono e custo | `--t-carbono_custo` | `#3E8E5E` | 3,59:1 | 3,78:1 | 2,80:1 |
 | Programa | `--t-programa` | `#2E5EAA` | 5,70:1 | 2,38:1 | 1,76:1 |
 | Estrutura | `--t-estrutura` | `#6D5F8A` | 5,14:1 | 2,64:1 | 1,95:1 |
-| Otimização | `--t-otimizacao` | `#E30613` | 4,37:1 | 3,10:1 | 2,30:1 |
+| Otimização | `--t-otimizacao` | `#CC0000` | 5,26:1 | 2,57:1 | 2,30:1 *(era `#E30613`)* |
 
 > **Regra obrigatória:** as cores dos módulos servem **exclusivamente como identidade** (ícone, ponto indicador
 > de 5 px, fio de 5 px sob o título da página), **sempre acompanhadas do nome do módulo**. **Nunca** use as
@@ -119,9 +121,9 @@ cor para distinguir uma série da outra):
 | Série 2 (Laranja) | `--g-2` | `#F07A1A` | 2,50:1 *(rotular direto)* | `#EC7628` | 5,19:1 |
 | Série 3 (Verde-água) | `--g-3` | `#00A88A` | 2,70:1 *(rotular direto)* | `#21B096` | 5,57:1 |
 
-> **Proibição de daltonismo:** **nunca** coloque verde e laranja lado a lado como séries de um mesmo gráfico
-> (falha em protanopia). Quando houver mais de 3 séries, separe em pequenos múltiplos ou combine cor + padrão
-> de traço (sólido, tracejado, pontilhado).
+> **Proibição de daltonismo:** **nunca** coloque verde e vermelho/laranja lado a lado como séries de um mesmo
+> gráfico (falha em protanopia — `#2A6000` e `#CC0000` viram tons próximos de oliva/marrom). Quando houver mais
+> de 3 séries, separe em pequenos múltiplos ou combine cor + padrão de traço (sólido, tracejado, pontilhado).
 
 ---
 
@@ -259,9 +261,9 @@ vazios.
 | Validação | "FEM de barras validado contra o Karamba3D com erro relativo de ~1e-13." | "Precisão absoluta garantida em qualquer estrutura." |
 | Disponibilidade | "Roda localmente em GPU NVIDIA dentro do Rhino 8; ainda sem download público." | "Baixe grátis agora e rode em qualquer computador ou navegador." |
 | Comparações | "Comparado com EnergyPlus, Ladybug Tools, Karamba3D e guia do AIJ." | Citar comparativos com o Jifto em site/posters nesta fase. |
-| Cor vermelha | Um botão principal `#E30613` com texto branco `#FFFFFF` por tela. | Vários banners, títulos e ícones vermelhos competindo na mesma tela. |
-| Amarelo | Preenchimento `#F5B800` com texto escuro `#1E1E1E` (contraste 9,32:1). | Texto amarelo `#F5B800` sobre fundo claro `#F4F2EE` (1,60:1). |
-| Gráficos | Séries `#257DE0`, `#F07A1A`, `#00A88A` (no claro), com rótulo direto. | Usar as cores dos módulos ou colocar verde e laranja lado a lado. |
+| Cor vermelha | Um botão principal `#CC0000` com texto branco `#FFFFFF` por tela. | Vários banners, títulos e ícones vermelhos competindo na mesma tela. |
+| Amarelo | Preenchimento `#F79E00` com texto escuro `#1E1E1E` (contraste 7,82:1). | Texto amarelo `#F79E00` sobre fundo claro `#F4F2EE` (1,91:1). |
+| Gráficos | Séries `#257DE0`, `#F07A1A`, `#00A88A` (no claro), com rótulo direto. | Usar as cores dos módulos ou colocar verde e vermelho/laranja lado a lado. |
 | Forma | Cantos retos (`0px`), fios de `1px`, sem sombra. | Cartões com `border-radius: 12px`, gradientes e `box-shadow`. |
 
 ---
