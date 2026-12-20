@@ -1,0 +1,5 @@
+case_id,config,instrument,wind_direction_deg,wind_direction,flow_dir_x,flow_dir_y,rows,measured,sense_basis,status
+D,default,split_fibre,0,,1,0,33,33,"measured: split-fibre U > 0, exact y-mirror symmetry of the 0 deg field",settled
+D,default,thermistor,0,,1,0,78,66,"measured: split-fibre U > 0, exact y-mirror symmetry of the 0 deg field",settled
+D,default,thermistor,22.5,,0.923879533,0.382683432,78,66,"read from Figure 4 of the data paper; the y-symmetric array makes the sense undecidable from the data alone, and the solved Eddy3D field corroborates it (R 0.80 in this sense, 0.40 mirrored)",corroborated by a solved field — QUESTIONS.md Q2
+D,default,thermistor,45,,0.707106781,0.707106781,78,66,"read from Figure 4 of the data paper; the y-symmetric array makes the sense undecidable from the data alone, and the solved Eddy3D field corroborates it (R 0.85 in this sense, 0.17 mirrored)",corroborated by a solved field — QUESTIONS.md Q2

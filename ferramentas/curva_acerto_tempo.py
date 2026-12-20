@@ -1,4 +1,6 @@
-"""Curva acerto × tempo do vento (AIJ caso A): quanto acerto se perde ao baratear a conta.
+"""Curva acerto × tempo do vento (AIJ; caso A por padrão, `--caso B..G` para os outros): quanto acerto se perde ao
+baratear a conta. Nos outros casos os arquivos levam _casoB etc. e a saída vai para resultados/vento/curva_casoB/;
+o acerto principal é o do conjunto do pedestre do caso (`CasoAIJ.pedestre`).
 
 Alavancas testadas (uma grade pequena, ~1 h numa A100):
 - malha: b/10, b/12, b/16 (passo 1,0 / 0,833 / 0,625 m; o tempo cai com ~passo⁴);
@@ -40,6 +42,7 @@ REDUZIDO = (3.0, 8.0, 3.0, 4.0)       # depois ≥ caixa das médias (3 H) + esp
 # RTX 5070 no caso inteiro do AIJ (entrada turbulenta, médias, contornos): 1028 MLUPS na b/16 de 17/12. O núcleo
 # puro chega a ~2000 (09/12), mas o caso real é o que conta para estimar o tempo no PC.
 MLUPS_5070 = 1028.5
+CASO = "A"                            # caso do AIJ (--caso); `usar_caso` troca também a pasta de saída
 
 # da mais barata à mais cara: se a sessão cair, o que já rodou serve
 GRADE = [
@@ -58,13 +61,29 @@ JIFTO = [("Jifto 1,0 m uniforme", 12.0, 0.73), ("Jifto 0,625 m uniforme", 71.0, 
          ("Jifto 0,625 m adaptativa", 2.0, 0.63)]
 
 
+def _caso():
+    from arara.modulos.vento import aij
+    return aij.caso(CASO)
+
+
+def usar_caso(nome: str) -> None:
+    """Troca o caso do AIJ da curva; fora do A a saída vai para resultados/vento/curva_caso<X>/."""
+    global CASO, SAIDA
+    from arara.modulos.vento import aij
+    CASO = aij.caso(nome).nome
+    SAIDA = VENTO / f"curva{aij.caso(CASO).sufixo()}"
+
+
 def sufixo(item: dict) -> str:
-    return f"_b{round(10.0 / item['passo'])}_curva_{item['id']}"
+    """O mesmo sufixo que o validar_vento_nucleo_aij.py dá aos arquivos (malha, caso, rótulo)."""
+    return f"_b{round(10.0 / item['passo'])}{_caso().sufixo()}_curva_{item['id']}"
 
 
 def _args(item: dict, etapa: str) -> list[str]:
     a = [sys.executable, "-u", str(SCRIPT), etapa, "--passo", str(item["passo"]),
          "--rotulo", f"_curva_{item['id']}", "--margens", *map(str, item["margens"])]
+    if CASO != "A":
+        a += ["--caso", CASO]
     if etapa == "predio":
         a += ["--passagens", str(item["passagens"])]
     return a
@@ -111,8 +130,8 @@ FALHA_RAPIDA_S = 120.0     # falhar antes disso é problema do ambiente (pacote 
 def espelhar(espelho: Path, volta: bool = False) -> None:
     """Copia os resultados pequenos (JSON do vento, tabela, gráfico, tempos, logs) para `espelho`; com volta=True,
     traz de lá. Os .pt (médias, checkpoint) ficam só na máquina: são grandes e a curva não precisa deles."""
-    pares = [(VENTO, espelho, "nucleo_aij_*.json"), (SAIDA, espelho / "curva", "*"),
-             (SAIDA / "logs", espelho / "curva" / "logs", "*.log")]
+    pares = [(VENTO, espelho, "nucleo_aij_*.json"), (SAIDA, espelho / SAIDA.name, "*"),
+             (SAIDA / "logs", espelho / SAIDA.name / "logs", "*.log")]
     for local, remoto, padrao in pares:
         de, para = (remoto, local) if volta else (local, remoto)
         if not de.is_dir():
@@ -179,9 +198,10 @@ def rodar(so: list[str] | None = None, espelho: Path | None = None) -> int:
 
 
 def acerto_pedestre(pontos: dict, nome: str = "total") -> dict:
-    """|U,V| a 1,25 m (z = 0,125b) contra o ensaio, no total e por região (o critério da comparação com o Jifto)."""
+    """|U,V| a 1,25 m (z = 0,125b, o conjunto do pedestre do caso) contra o ensaio, no total e por região (o
+    critério da comparação com o Jifto)."""
     from arara.modulos.vento import aij
-    p = pontos["z0125"]
+    p = pontos[_caso().pedestre]
     P, O = np.asarray(p[nome]), np.asarray(p["ref"])
     x_b = np.asarray(p["xyz_b"])[0]
     mp, mo = np.hypot(P[0], P[1]), np.hypot(O[0], O[1])
@@ -230,7 +250,7 @@ def resumir() -> list[dict]:
             d = json.loads(arq.read_text(encoding="utf-8"))
             if "divergiu" not in d:
                 linhas += linhas_de(item["id"], d, {**item, **tempos.get(item["id"], {})})
-    for rot, nome in REFERENCIAS.items():
+    for rot, nome in (REFERENCIAS if CASO == "A" else {}).items():
         arq = VENTO / nome
         if arq.exists():
             d = json.loads(arq.read_text(encoding="utf-8"))
@@ -253,9 +273,10 @@ def resumir() -> list[dict]:
                   f"| {pct(r['frente'])} | {pct(r['lados'])} | {pct(r['esteira'])} "
                   f"| {pct(r['gousseau_U'])}/{pct(r['gousseau_V'])}/{pct(r['gousseau_W'])} "
                   f"| {num(r['X_w_b'])} |")
-    md += ["", "Jifto 1.6.3 no mesmo caso (18/12, na 5070): " +
-           "; ".join(f"{n}: {100 * a:.0f}% em {s:.0f} s" for n, s, a in JIFTO),
-           "", "Tempo = só a conta do prédio (sem o `incidente`, feito uma vez por malha e domínio) até o fim da "
+    if CASO == "A":
+        md += ["", "Jifto 1.6.3 no mesmo caso (18/12, na 5070): " +
+               "; ".join(f"{n}: {100 * a:.0f}% em {s:.0f} s" for n, s, a in JIFTO)]
+    md += ["", "Tempo = só a conta do prédio (sem o `incidente`, feito uma vez por malha e domínio) até o fim da "
            "média daquela linha. 5070 est. = tempo × MLUPS da rodada ÷ 1028 (a 5070 no caso inteiro, b/16 de 17/12)."]
     (SAIDA / "curva.md").write_text("\n".join(md) + "\n", encoding="utf-8")
     try:
@@ -291,15 +312,16 @@ def grafico(linhas: list[dict]) -> None:
                     ax.annotate(f"b/{r['b_div']}, {r['passagens_media']:.0f} pass.", (xi, yi), xytext=(6, dy),
                                 textcoords="offset points", fontsize=8, color="#444444")
                     postos.append((xi, yi, dy))
-    xs = [s / 60 for _, s, _ in JIFTO]
-    ax.scatter(xs, [100 * a for _, _, a in JIFTO], s=64, marker="s", color=cor["Jifto"], zorder=3,
-               label="Jifto 1.6.3")
+    if CASO == "A":
+        xs = [s / 60 for _, s, _ in JIFTO]
+        ax.scatter(xs, [100 * a for _, _, a in JIFTO], s=64, marker="s", color=cor["Jifto"], zorder=3,
+                   label="Jifto 1.6.3")
     ax.set_xscale("log")
     from matplotlib.ticker import FuncFormatter
     ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}".replace(".", ",")))
     ax.set_xlabel("tempo por caso na RTX 5070 (min, estimado; escala log)")
-    ax.set_ylabel("acerto a 1,25 m (% dos 60 pontos)")
-    ax.set_title("Vento no AIJ caso A: acerto × tempo", loc="left", fontsize=11)
+    ax.set_ylabel("acerto a 1,25 m (% dos pontos)")
+    ax.set_title(f"Vento no AIJ caso {CASO}: acerto × tempo", loc="left", fontsize=11)
     ax.grid(True, which="major", color="#e5e5e5", linewidth=0.8)
     for lado in ("top", "right"):
         ax.spines[lado].set_visible(False)
@@ -315,7 +337,9 @@ if __name__ == "__main__":
     ap.add_argument("etapa", choices=["rodar", "resumir"])
     ap.add_argument("--so", nargs="*", help="só estas rodadas (ids da GRADE)")
     ap.add_argument("--espelho", type=Path, help="pasta (ex.: no Google Drive) que guarda e devolve os resultados")
+    ap.add_argument("--caso", default="A", help="caso do AIJ (A..G; padrão A)")
     a = ap.parse_args()
+    usar_caso(a.caso)
     SAIDA.mkdir(parents=True, exist_ok=True)
     falhas = 0
     if a.etapa == "rodar":
@@ -326,4 +350,4 @@ if __name__ == "__main__":
     if a.espelho is not None:
         espelhar(a.espelho)
     if falhas:
-        sys.exit(f"{falhas} rodada(s) falharam; ver resultados/vento/curva/logs/")
+        sys.exit(f"{falhas} rodada(s) falharam; ver {SAIDA / 'logs'}")

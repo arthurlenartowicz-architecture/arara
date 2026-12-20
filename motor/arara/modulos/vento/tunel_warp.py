@@ -245,21 +245,22 @@ def preparar(t: dominio.Tunel, ganhos=(1.0, 1.0, 1.0), semente: int = 0, re_h: f
 
 
 def tunel_aij(nivel: str = "padrao", predio: bool = False, passo: float | None = None,
-              correcao=None) -> dominio.Tunel:
-    """Túnel do AIJ caso A; vazio por padrão (o mesmo domínio do caso com o prédio). `passo` em m
+              correcao=None, caso=None) -> dominio.Tunel:
+    """Túnel de um caso do AIJ (`caso`: nome ou `aij.CasoAIJ`; None = caso A); vazio por padrão (o mesmo domínio do caso com o prédio). `passo` em m
     (None = o do nível; 0,625 = b/16). `correcao` (um fator por ponto da tabela): perfil de ENTRADA
     U_in = U_tabela·correcao, para o perfil INCIDENTE no prédio bater com a tabela; o topo e o chão (u*, z0
     do ajuste log da tabela) não mudam (5-vento-ia.md, correção pelo perfil incidente)."""
     b = aij.B_PADRAO
-    v, f = aij.predio(b)
-    t = dominio.montar_tunel(v, f, 270.0, nivel, terreno="campo", passo=passo,
+    c = aij.caso(caso)
+    v, f = c.geometria(b)
+    t = dominio.montar_tunel(v, f, c.direcao, nivel, terreno="campo", passo=passo,
                              max_celulas=MAX_CELULAS)
-    d = aij.entrada_medida(b)
+    d = c.entrada(b)
     if correcao is not None:
         d["chao"] = ajuste_log(d)
-        c = np.asarray(correcao, dtype=np.float64)
+        fc = np.asarray(correcao, dtype=np.float64)
         d["U"] = d["U"].copy()
-        d["U"][:-1] = d["U"][:-1] * c[:-1]
+        d["U"][:-1] = d["U"][:-1] * fc[:-1]
     t.entrada_dados = d
     if not predio:
         t.solido = torch.zeros_like(t.solido)
@@ -269,16 +270,17 @@ def tunel_aij(nivel: str = "padrao", predio: bool = False, passo: float | None =
 def tunel_vazio_aij(ganhos=(1.0, 1.0, 1.0), passagens: float = 8.0, transiente: float = 2.0,
                     intervalo: int = 10, nivel: str = "padrao", semente: int = 0,
                     passo: float | None = None, correcao=None, checkpoint=None,
-                    prazo: float | None = None) -> dict:
-    """Média e desvio de u, v, w (sobre y e tempo) na coluna do centro do prédio, nas metades e no total.
-    Velocidades ÷ U_H (a da entrada em z = 2b). `checkpoint`/`prazo`: ver `Retomada`; ao parar, devolve
+                    prazo: float | None = None, caso=None) -> dict:
+    """Média e desvio de u, v, w (sobre y e tempo) na coluna do centro do prédio (x = 0), nas metades e no total.
+    Velocidades ÷ U_H (a da entrada na altura de referência do caso, 2b no A). `checkpoint`/`prazo`: ver `Retomada`; ao parar, devolve
     {"interrompido": ...} e grava o checkpoint."""
     b = aij.B_PADRAO
-    t = tunel_aij(nivel, passo=passo, correcao=correcao)
+    caso = aij.caso(caso)
+    t = tunel_aij(nivel, passo=passo, correcao=correcao, caso=caso)
     sim, info = preparar(t, ganhos, semente)
     nx, ny, nz = t.forma
     ix = int(round((0.0 - t.origem[0]) / t.passo - 0.5))
-    u_h = float(t.perfil(2 * b))
+    u_h = float(t.perfil(caso.z_ref_b * b))
     passagem = int(math.ceil(nx / float(t.perfil(t.altura))))
     n_trans = int(passagem * transiente) // 2 * 2
     n_media = int(passagem * (passagens - transiente)) // intervalo
@@ -320,7 +322,7 @@ def tunel_vazio_aij(ganhos=(1.0, 1.0, 1.0), passagens: float = 8.0, transiente: 
     ret.apagar()
     rho = sim.densidade()[:, :, 1:]
     zz = t.z().numpy()
-    tab = aij._ler("caso_a_entrada.csv")
+    tab = caso.tabela_entrada()
     zb = tab["z_b"]
     out = {}
     for nome, (s, n) in (("total", (somas[0] + somas[1], cont[0] + cont[1])),
@@ -331,37 +333,38 @@ def tunel_vazio_aij(ganhos=(1.0, 1.0, 1.0), passagens: float = 8.0, transiente: 
                      **{f"s{c}": np.interp(zb * b, zz, sd[i]) / u_h for i, c in enumerate("uvw")}}
     return {**info, "passos": sim.passos, "segundos": seg, "mlups": t.celulas * sim.passos / seg / 1e6,
             "rho_min": float(rho.min()), "rho_max": float(rho.max()), "z_b": zb,
-            "U_ref": tab["U"] / aij.U_H_TUNEL, "su_ref": tab["su"] / aij.U_H_TUNEL,
-            "sv_ref": tab["sv"] / aij.U_H_TUNEL, "sw_ref": tab["sw"] / aij.U_H_TUNEL, **out}
+            "U_ref": tab["U"] / caso.u_h_tunel, "su_ref": tab["su"] / caso.u_h_tunel,
+            "sv_ref": tab["sv"] / caso.u_h_tunel, "sw_ref": tab["sw"] / caso.u_h_tunel, "caso": caso.nome, **out}
 
 
 def tunel_predio_aij(ganhos=(1.0, 1.0, 1.0), passagens: float = 14.0, transiente: float = 2.0,
                      intervalo: int = 10, nivel: str = "padrao", semente: int = 0, salvar=None,
                      passo: float | None = None, correcao=None, checkpoint=None,
-                     prazo: float | None = None, momentos: bool = False) -> dict:
-    """AIJ caso A com o prédio: campo médio no tempo nos pontos medidos (espelhados em y), no total e nas
-    duas metades, e U médio no eixo (y = 0) a 0,125b para o recolamento. Velocidades ÷ U_H.
+                     prazo: float | None = None, momentos: bool = False, caso=None) -> dict:
+    """Caso do AIJ com o(s) prédio(s) (`caso`; None = A): campo médio no tempo nos pontos medidos (espelhados em y
+    se o caso é simétrico), no total e nas duas metades, e U médio no eixo (y = 0) a 0,125b para o recolamento.
+    Velocidades ÷ U_H.
     `salvar`: arquivo onde gravar os campos médios (nz, ny, nx, 3) antes do pós-processamento.
     `checkpoint`/`prazo`: ver `Retomada`; ao parar, devolve {"interrompido": ...} e grava o checkpoint.
     `momentos`: também as médias de u_i² e do ν_t do Smagorinsky (pela Π_neq, como no kernel) na caixa, gravadas
     em `salvar` ("u2", "nut", em unidades da grade) para o diagnóstico das quinas (uma rodada retomada fica sem eles)."""
     b = aij.B_PADRAO
-    t = tunel_aij(nivel, predio=True, passo=passo, correcao=correcao)
-    pts = aij.pontos()
+    caso = aij.caso(caso)
+    t = tunel_aij(nivel, predio=True, passo=passo, correcao=correcao, caso=caso)
+    pts = caso.pontos()
     xyz = {k: np.stack([p["x_b"] * b, p["y_b"] * b, p["z_b"] * b], 1) for k, p in pts.items()}
     for k, x in xyz.items():
-        if not (aij.em_ar(t, x).all() and aij.em_ar(t, x * np.array([1, -1, 1])).all()):
-            raise ValueError(f"pontos do AIJ ({k}) fora do ar")
+        if not (aij.em_ar(t, x).all() and (not caso.simetria_y or aij.em_ar(t, x * np.array([1, -1, 1])).all())):
+            raise ValueError(f"pontos do AIJ caso {caso.nome} ({k}) fora do ar")
     sim, info = preparar(t, ganhos, semente)
     nx, ny, nz = t.forma
-    u_h = float(t.perfil(2 * b))
     passagem = int(math.ceil(nx / float(t.perfil(t.altura))))
     n_trans = int(passagem * transiente) // 2 * 2
     intervalo = intervalo // 2 * 2
     n_media = int(passagem * (passagens - transiente)) // intervalo
     ret = Retomada(checkpoint, prazo)
     c = ret.carregar(sim)
-    i0, i1, j0, j1, k1 = cx = caixa_medias(t)                       # médias só em volta do prédio
+    i0, i1, j0, j1, k1 = cx = caixa_medias(t, caso)                 # médias só em volta do prédio
     somas = ([s.cuda() for s in c["somas"]] if c else
              [torch.zeros((k1, j1 - j0, i1 - i0, 3), device="cuda", dtype=torch.float32) for _ in range(2)])
     cont, k0, seg0 = (list(c["cont"]), int(c["k"]), float(c["segundos"])) if c else ([0, 0], 0, 0.0)
@@ -412,7 +415,7 @@ def tunel_predio_aij(ganhos=(1.0, 1.0, 1.0), passagens: float = 14.0, transiente
         torch.save({**medias, **extra, "passos": passos, "segundos": seg, "rho": rho_ext, "caixa": cx}, salvar)
     ret.apagar()                                     # as médias já estão salvas
     return {**info, "passos": passos, "segundos": seg, "mlups": t.celulas * passos / seg / 1e6,
-            "rho_min": rho_ext[0], "rho_max": rho_ext[1], **pos_predio(t, medias, cx)}
+            "rho_min": rho_ext[0], "rho_max": rho_ext[1], "caso": caso.nome, **pos_predio(t, medias, cx, caso)}
 
 
 class Momentos:
@@ -467,11 +470,12 @@ class Momentos:
 CAIXA_B = ((-1.75, 6.0), 3.0, 4.5)
 
 
-def caixa_medias(t: dominio.Tunel) -> tuple[int, int, int, int, int]:
-    """(i0, i1, j0, j1, k1) da caixa `CAIXA_B` na grade (k de 0, com a camada fantasma)."""
+def caixa_medias(t: dominio.Tunel, caso=None) -> tuple[int, int, int, int, int]:
+    """(i0, i1, j0, j1, k1) da caixa das médias do caso (`CasoAIJ.caixa_b`; no A, `CAIXA_B`) na grade (k de 0,
+    com a camada fantasma)."""
     b = aij.B_PADRAO
     nx, ny, nz = t.forma
-    (xa, xb), ym, zm = CAIXA_B
+    (xa, xb), ym, zm = CAIXA_B if caso is None else aij.caso(caso).caixa_b
     i0 = max(0, int(math.floor((xa * b - t.origem[0]) / t.passo)))
     i1 = min(nx, int(math.ceil((xb * b - t.origem[0]) / t.passo)) + 1)
     j0 = max(0, int(math.floor((-ym * b - t.origem[1]) / t.passo)))
@@ -480,10 +484,11 @@ def caixa_medias(t: dominio.Tunel) -> tuple[int, int, int, int, int]:
     return i0, i1, j0, j1, k1
 
 
-def pos_predio(t: dominio.Tunel, medias: dict, caixa=None) -> dict:
-    """Pontos do AIJ (espelhados em y) e U no eixo a 0,125b, a partir dos campos médios
-    {nome: (nz, ny, nx, 3)} em unidades da grade (ou só da `caixa` (i0, i1, j0, j1, k1)). Velocidades ÷ U_H."""
+def pos_predio(t: dominio.Tunel, medias: dict, caixa=None, caso=None) -> dict:
+    """Pontos do caso do AIJ (espelhados em y se o caso é simétrico) e U no eixo a 0,125b, a partir dos campos
+    médios {nome: (nz, ny, nx, 3)} em unidades da grade (ou só da `caixa` (i0, i1, j0, j1, k1)). Velocidades ÷ U_H."""
     b = aij.B_PADRAO
+    caso = aij.caso(caso)
     if caixa is not None:                                          # sub-grade com a mesma convenção de índices
         from types import SimpleNamespace
         i0, i1, j0, j1, k1 = caixa
@@ -491,8 +496,8 @@ def pos_predio(t: dominio.Tunel, medias: dict, caixa=None) -> dict:
         t = SimpleNamespace(passo=t.passo, forma=(i1 - i0, j1 - j0, k1), perfil=perfil,
                             origem=(t.origem[0] + i0 * t.passo, t.origem[1] + j0 * t.passo, t.origem[2]))
     nx = t.forma[0]
-    u_h = float(t.perfil(2 * b))
-    pts = aij.pontos()
+    u_h = float(t.perfil(caso.z_ref_b * b))
+    pts = caso.pontos()
     xyz = {k: np.stack([p["x_b"] * b, p["y_b"] * b, p["z_b"] * b], 1) for k, p in pts.items()}
     res = {k: {} for k in xyz}
     eixo = {}
@@ -502,12 +507,14 @@ def pos_predio(t: dominio.Tunel, medias: dict, caixa=None) -> dict:
         campo = m.permute(3, 2, 1, 0)                                  # (3, nx, ny, nz)
         for k, x in xyz.items():
             a = aij.interpolar(campo, t, x)
-            e = aij.interpolar(campo, t, x * np.array([1, -1, 1]))
-            e[1] *= -1
-            res[k][nome] = 0.5 * (a + e) / u_h
+            if caso.simetria_y:
+                e = aij.interpolar(campo, t, x * np.array([1, -1, 1]))
+                e[1] *= -1
+                a = 0.5 * (a + e)
+            res[k][nome] = a / u_h
         eixo[nome] = aij.interpolar(campo[:1], t, linha)[0] / u_h
     for k, p in pts.items():
-        res[k]["ref"] = np.stack([p["U"], p["V"], p["W"]]) / aij.U_H_TUNEL
+        res[k]["ref"] = np.stack([p["U"], p["V"], p["W"]]) / caso.u_h_tunel
         res[k]["xyz_b"] = np.stack([p["x_b"], p["y_b"], p["z_b"]])
     return {"pontos": res, "eixo_x_b": x_m / b, "eixo_U": eixo}
 
@@ -528,21 +535,29 @@ def recolamento(x_b: np.ndarray, u: np.ndarray) -> float:
     return float("nan")
 
 
-def notas(pontos: dict, nome: str = "total") -> dict:
-    """As três notas do marco 4 (docs/decisoes/5-vento-ia.md): protocolo antigo, Gousseau 2013, VDI."""
+def notas(pontos: dict, nome: str = "total", caso=None) -> dict:
+    """As três notas do marco 4 (docs/decisoes/5-vento-ia.md): protocolo antigo, Gousseau 2013, VDI. Com outro
+    caso do AIJ: as regiões e os conjuntos verticais (W de Gousseau) do `CasoAIJ`; o conjunto do pedestre dá U_0125."""
+    caso = aij.caso(caso)
     P = {k: np.asarray(p[nome]) for k, p in pontos.items()}
     O = {k: np.asarray(p["ref"]) for k, p in pontos.items()}
-    reg = {k: aij.regiao(*np.asarray(p["xyz_b"])) for k, p in pontos.items()}
+    reg = {k: caso.regioes(*np.asarray(p["xyz_b"])) for k, p in pontos.items()}
     todos = lambda c, ks: (np.concatenate([P[k][c] for k in ks]), np.concatenate([O[k][c] for k in ks]))
     ks = list(P)
-    horiz = [k for k in ks if k != "vertical"]
+    vert = [k for k in ks if k in caso.verticais]
+    horiz = [k for k in ks if k not in caso.verticais]
     q = lambda par, w: aij.taxa_acerto(*par, d=0.25, w=w)
     antigo = {c: q(todos(i, ks), 0.08) for i, c in enumerate("UVW")}
-    antigo["U_0125"] = q((P["z0125"][0], O["z0125"][0]), 0.08)
+    if caso.pedestre in P:
+        antigo["U_0125"] = q((P[caso.pedestre][0], O[caso.pedestre][0]), 0.08)
     est = {k: reg[k] == "esteira" for k in ks}
     antigo["U_esteira"] = q((np.concatenate([P[k][0][est[k]] for k in ks]),
                              np.concatenate([O[k][0][est[k]] for k in ks])), 0.08)
-    gousseau = {"U": q(todos(0, ks), 0.03), "V": q(todos(1, horiz), 0.03), "W": q(todos(2, ["vertical"]), 0.03)}
+    gousseau = {"U": q(todos(0, ks), 0.03)}
+    if horiz:
+        gousseau["V"] = q(todos(1, horiz), 0.03)
+    if vert:
+        gousseau["W"] = q(todos(2, vert), 0.03)
     vdi = {c: q(todos(i, ks), 0.06) for i, c in enumerate("UVW")}
     return {"antigo": antigo, "gousseau": gousseau, "vdi": vdi}
 

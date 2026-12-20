@@ -2082,3 +2082,41 @@ vale 1,7%, então essas diferenças estão no ruído de uma semente) e o domíni
 A esteira (X_w/b, meta 1,4–1,9) pede b/16: b/10 e b/12 dão ~2,0 com o domínio reduzido. W fica fraco na b/10.
 Proposta: nível rápido = b/10 + domínio reduzido + 6 passagens (≤ 2 min, ≥ 80%); nível padrão = b/16 + domínio
 reduzido; o domínio padrão só na validação. Falta confirmar com mais sementes antes de levar ao módulo.
+
+## Casos A a G do AIJ: interface comum (2026-12-20; issue #21)
+
+O usuário pediu validar o vento nos casos A a G do guia do AIJ (H a L são de dispersão; M não tem dados). Antes
+tudo era o caso A fixo no código; agora cada caso é um `aij.CasoAIJ` e o túnel recebe o caso:
+
+- `aij.CasoAIJ`: `geometria(b)` (vértices, faces em m, vento em +x), `entrada(b)` (perfil para
+  `Tunel.entrada_dados`), `conjuntos` (nome → CSV com x_b, y_b, z_b, U, V, W), `arquivo_entrada`, `u_h_tunel` e
+  `z_ref_b` (velocidade de referência), `verticais` (conjuntos que dão o W de Gousseau), `pedestre` (conjunto do
+  acerto a 1,25 m), `direcao` (270° = vento de oeste no túnel), `simetria_y` (média com o espelho em y),
+  `caixa_b` (onde se guardam as médias), `regioes`. `aij.caso("A")` devolve o caso; `aij.CASOS` lista os prontos.
+- `tunel_warp.tunel_aij`, `tunel_vazio_aij`, `tunel_predio_aij`, `caixa_medias`, `pos_predio` e `notas` têm
+  `caso=None` (= A). `validar_vento_nucleo_aij.py --caso X` e `curva_acerto_tempo.py --caso X`; os arquivos
+  do A continuam com os nomes de antes, os outros levam `_casoX` (a curva vai para `resultados/vento/curva_casoX/`).
+- **O caso A não mudou:** geometria, entrada, caixa, pontos interpolados e notas iguais bit a bit ao código
+  anterior em b/10 e b/16, domínio padrão e reduzido (conferido na CPU com campos sorteados; a simulação usa o
+  mesmo caminho de código). Teste: `testes/test_vento_casos_aij.py` (CPU).
+- Ganhos fixos da entrada (`GANHOS_ENTRADA_AIJ`) valem para todos os casos: corrigem a perda do gerador e da zona
+  de força, não o perfil. Num caso com outro perfil, a etapa `incidente` mostra no portão se ainda servem.
+
+### Como acrescentar um caso do AIJ (guia para o Codex e as outras IAs)
+
+1. **Dados** (`testes/referencias/aij/caso_x/`, pasta do Codex): planilha original + `converter.py` que gera
+   CSV com colunas `x_b, y_b, z_b, U, V, W` (coordenadas em b, velocidades em m/s do túnel, eixo x no sentido
+   do vento) e o perfil de entrada `z_b, U, su, sv, sw`. `LEIAME.md` com origem, sha256 e o que cada aba é.
+   Se o guia der velocidades já normalizadas, use `u_h_tunel = 1.0`.
+2. **Caso** (`motor/arara/modulos/vento/aij.py`, ou um arquivo `aij_caso_x.py` importado no fim de `aij.py`):
+   escreva a geometria (uma função `b → (v, f)`, caixas como `aij.predio`; vários prédios = vértices e faces
+   juntos), monte o `CasoAIJ(...)` com `pasta=PASTA / "caso_x"` e acrescente em `CASOS`. Para vento oblíquo,
+   gire a geometria e os pontos para o vento ficar em +x (não mude `direcao`, que é a do túnel) e ponha
+   `simetria_y=False`. Confira se `caixa_b` cobre todos os pontos com folga de 0,5b.
+3. **Teste na CPU** (em `testes/test_vento_casos_aij.py`, com o fixture `na_cpu`): o túnel monta, todos os pontos
+   caem no ar (`aij.em_ar`) e dentro da caixa, e `pos_predio` + `notas` rodam com campos sorteados.
+4. **Rodar** (GPU, com o ok do Arthur, ou no Colab): `validar_vento_nucleo_aij.py incidente --caso X --passo 1
+   --margens 3 8 3 4` e depois `predio` com os mesmos argumentos (b/10 reduzido, ~2 min na 5070); a malha b/16
+   reduzida para o número que vale. Ou `curva_acerto_tempo.py rodar --caso X`.
+5. **PR** com `Fecha #<n>`, os números (acerto a 1,25 m, Gousseau U/V/W, tempo) e a comparação com o que a
+   literatura tem para o caso (`docs/pesquisa/`).
