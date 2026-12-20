@@ -68,62 +68,75 @@ Decisão de 20/12/2026: **fundo claro `#F4F2EE` como padrão** no site e no plug
 ### 3.2 Painel atual (legado 4f4, transição via Issue #14)
 
 O painel atual (`plugin/web/painel.css`) usa fundo cinza `#3B3B3A` e vermelho `#E30613`. Em `tokens.json`,
-cada token base (e `cor.modulo.otimizacao`) preserva esse conjunto em `$extensions.arara.modos.painel_legado`
-para permitir a migração pela Issue #14 sem quebrar variáveis nem alterar cores antes da hora:
+cada token base (`cor.base.*`) e todos os 9 módulos (`cor.modulo.*`) preservam esse conjunto em
+`$extensions.arara.modos.painel_legado` para permitir a migração pela Issue #14 sem quebrar variáveis nem
+alterar cores antes da hora:
 
 | variável CSS | `--fundo` | `--papel` | `--tinta` | `--escuro` | `--cinza` | `--claro` | `--fio` | `--realce` | `--vermelho` | aviso (literal) |
 |---|---|---|---|---|---|---|---|---|---|---|
 | valor atual | `#3B3B3A` | `#464645` | `#F4F2EE` | `#1E1E1E` | `#BDB9B2` | `#8E8B85` | `#595957` | `#4F4F4D` | `#E30613` | `#FF4B55` |
 
-### 3.3 Paleta da Arara (5 cores de marca e peças gráficas)
+### 3.3 Paleta da Arara (4 cores de marca e peças gráficas)
 
 Inspirada na plumagem das araras brasileiras (própria do projeto, independente de `arara.tec.br`), usada em
 posters, site, ilustrações e destaques editoriais — sempre dentro do rigor suíço:
 
 | cor | variável CSS | hex | vs claro `#F4F2EE` | vs escuro `#262625` | vs `#1E1E1E` | vs `#FFFFFF` | regra de uso |
 |---|---|---|---|---|---|---|---|
-| Azul | `--arara-azul` | `#043366` | **11,24:1** | **1,20:1** | 1,33:1 | **12,57:1** | textos/destaques no claro; no escuro, só bloco com texto branco ou recorrer a `#3A8EE6` |
+| Azul | `--arara-azul` | `#043366` | **11,24:1** | **1,20:1** | 1,33:1 | **12,57:1** | textos/destaques no claro; no escuro, só bloco com texto branco ou recorrer a `#4791E1` |
 | Amarelo | `--arara-amarelo` | `#F79E00` | **1,91:1** | 7,10:1 | **7,82:1** | 2,13:1 | **nunca texto no claro**; só preenchimento com `#1E1E1E` ou acento no escuro |
-| Verde | `--arara-verde` | `#2A6000` | **6,78:1** | **2,00:1** | 2,20:1 | **7,58:1** | identidade/selos no claro; no escuro só bloco com texto branco; **não parear com vermelho nem laranja em gráficos** |
+| Verde | `--arara-verde` | `#2A6000` | **6,78:1** | **2,00:1** | 2,20:1 | **7,58:1** | identidade/selos no claro; no escuro só bloco com texto branco ou `#2B9662`; **nunca parear com vermelho em gráficos** |
 | Vermelho | `--arara-vermelho` | `#CC0000` | **5,26:1** | 2,57:1 | 2,83:1 | **5,89:1** | destaque único da tela (ação principal com `#FFFFFF`, aba ativa, seleção) |
-| Laranja | `--arara-laranja` | `#F07A1A` | 2,50:1 | 5,41:1 | 5,96:1 | 2,80:1 | preenchimentos, gráficos (rotular direto) e acentos |
 
-### 3.4 Cores dos 9 módulos (identidade apenas)
+### 3.4 Cores dos 9 módulos (sugestão derivada da nova paleta — identidade apenas)
 
-Valores de `plugin/web/painel.css`, com `Otimização` atualizado para o novo vermelho `#CC0000` (`#E30613`
-preservado em `painel_legado`):
+Derivadas das **4 cores da marca** mais um neutro suíço (4 cores puras + 4 pontes entre elas + 1
+neutro). Todos os 9 módulos atingem ≥ `3,61:1` no escuro (`#262625`) e 8 de 9 atingem ≥ `4,23:1` no claro
+(`#F4F2EE`); o amarelo puro de *Sol e luz* (`1,91:1` no claro) nunca é usado como texto sobre claro. Os valores
+exatos de hoje em `plugin/web/painel.css` seguem preservados em `painel_legado`:
 
-| módulo | variável CSS | hex | vs claro `#F4F2EE` | vs escuro `#262625` | vs legado `#3B3B3A` |
-|---|---|---|---|---|---|
-| Cena | `--t-cena` | `#8C8A85` | 3,08:1 | 4,39:1 | 3,25:1 |
-| Materiais | `--t-materiais` | `#A65E46` | 4,36:1 | 3,11:1 | 2,30:1 |
-| Sol e luz | `--t-sol_luz` | `#F0B400` | 1,67:1 | 8,10:1 | 6,00:1 |
-| Térmico | `--t-termico` | `#E0782F` | 2,72:1 | 4,97:1 | 3,68:1 |
-| Vento | `--t-vento` | `#5BA3B5` | 2,56:1 | 5,30:1 | 3,93:1 |
-| Carbono e custo | `--t-carbono_custo` | `#3E8E5E` | 3,59:1 | 3,78:1 | 2,80:1 |
-| Programa | `--t-programa` | `#2E5EAA` | 5,70:1 | 2,38:1 | 1,76:1 |
-| Estrutura | `--t-estrutura` | `#6D5F8A` | 5,14:1 | 2,64:1 | 1,95:1 |
-| Otimização | `--t-otimizacao` | `#CC0000` | 5,26:1 | 2,57:1 | 2,30:1 *(era `#E30613`)* |
+| módulo | variável CSS | origem na paleta | claro (`#F4F2EE`) | vs claro | escuro (`#262625`) | vs escuro | legado (`#3B3B3A`) | vs legado |
+|---|---|---|---|---|---|---|---|---|
+| Cena | `--t-cena` | Neutro suíço (`--tinta` + `--fundo`) | `#76736D` | 4,23:1 | `#A39F98` | 5,75:1 | `#8C8A85` | 3,25:1 |
+| Materiais | `--t-materiais` | Ocre-argila (`#F79E00` + `#1E1E1E`) | `#8A561E` | 5,47:1 | `#CC8B44` | 5,30:1 | `#A65E46` | 2,30:1 |
+| Sol e luz | `--t-sol_luz` | Amarelo Arara puro | `#F79E00` | 1,91:1 | `#F79E00` | 7,10:1 | `#F0B400` | 6,00:1 |
+| Térmico | `--t-termico` | Carmim (`#CC0000` + `#043366`, quente) | `#941B43` | 7,52:1 | `#E05A82` | 4,29:1 | `#E0782F` | 3,68:1 |
+| Vento | `--t-vento` | Azul-petróleo (`#043366` + `#2A6000`) | `#0D7377` | 5,03:1 | `#32B2B8` | 5,91:1 | `#5BA3B5` | 3,93:1 |
+| Carbono e custo | `--t-carbono_custo` | Verde Arara puro | `#2A6000` | 6,78:1 | `#5CA828` | 5,11:1 | `#3E8E5E` | 2,80:1 |
+| Programa | `--t-programa` | Azul Arara puro | `#043366` | 11,24:1 | `#4791E1` | 4,62:1 | `#2E5EAA` | 1,76:1 |
+| Estrutura | `--t-estrutura` | Índigo-aço (`#043366` + `#CC0000`, frio) | `#5E3F85` | 7,44:1 | `#A285CC` | 4,88:1 | `#6D5F8A` | 1,95:1 |
+| Otimização | `--t-otimizacao` | Vermelho Arara puro | `#CC0000` | 5,26:1 | `#E63939` | 3,61:1 | `#E30613` | 2,30:1 |
 
 > **Regra obrigatória:** as cores dos módulos servem **exclusivamente como identidade** (ícone, ponto indicador
 > de 5 px, fio de 5 px sob o título da página), **sempre acompanhadas do nome do módulo**. **Nunca** use as
-> cores dos módulos como séries de gráfico: pares como *carbono × térmico* e *programa × estrutura* se
-> confundem em visão daltônica.
+> cores dos módulos como séries de gráfico: pares como *programa × estrutura* e *térmico × otimização* ficam
+> próximos demais em visão daltônica.
 
-### 3.5 Séries de gráfico (validadas para WCAG e daltonismo — arara-canindé)
+### 3.5 Séries de gráfico (validadas para WCAG e daltonismo — Viénot 1999)
 
-Usar no máximo **3 séries** por gráfico, sempre com **rótulo direto** (sem depender apenas da legenda ou da
-cor para distinguir uma série da outra):
+Derivadas diretamente das 3 cores não-vermelhas da nova paleta (`#CC0000` fica reservado ao destaque único
+suíço ou linha de corte, nunca como série ao lado do verde). Usar no máximo **3 séries** por gráfico, sempre
+com **rótulo direto** (sem depender apenas da legenda ou da cor para distinguir uma série da outra):
 
-| série | variável CSS | claro (`#F4F2EE`) | contraste claro | escuro (`#262625`) | contraste escuro |
-|---|---|---|---|---|---|
-| Série 1 (Azul) | `--g-1` | `#257DE0` | 3,69:1 | `#3A8EE6` | 4,47:1 |
-| Série 2 (Laranja) | `--g-2` | `#F07A1A` | 2,50:1 *(rotular direto)* | `#EC7628` | 5,19:1 |
-| Série 3 (Verde-água) | `--g-3` | `#00A88A` | 2,70:1 *(rotular direto)* | `#21B096` | 5,57:1 |
+| série | variável CSS | claro (`#F4F2EE`) | contraste claro | prota / deut (claro) | escuro (`#262625`) | contraste escuro | prota / deut (escuro) |
+|---|---|---|---|---|---|---|---|
+| Série 1 (Azul) | `--g-1` | `#043366` | 11,24:1 *(papel 10,11:1)* | `#163868` / `#002F65` | `#4791E1` | 4,62:1 *(papel 3,92:1)* | `#6D96E4` / `#5787DF` |
+| Série 2 (Amarelo) | `--g-2` | `#F79E00` | 1,91:1 *(traço ≥ 2 px + rótulo `#1E1E1E`)* | `#BCA500` / `#D1BA0C` | `#F79E00` | 7,10:1 *(papel 6,02:1)* | `#BCA500` / `#D1BA0C` |
+| Série 3 (Verde) | `--g-3` | `#2A6000` | 6,78:1 *(papel 6,09:1)* | `#645700` / `#5D520F` | `#2B9662` | 4,07:1 *(papel 3,45:1)* | `#958A5F` / `#878065` |
 
-> **Proibição de daltonismo:** **nunca** coloque verde e vermelho/laranja lado a lado como séries de um mesmo
-> gráfico (falha em protanopia — `#2A6000` e `#CC0000` viram tons próximos de oliva/marrom). Quando houver mais
-> de 3 séries, separe em pequenos múltiplos ou combine cor + padrão de traço (sólido, tracejado, pontilhado).
+> **Separação perceptual (`ΔE76` em CIE Lab, simulação Viénot 1999):**
+> - **Tema claro (`#F4F2EE`):** `min ΔE = 77,1` (visão normal), `40,3` (protanopia) e `55,4` (deuteranopia).
+>   Como `#F79E00` tem contraste `1,91:1` sobre `#F4F2EE`, usar traço ≥ `2 px`, barra ou marcador contornado e
+>   rótulo direto em `#1E1E1E` (nunca texto amarelo no claro).
+> - **Modo escuro (`#262625`):** todas as 3 séries passam de `4,0:1` (`min ΔE = 80,3` normal, `47,3` protanopia
+>   e `64,0` deuteranopia). `#4791E1` mantém o mesmo matiz HSL (`211,2°`) do `#043366`, e `#2B9662` desloca o
+>   verde para o eixo frio porque clarear `#2A6000` em verde-amarelado colidiria com `#F79E00` na protanopia
+>   (`ΔE ≈ 6`).
+> - **Proibição de daltonismo:** **nunca** coloque verde `#2A6000` e vermelho `#CC0000` lado a lado como séries
+>   de um mesmo gráfico — na visão normal `ΔE = 102,8`, mas em protanopia colapsam para `#645700` × `#564A00`
+>   (`ΔE = 7,2`, contraste `1,22:1`) e em deuteranopia para `#5D520F` × `#827200` (`ΔE = 20,8`, `1,63:1`).
+>   Quando houver mais de 3 séries, separe em pequenos múltiplos ou combine cor + padrão de traço (sólido,
+>   tracejado, pontilhado).
 
 ---
 
@@ -263,7 +276,7 @@ vazios.
 | Comparações | "Comparado com EnergyPlus, Ladybug Tools, Karamba3D e guia do AIJ." | Citar comparativos com o Jifto em site/posters nesta fase. |
 | Cor vermelha | Um botão principal `#CC0000` com texto branco `#FFFFFF` por tela. | Vários banners, títulos e ícones vermelhos competindo na mesma tela. |
 | Amarelo | Preenchimento `#F79E00` com texto escuro `#1E1E1E` (contraste 7,82:1). | Texto amarelo `#F79E00` sobre fundo claro `#F4F2EE` (1,91:1). |
-| Gráficos | Séries `#257DE0`, `#F07A1A`, `#00A88A` (no claro), com rótulo direto. | Usar as cores dos módulos ou colocar verde e vermelho/laranja lado a lado. |
+| Gráficos | Séries `#043366`, `#F79E00`, `#2A6000` no claro (`#4791E1`, `#F79E00`, `#2B9662` no escuro), com rótulo direto. | Usar as cores dos módulos ou colocar verde `#2A6000` e vermelho `#CC0000` lado a lado. |
 | Forma | Cantos retos (`0px`), fios de `1px`, sem sombra. | Cartões com `border-radius: 12px`, gradientes e `box-shadow`. |
 
 ---
