@@ -1,0 +1,43 @@
+{
+ "case_id": "F",
+ "units": "metres (full scale)",
+ "frame": {
+  "origin": "centre of the reproduced district, in the tunnel's floor plane (MP_caseF.png 'Origin')",
+  "x": "+x EAST (compass rose in MP_caseF.png)",
+  "y": "+y NORTH",
+  "z": "+z up from the TUNNEL FLOOR, full scale; the readme's rule is height above ground = z - 10 m (the model was raised, QUESTIONS.md QF4); tunnel planes at z = 15 / 19 / 30 m, field anemometers at z = 13 ... 21 m",
+  "wind_direction_rotation": "compass FROM-direction (N = 0, E = 90): N blows toward -y; flow_dir = (-sin WD, -cos WD). Not defined in the readme; the reference-building choice (SMB for NW-NE) and the upwind-roughness check support it, and at NNW a solved field corroborates it (status 'corroborated by a solved field'; the other directions stay 'unverified').",
+  "length_scale": "FULL-scale metres (model 1:800): the tunnel's model-scale coordinates and the STL are multiplied by 800; the field's are published in full scale"
+ },
+ "files": [
+  {
+   "configuration": "default",
+   "file": "cases/F/geometry.stl",
+   "format": "ASCII STL, LF, metres, same frame as points.csv",
+   "source": "BD_caseF.stl (Zenodo; terrain + buildings of Nov 1978) scaled x800 from model to full-scale metres and re-wound outward; 53,814 triangles, open along the rim of the 725 m disc (812 boundary edges at z = 0, the tunnel floor); closed here with a base slab: vertical walls from the rim down to z = -1 m and a bottom cap at z = -1 m (2,436 added triangles); 3 zero-area triangles are removed and the neighbour across each is split",
+   "stats": {
+    "triangles": 56250,
+    "bbox_min": [
+     -725.0,
+     -724.9976,
+     -1.0
+    ],
+    "bbox_max": [
+     725.0,
+     724.9984,
+     225.0
+    ],
+    "signed_volume": 13344848.220919304,
+    "edges": 84375,
+    "edges_shared_by_two_faces": 84375,
+    "edges_boundary": 0,
+    "edges_non_manifold": 0,
+    "bodies": 1,
+    "body_contacts": 0,
+    "inconsistent_triangles": 0,
+    "min_body_volume": 13344848.220919304,
+    "watertight": true
+   }
+  }
+ ]
+}

@@ -12,3 +12,9 @@
   - `caso_a_z0125.csv`: 60 pontos a z = 0,125b (altura do pedestre);
   - `caso_a_z125.csv`: 60 pontos a z = 1,25b (na planilha a coluna z repete 0,125 por engano; a aba
     é z = 1,25b e o conversor corrige).
+
+## Casos A a G (desde 2026-12-20)
+
+Os dados de todos os casos de vento (A a G), versão limpa e arquivos originais, estão em `caso_a/` … `caso_g/`,
+trazidos do repositório público AIJ-Data-Validation (CC BY 4.0). Origem, commit, licença, sha256 e o que ficou
+fora do git: `eddy3d/LEIAME.md`. O gabarito do caso A acima continua sendo o usado no código (é idêntico ao deles).

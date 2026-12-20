@@ -1,0 +1,57 @@
+{
+ "case_id": "B",
+ "units": "metres (model scale)",
+ "frame": {
+  "origin": "building centre on the ground plane",
+  "x": "+x streamwise (wind at WD = 0 blows toward +x); slab x in [-0.025, 0.025]",
+  "y": "+y lateral; slab y in [-0.10, 0.10]; points published on the y <= 0 half",
+  "z": "+z up; roof at 0.20",
+  "length_scale": "model metres (the source states no model:full scale ratio)"
+ },
+ "files": [
+  {
+   "configuration": "default",
+   "file": "cases/B/geometry.stl",
+   "format": "ASCII STL, LF, metres, same frame as points.csv",
+   "source": "generated from the readme's stated dimensions 0.05 x 0.20 x 0.20 m, centred on the origin (MP-z_caseB.png)",
+   "stats": {
+    "triangles": 12,
+    "bbox_min": [
+     -0.025,
+     -0.1,
+     0.0
+    ],
+    "bbox_max": [
+     0.025,
+     0.1,
+     0.2
+    ],
+    "signed_volume": 0.002,
+    "edges": 18,
+    "edges_shared_by_two_faces": 18,
+    "edges_boundary": 0,
+    "edges_non_manifold": 0,
+    "bodies": 1,
+    "body_contacts": 0,
+    "inconsistent_triangles": 0,
+    "min_body_volume": 0.002,
+    "watertight": true
+   },
+   "boxes": [
+    {
+     "min": [
+      -0.025,
+      -0.1,
+      0.0
+     ],
+     "max": [
+      0.025,
+      0.1,
+      0.2
+     ]
+    }
+   ],
+   "box_count": 1
+  }
+ ]
+}
