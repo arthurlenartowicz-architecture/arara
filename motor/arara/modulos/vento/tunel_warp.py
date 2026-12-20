@@ -553,10 +553,12 @@ def xyz_pontos(p: dict, passo: float) -> np.ndarray:
     return xyz
 
 
-def recolamento(x_b: np.ndarray, u: np.ndarray) -> float:
-    """Distância (em b) da face de sotavento (x = 0,5b) ao 1º ponto a jusante onde U passa de < 0 a ≥ 0;
-    NaN se não houver recirculação."""
-    m = x_b > 0.5
+def recolamento(x_b: np.ndarray, u: np.ndarray, face: float | None = 0.5) -> float:
+    """Distância (em b) da face de sotavento (x = `face`; 0,5b no caso A) ao 1º ponto a jusante onde U passa de
+    < 0 a ≥ 0; NaN se não houver recirculação ou se `face` é None."""
+    if face is None:
+        return float("nan")
+    m = x_b > face
     xb, ub = x_b[m], u[m]
     neg = np.nonzero(ub < 0)[0]
     if len(neg) == 0:
@@ -565,7 +567,7 @@ def recolamento(x_b: np.ndarray, u: np.ndarray) -> float:
     # de sinal no vórtice do canto e dar um "recolamento" falso a ~0,1b (prédio b/10 _ent_as1, 2026-12-17)
     for i in range(int(np.argmin(ub)), len(ub) - 1):
         if ub[i] < 0 <= ub[i + 1]:
-            return float(xb[i] - ub[i] * (xb[i + 1] - xb[i]) / (ub[i + 1] - ub[i]) - 0.5)
+            return float(xb[i] - ub[i] * (xb[i + 1] - xb[i]) / (ub[i + 1] - ub[i]) - face)
     return float("nan")
 
 

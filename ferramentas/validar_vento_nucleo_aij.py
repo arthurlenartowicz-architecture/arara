@@ -178,7 +178,8 @@ if __name__ == "__main__":
         r["passagens_pedidas"] = a.passagens if a.passagens is not None else 14.0
         if "divergiu" not in r:
             r["notas"] = {h: tunel_warp.notas(r["pontos"], h, caso) for h in ("total", "metade1", "metade2")}
-            r["X_w_b"] = {h: tunel_warp.recolamento(np.asarray(r["eixo_x_b"]), np.asarray(r["eixo_U"][h]))
+            r["X_w_b"] = {h: tunel_warp.recolamento(np.asarray(r["eixo_x_b"]), np.asarray(r["eixo_U"][h]),
+                                                    caso.face_sotavento_b)
                           for h in ("total", "metade1", "metade2")}
             print(f"predio{suf}: {r['passos']} passos, {r['segundos']} s, {r['mlups']:.0f} MLUPS, "
                   f"rho {r['rho_min']:.4f}..{r['rho_max']:.4f}")

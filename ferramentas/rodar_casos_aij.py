@@ -10,6 +10,7 @@ vetorial do protocolo antigo e de Gousseau, e o escalar).
 Uso (PowerShell, na raiz do worktree; a fila pode parar e retomar a qualquer momento):
     $env:PYTHONPATH="motor"; ..\\..\\arara\\.venv\\Scripts\\python.exe -u ferramentas\\rodar_casos_aij.py rodar B D C E
     ... rodar_casos_aij.py resumir
+    ... rodar_casos_aij.py refazer B D        # só o pós-processamento, das médias salvas (sem GPU de simulação)
 Opções: --passagens 6 (padrão: 6, o nível rápido da curva acerto × tempo), --passo 1.0 (b/10), --so NOME ... .
 """
 import argparse
@@ -139,6 +140,21 @@ def rodar(nomes: list[str], a) -> int:
     return falhas
 
 
+def refazer(nomes: list[str], a) -> int:
+    """Refaz só o pós-processamento (pontos, notas) a partir das médias já salvas (.pt), sem simular: para quando
+    muda a leitura dos pontos ou as notas. Pula quem não tem médias."""
+    falhas = 0
+    for nome in nomes:
+        suf = sufixo(nome, a.passo, rotulo(a))
+        if not (VENTO / f"nucleo_aij_predio_medias{suf}.pt").exists():
+            print(f"{nome}: sem médias salvas, pulei", flush=True)
+            continue
+        cod, seg = _rodar(_args(nome, "predio", a) + ["--de-novo-das-medias"], SAIDA / "logs" / f"{nome}_refazer.log")
+        print(f"{nome}: {'refeito' if cod == 0 else f'falhou ({cod})'} em {seg:.0f} s", flush=True)
+        falhas += cod != 0
+    return falhas
+
+
 def resumir(nomes: list[str], a) -> list[dict]:
     linhas = []
     for nome in nomes:
@@ -182,7 +198,7 @@ def resumir(nomes: list[str], a) -> list[dict]:
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser()
-    ap.add_argument("etapa", choices=["rodar", "resumir"])
+    ap.add_argument("etapa", choices=["rodar", "refazer", "resumir"])
     ap.add_argument("letras", nargs="*", default=["B", "D", "C", "E"])
     ap.add_argument("--so", nargs="*", help="só estes casos (nomes de aij_casos.nomes())")
     ap.add_argument("--passagens", type=float, default=6.0)
@@ -191,7 +207,7 @@ if __name__ == "__main__":
     ap.add_argument("--device", default="cuda", help="onde montar o túnel para a chave do domínio")
     a = ap.parse_args()
     nomes = a.so or _nomes(a.letras)
-    falhas = rodar(nomes, a) if a.etapa == "rodar" else 0
+    falhas = rodar(nomes, a) if a.etapa == "rodar" else refazer(nomes, a) if a.etapa == "refazer" else 0
     resumir(nomes, a)
     if falhas:
         sys.exit(f"{falhas} caso(s) falharam; ver {SAIDA / 'logs'}")
