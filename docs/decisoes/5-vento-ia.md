@@ -2120,3 +2120,30 @@ tudo era o caso A fixo no código; agora cada caso é um `aij.CasoAIJ` e o túne
    reduzida para o número que vale. Ou `curva_acerto_tempo.py rodar --caso X`.
 5. **PR** com `Fecha #<n>`, os números (acerto a 1,25 m, Gousseau U/V/W, tempo) e a comparação com o que a
    literatura tem para o caso (`docs/pesquisa/`).
+
+## Casos B a E do AIJ no túnel (2026-12-20; pedido do usuário: "rodar os casos de B a G")
+
+`aij_casos.py` monta um `CasoAIJ` por caso, arranjo e direção a partir dos dados limpos (`caso_<x>/limpo/`):
+B (1), C (arranjos 0D/1D/2D × 0°/22,5°/45° = 9), D (0°/22,5°/45° = 3; a 0° também as 33 fibras), E (antes/depois ×
+16 direções = 32). Nomes "B", "C-0D-22.5", "D-45", "E-ac-112.5" (`aij_casos.nomes()`).
+
+- Escala: L (o "b" do código) = H/2 da altura de referência (B 0,20 m, C 0,20 m, D 0,25 m, E 60 m), L = 10 m no
+  túnel virtual; H = 20 m como no A. No C-2D as margens usam a altura dos blocos (`altura_dominio_b`), não a do
+  bloco central dobrado (senão 65 M células em b/10).
+- Direção: geometria e pontos girados para o `flow_dir` do `directions.csv` ficar em +x (os sentidos de giro do C
+  e do D são opostos; vêm do repositório de origem, QUESTIONS.md Q1/Q2). Simetria em y só a 0° com geometria simétrica.
+- Entrada: `approach_flow.csv`; onde falta σv/σw, σv = 0,75σu e σw = 0,5σu; onde só há k, σu do k com essas razões
+  [hipótese, ESDU 85020]. u'w' como no A (lei log até H/2, constante até H, zero no topo da tabela).
+- Pontos escalares (termistor do C e D; razões do E, normalizadas por U a 15,9 m em escala real): nota `escalar`
+  = acerto de |ū|/U_ref (módulo do vetor médio 3D) contra o medido, |P − O| ≤ 25 % ou ≤ 0,08, mais R e viés.
+  O termistor mede a velocidade escalar média (inclui a turbulência): |ū| tende a ficar abaixo nas esteiras.
+  Próximo passo possível: √(|ū|² + 2k) com os momentos (`--momentos`).
+- Malha grossa: pontos abaixo do centro da 1ª camada de ar (D a 0,02H = 0,4 m em b/10) sobem para ele; pontos com
+  sólido no estêncil (junto às paredes) usam só as células de ar (`aij.interpolar_ar`). O caso A não muda (nenhum
+  ponto nessas condições; conferido de novo, igual bit a bit).
+- Custo em b/10 reduzido na 5070 (estimado pelas células e 1028 MLUPS): 6 passagens = B 1 min, D 13 min, E 2 h,
+  C 2 h 50 (os C girados passam de 30 M células: o bloqueio de 3 % alarga o domínio); 5,1 h ao todo (14 passagens:
+  12 h). Fila: `ferramentas/rodar_casos_aij.py rodar B D E C` (retoma; um `incidente` por caso; resumo em
+  `resultados/vento/casos_aij/resumo.md`).
+- Fora por enquanto: F (Shinjuku; a geometria de 10 MB não está no git e o ensaio é em escala real, com o modelo
+  elevado 10 m) e G (faixa de árvores: precisa de um modelo de vegetação porosa, issue #25).
