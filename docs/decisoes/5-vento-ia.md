@@ -1962,3 +1962,84 @@ de von Kármán 0,15–0,16):
 - O módulo do produto (servidor, comprimento de mistura) não muda: as opções são só do túnel do AIJ.
 - Memória da zona congelada: ~0,2 GB em b/10, ~0,7 GB em b/16, ~1,4 GB em b/20, ~6,5 GB em b/32 (cresce com
   1/Δ³). A b/20 numa T4 do Kaggle (14,0 GB de 15) provavelmente deixa de caber; na GPU alugada de 80 GB cabe.
+
+### Frente das quinas (2026-12-17; fixado antes de rodar)
+Com a entrada nova no padrão, o que falha é local: o telhado não recola e o V junto ao chão nos lados segue forte.
+- **Diagnóstico pelas médias b/16 do B2** (`scripts/diagnosticar_quinas_aij.py`, eixo y = 0):
+  - O prédio está alinhado com a grade (16 × 16 × 32 células): a voxelização não cria degrau nas arestas.
+  - Telhado: só a 1ª célula (0,03b) tem U < 0 (mínimo −0,25 em x = −0,3b); da metade para trás U ≈ 0 nas duas
+    primeiras células (0,03 e 0,09b), uma camada "morta", nem recirculação nem recolamento. U = 0,5 só a ~0,2b do
+    telhado em x = 0..0,5b. No ensaio U já é +0,28 (x = 0) e +0,61 (x = 0,5b) a 0,125b, e W é negativo na metade de
+    trás (−0,04 a −0,11; simulado ~0): a camada cisalhante do ensaio desce e recola, a simulada segue reta.
+  - Leitura: a camada que se separa na aresta mistura pouco (cresce devagar e não arrasta o ar da bolha). A bolha
+    do ensaio tem menos de 0,125b de altura (2 células em b/16): a malha é o limite de fundo, mas a mistura na
+    camada depende também do ν_t. O Smagorinsky não se anula no cisalhamento puro, e nas células de borda (BGK) ele
+    é calculado da Π_neq, que o bounce-back distorce na quina. O WALE do item 2 (b/10, entrada antiga) não mudou
+    o telhado (U a 0,5b: 0,04 contra 0,05), mas nas células de borda ficava o Smagorinsky inteiro (o máximo dos dois).
+  - Lados (x = 0): a bolha lateral é fina (0,16b a z = 1,25b; nenhuma a 0,125b) e V a |y| = 2b junto ao chão piora
+    com a malha (b/10 −0,09, b/16 −0,14, b/20 −0,16; ensaio −0,08).
+- **Código novo (opcional, padrão sem mudança):**
+  - `Simulacao(cs_quina=...)`: as células de borda cujos links para fora vão todos para o sólido da máscara (faces,
+    quinas e beirais do prédio; `borda = 2`) usam C_s próprio; o chão, o topo, a entrada e a fileira do prédio junto
+    ao chão ficam como antes (`borda = 1`). None = o mesmo C_s, bit a bit (teste). `tunel_warp.CS_QUINA`,
+    `--cs-quina`; `--cs` troca o C_s do túnel todo.
+  - `--momentos` (prédio): grava também as médias de u_i² e do ν_t do Smagorinsky (pela Π_neq, a fórmula do kernel;
+    teste contra numpy) na caixa das médias, para o diagnóstico (σu na camada cisalhante, ν_t na quina).
+- **Fila** (`scripts/rodar_vento_quinas.py`, b/10, ~2,5 h): referência `_q0` com `--momentos` (deve repetir o
+  `_ent_b2`); variantes `_qc05` (C_s 0,05 nas bordas do prédio), `_qw` (WALE no miolo) e `_qwc05` (WALE e piso 0,05
+  nas bordas do prédio), sementes 0 e 1. Com WALE os ganhos da entrada são os do B2 (sem recalibrar) e o incidente
+  roda de novo; `_qc05` usa o túnel vazio da referência (o vazio não tem prédio).
+- **Regra da b/16 (média das duas sementes contra `_ent_b2`/`_ent_b2s1`):** U no telhado (x = 0,5b, z = 2,125b)
+  ≥ referência + 0,10 ou Gousseau V + W ≥ referência + 5 pontos; e U antigo ≥ 73,5 e X_w/b ≤ 2,0. Das que passam,
+  a de maior U no telhado roda em b/16 (26 passagens). Se o C_s menor nas bordas divergir (BGK com τ perto de ½), a
+  variante conta como reprovada.
+- **Resultado da fila (b/10, 2026-12-17 16:02–17:02 SP; a fila parou sem erro no começo de `_qws1`, com o PC ligado):**
+  - `_q0` (referência com `--momentos`) repete o `_ent_b2` em todos os números: o núcleo é determinístico e os
+    momentos não mudam o campo.
+  - `_qc05` **divergiu** nas duas sementes no passo 15 568 (transiente). Com C_s 0,05 nas células de borda do
+    prédio (BGK, τ perto de ½) fica instável, como o WALE puro no chão em 10/12. O Smagorinsky nas bordas é,
+    antes de tudo, o piso de estabilidade do BGK. `_qwc05` (mesmo piso) não rodou.
+  - `_qw` semente 0: antigo U/V/W 76/96/89; Gousseau 72/62/42 (ref. 72/57/44); X_w/b 1,95 (ref. 1,92); U no
+    telhado a 0,5b 0,22 (ref. 0,20); X_r/b na 1ª célula 0,52 (ref. 0,67). Dentro do ruído; o telhado não muda.
+  - **ν_t na quina não é anômalo** (`diagnosticar_quinas_aij.py`, b/10): ν_t/(U_H·Δ) = 0,011 na célula da aresta,
+    0,014–0,018 na camada cisalhante e na 1ª fileira sobre o telhado, ~0,004 acima. A camada é turbulenta: σu/U_H
+    0,35–0,46 a 0,05–0,25b do telhado. Então a hipótese "camada laminar por excesso de ν_t na quina" não se sustenta.
+  - **Leitura:** mexer no SGS das quinas não recola o telhado (instável ou sem efeito). O U no telhado a 0,5b também
+    não melhora com a malha (b/10 0,20; b/16 0,19; b/20 0,15). O erro que cresce com a malha é o V junto ao chão a
+    |y| = 2b (−0,10 / −0,14 / −0,16; ensaio −0,08), que aponta para o chão e a parte baixa do prédio, não para as arestas.
+
+### Frente do chão: V lateral junto ao chão (2026-12-18; escolha do usuário; fixado antes de rodar)
+- **Dados que já existiam (b/10 e b/16 com a entrada nova, b/20 antiga), plano z = 0,125b:**
+  - A |y| = 2b o V é forte demais e cresce com a malha; o U fica 10–15% abaixo do ensaio em todo x (−0,75 a 3,25b).
+    O ângulo de desvio V/U em (−0,75b, 2b) é −0,29 (b/16) contra −0,16 no ensaio; a z = 1,25b ele quase bate
+    (−0,075 × −0,065). Na frente (x = −0,75b, |y| = 0,25–0,62b) V já sai 25–35% forte em todas as malhas.
+  - O ar perto do chão chega lento e com pouca mistura vertical: no túnel vazio, σw/alvo = 0,22 / 0,37 / 0,69 em
+    z = 0,0625 / 0,125 / 0,25b (b/10) e 0,30 / 0,56 / 0,94 (b/16); a correção da entrada sobe U_in em 21–25% a 0,0625b.
+  - Nas médias b/16 (a montante, longe do prédio) a 1ª célula fica 27% abaixo da lei log com o z0 da tabela e a 2ª,
+    7% abaixo: é o **descasamento da camada log** típico de LES com modelo de parede amostrado na 1ª ou 2ª célula
+    (Kawai & Larsson 2012 recomendam amostrar a ≥ 3 células). Ar lento e pouco misturado junto ao chão é desviado
+    mais pelo mesmo gradiente de pressão do prédio (curvatura ∝ 1/U²).
+- **Código (opcional, padrão sem mudança):** `Contornos.amostra_chao` (camada de amostra do iMEM; 2 = como sempre,
+  bit a bit; sob beiral usa a mais alta com ar livre desde o chão), `tunel_warp.AMOSTRA_CHAO`, `--amostra-chao`.
+  Testes: equilíbrio do canal log com amostra 2 e 3; beiral com amostra 4. `diagnosticar_quinas_aij.py` mostra o
+  perfil junto ao chão contra a lei log e o σw.
+- **Fila** (`scripts/rodar_vento_chao.py`, b/10, ~2 h): `_c3` e `_c4` (amostra na 3ª e na 4ª célula), cada uma com
+  perfil incidente próprio (ganhos da entrada nova sem recalibrar) e prédio com 2 sementes. Melhora o chão se o erro
+  médio de V a |y| = 2b (z = 0,125b) cair ≥ 0,02 sem piorar U antigo (≥ 73,5), X_w/b (≤ 2,0) e Gousseau V + W
+  (no máximo −5). A b/16 fica para depois, com o resultado.
+- **Resultado da fila do chão (b/10, 20/12 01:27–02:53 SP; sementes 0 / 1, contra `_ent_b2` / `_ent_b2s1`):**
+
+  | | V a \|y\| = 2b, z = 0,125b (ensaio −0,077) | antigo U (média) | Gousseau V + W (média) | X_w/b (média) | 1ª célula do chão ÷ lei log | σw/U_H nas células 1 / 2 |
+  |---|---|---|---|---|---|---|
+  | amostra 2 (padrão) | −0,096 / −0,090 | 74,7 | 103,8 | 1,96 | 0,83 | 0,007 / 0,024 |
+  | `_c3` (3ª célula) | −0,094 / −0,086 | 75,5 | 101,7 | 1,95 | 0,86 | 0,008 / 0,024 |
+  | `_c4` (4ª célula) | −0,093 / −0,085 | 74,5 | 106,0 | 2,02 | 0,88 | 0,008 / 0,024 |
+
+  - Amostrar mais alto reduz o descasamento da 1ª célula (de 17% para 12–14% abaixo da lei log) e tira V a 2b na
+    direção certa nas duas sementes, mas só 0,002–0,005 de um erro de ~0,016: pouco. O σw junto ao chão não muda
+    (continua 2–6× abaixo da tabela). As notas ficam dentro do ruído; `_c4` passa de 2,0 em X_w/b.
+  - **A regra fixada estava mal posta:** ela usava a média com sinal dos erros de V nos 9 pontos a 2b, que na
+    referência já era só −0,016 (os erros de sinais opostos se cancelam), então nenhuma variante poderia cair 0,02.
+    A leitura acima usa a comparação por semente, que tira o ruído comum.
+  - **Leitura:** a altura da amostra do chão explica uma parte pequena do V lateral. O que fica é a turbulência
+    vertical que falta junto ao chão (σw), que o modelo de parede não cria. A amostra fica opcional e desligada.
