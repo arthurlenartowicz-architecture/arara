@@ -10,7 +10,7 @@ Alavancas testadas (uma grade pequena, ~1 h numa A100):
 
 Cada combinação de malha e domínio roda uma vez o `incidente` (correção do perfil de entrada, propriedade do
 túnel e não do prédio: num nível "rápido" seria feita uma vez só) e depois o `predio`. O tempo por caso é o do
-`predio`; o do `incidente` fica à parte. Acerto principal = o da comparação com o Jifto: |U,V| a 1,25 m nos 60
+`predio`; o do `incidente` fica à parte. No caso A, o acerto da comparação com o Jifto usa |U,V| a 1,25 m nos 60
 pontos, |P − O| ≤ 25 % de |O| ou ≤ 0,08. Também guarda as notas de Gousseau (U, V, W) e o X_w/b.
 
 Uso (Colab ou PC; retoma de onde parou, pulando o que já tem resultado):
@@ -197,14 +197,40 @@ def rodar(so: list[str] | None = None, espelho: Path | None = None) -> int:
     return falhas
 
 
+def _referencias_d(caso, xyz_b):
+    """Nos JSON antigos do D, 12 leituras ausentes deixaram todo o ref_s como NaN.
+    Só recupera Vs quando o conjunto e a ordem das coordenadas conferem com o gabarito."""
+    pontos = caso.pontos()[caso.pedestre]
+    esperado = np.stack([pontos[k] for k in ("x_b", "y_b", "z_b")])
+    if xyz_b.shape != esperado.shape or not np.allclose(xyz_b, esperado, rtol=0, atol=1e-8):
+        raise ValueError("Caso D sem ref_s válido e com pontos diferentes do gabarito")
+    with (caso.pasta / "points.csv").open(encoding="utf-8") as f:
+        vs = {r["point_id"]: float(r["Vs"]) for r in csv.DictReader(f)
+              if r["instrument"] == caso.pedestre and float(r["wind_direction_deg"]) == caso.info["direcao_graus"]
+              and r["Vs"]}
+    return np.array([vs.get(i, np.nan) for i in pontos["id"]]) / caso.u_h_tunel
+
+
 def acerto_pedestre(pontos: dict, nome: str = "total") -> dict:
-    """|U,V| a 1,25 m (z = 0,125b, o conjunto do pedestre do caso) contra o ensaio, no total e por região (o
-    critério da comparação com o Jifto)."""
+    """Acerto total e por região. Usa |U,V| para vetores e |ū| 3D para termistores e razões."""
     from arara.modulos.vento import aij
-    p = pontos[_caso().pedestre]
-    P, O = np.asarray(p[nome]), np.asarray(p["ref"])
-    x_b = np.asarray(p["xyz_b"])[0]
-    mp, mo = np.hypot(P[0], P[1]), np.hypot(O[0], O[1])
+    caso = _caso()
+    p = pontos[caso.pedestre]
+    P = np.asarray(p[nome], dtype=float)
+    xyz_b = np.asarray(p["xyz_b"])
+    x_b = xyz_b[0]
+    if "ref_s" in p:
+        mp = np.linalg.norm(P, axis=0)
+        mo = np.asarray(p["ref_s"], dtype=float)
+        if not np.isfinite(mo).any() and caso.nome.startswith("D-"):
+            mo = _referencias_d(caso, xyz_b)
+        medidos = np.isfinite(mo)
+        if not medidos.any():
+            return {"total": float("nan")}
+        mp, mo, x_b = mp[medidos], mo[medidos], x_b[medidos]
+    else:
+        O = np.asarray(p["ref"])
+        mp, mo = np.hypot(P[0], P[1]), np.hypot(O[0], O[1])
     reg = {"frente": x_b < -0.5, "lados": (x_b >= -0.5) & (x_b <= 0.5), "esteira": x_b > 0.5}
     out = {"total": aij.taxa_acerto(mp, mo)}
     out.update({k: aij.taxa_acerto(mp[m], mo[m]) for k, m in reg.items() if m.any()})
@@ -221,7 +247,7 @@ def linhas_de(rotulo: str, d: dict, extra: dict | None = None) -> list[dict]:
     mlups = float(d.get("mlups") or float("nan"))
     out = []
     for nome, media in (("total", P - 2.0), ("metade1", (P - 2.0) / 2.0)):
-        if nome not in d["pontos"]["z0125"]:
+        if nome not in d["pontos"][_caso().pedestre]:
             continue
         frac = (2.0 + media) / P                       # parte do tempo até o fim desta média
         ped = acerto_pedestre(d["pontos"], nome)
@@ -265,7 +291,8 @@ def resumir() -> list[dict]:
         w.writerows(linhas)
     pct = lambda v: "–" if v is None or not np.isfinite(v) else f"{100 * v:.0f}%"
     num = lambda v: "–" if v is None or not np.isfinite(v) else f"{v:.2f}"
-    md = ["| rodada | média | malha | domínio | passagens de média | tempo (min) | 5070 est. (min) | acerto 1,25 m "
+    medida = "acerto 1,25 m" if CASO == "A" else "acerto do pedestre"
+    md = [f"| rodada | média | malha | domínio | passagens de média | tempo (min) | 5070 est. (min) | {medida} "
           "| frente | lados | esteira | Gousseau U/V/W | X_w/b |", "|" + " --- |" * 13]
     for r in sorted(linhas, key=lambda r: r["segundos"]):
         md.append(f"| {r['rodada']} | {r['media']} | b/{r['b_div']} | {r['dominio']} | {r['passagens_media']:.0f} "
@@ -320,7 +347,7 @@ def grafico(linhas: list[dict]) -> None:
     from matplotlib.ticker import FuncFormatter
     ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}".replace(".", ",")))
     ax.set_xlabel("tempo por caso na RTX 5070 (min, estimado; escala log)")
-    ax.set_ylabel("acerto a 1,25 m (% dos pontos)")
+    ax.set_ylabel("acerto a 1,25 m (% dos pontos)" if CASO == "A" else "acerto do pedestre (% dos pontos)")
     ax.set_title(f"Vento no AIJ caso {CASO}: acerto × tempo", loc="left", fontsize=11)
     ax.grid(True, which="major", color="#e5e5e5", linewidth=0.8)
     for lado in ("top", "right"):
