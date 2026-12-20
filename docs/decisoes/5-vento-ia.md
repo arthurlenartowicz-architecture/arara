@@ -2027,3 +2027,19 @@ Com a entrada nova no padrão, o que falha é local: o telhado não recola e o V
   perfil incidente próprio (ganhos da entrada nova sem recalibrar) e prédio com 2 sementes. Melhora o chão se o erro
   médio de V a |y| = 2b (z = 0,125b) cair ≥ 0,02 sem piorar U antigo (≥ 73,5), X_w/b (≤ 2,0) e Gousseau V + W
   (no máximo −5). A b/16 fica para depois, com o resultado.
+- **Resultado da fila do chão (b/10, 20/12 01:27–02:53 SP; sementes 0 / 1, contra `_ent_b2` / `_ent_b2s1`):**
+
+  | | V a \|y\| = 2b, z = 0,125b (ensaio −0,077) | antigo U (média) | Gousseau V + W (média) | X_w/b (média) | 1ª célula do chão ÷ lei log | σw/U_H nas células 1 / 2 |
+  |---|---|---|---|---|---|---|
+  | amostra 2 (padrão) | −0,096 / −0,090 | 74,7 | 103,8 | 1,96 | 0,83 | 0,007 / 0,024 |
+  | `_c3` (3ª célula) | −0,094 / −0,086 | 75,5 | 101,7 | 1,95 | 0,86 | 0,008 / 0,024 |
+  | `_c4` (4ª célula) | −0,093 / −0,085 | 74,5 | 106,0 | 2,02 | 0,88 | 0,008 / 0,024 |
+
+  - Amostrar mais alto reduz o descasamento da 1ª célula (de 17% para 12–14% abaixo da lei log) e tira V a 2b na
+    direção certa nas duas sementes, mas só 0,002–0,005 de um erro de ~0,016: pouco. O σw junto ao chão não muda
+    (continua 2–6× abaixo da tabela). As notas ficam dentro do ruído; `_c4` passa de 2,0 em X_w/b.
+  - **A regra fixada estava mal posta:** ela usava a média com sinal dos erros de V nos 9 pontos a 2b, que na
+    referência já era só −0,016 (os erros de sinais opostos se cancelam), então nenhuma variante poderia cair 0,02.
+    A leitura acima usa a comparação por semente, que tira o ruído comum.
+  - **Leitura:** a altura da amostra do chão explica uma parte pequena do V lateral. O que fica é a turbulência
+    vertical que falta junto ao chão (σw), que o modelo de parede não cria. A amostra fica opcional e desligada.
