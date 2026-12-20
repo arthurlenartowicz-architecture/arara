@@ -11,18 +11,24 @@ Grasshopper: painel no Rhino, componentes no Grasshopper e um servidor local em 
 ## Estrutura
 
 ```
-src/arara/
-  nucleo/        cena em lote, clima EPW, cache, dependências
+AGENTS.md        regras para todas as IAs (o Codex e o Antigravity leem direto; o CLAUDE.md aponta para ele)
+motor/arara/     o motor Python
+  nucleo/        cena em lote, clima EPW, cache, dependências, caminhos
   modulos/       um pacote por tema, todos com o mesmo contrato
     sol_luz/ termico/ vento/ estrutura/ acustica/ carbono_custo/ programa/
-  otimizacao/    NSGA-II/III, RVEA, análise do Pareto
+  otimizacao/    GA/CMA-ES, NSGA-II/III, RVEA, análise do Pareto
+  servidor/      servidor HTTP local (protocolo v1) que o Rhino usa
   ia/            modelos substitutos (PhysicsNeMo)
-rhino/           integração com Rhino 8 e Grasshopper (C#: Arara.Rhino.rhp + Arara.gha)
-scripts/         utilitários (check_gpu.py)
-testes/          validação de cada módulo
-data/epw/        arquivos climáticos (não versionados)
-docs/ notebooks/
+plugin/          Rhino 8 e Grasshopper (C#: Arara.Rhino.rhp + Arara.gha; GhPython em plugin/grasshopper)
+ferramentas/     scripts de validação, medição, Kaggle e nuvem
+testes/          validação de cada módulo (gabaritos em testes/referencias)
+dados/           clima (dados/epw, fora do git) e fontes dos materiais
+docs/            mapa, decisões por etapa, planos
+divulgacao/      site, posters, marca
+resultados/      saídas das simulações (fora do git)
 ```
+
+Detalhes de cada pasta em `docs/mapa.md`.
 
 ## Ambiente
 
@@ -33,7 +39,7 @@ docs/ notebooks/
 & "$env:LOCALAPPDATA\Programs\Python\Python314\python.exe" -m venv .venv
 .venv\Scripts\python.exe -m pip install torch==2.15.0+cu132 --index-url https://download.pytorch.org/whl/cu132
 .venv\Scripts\python.exe -m pip install -c constraints.txt warp-lang numpy pymoo cma scipy matplotlib pytest
-.venv\Scripts\python.exe scripts\check_gpu.py
+.venv\Scripts\python.exe ferramentas\check_gpu.py
 ```
 
 XLB (vento, 5a1): `pip install -c constraints.txt --no-deps xlb==0.3.2` e depois

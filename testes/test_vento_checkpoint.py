@@ -1,6 +1,6 @@
 """Salvar e retomar (checkpoint) do núcleo do vento: retomar tem de dar EXATAMENTE o mesmo resultado que
 rodar direto (mesma sequência de passos e de sorteios). Serve para rodadas maiores que uma sessão de 12 h
-no Kaggle (b/20). Ver `scripts/kaggle/LEIAME.md`."""
+no Kaggle (b/20). Ver `ferramentas/kaggle/LEIAME.md`."""
 import numpy as np
 import pytest
 import torch

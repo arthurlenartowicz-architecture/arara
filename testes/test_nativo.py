@@ -104,7 +104,7 @@ def test_nativo_igual_otimizar_problema_trelica(tmp_path, problema, alg):
     sv.encerrar()
 
 
-@pytest.mark.skipif(not EPWS_REAIS, reason="sem EPW em data/epw")
+@pytest.mark.skipif(not EPWS_REAIS, reason="sem EPW em dados/epw")
 def test_nativo_igual_otimizar_problema_predio(tmp_path):
     """Sala com a torre em 'fixas' (em mm), métricas determinísticas do sol_luz (motor A)."""
     import arara.modulos.sol_luz  # noqa: F401

@@ -1,4 +1,4 @@
-"""Motor A contra resultados analíticos (EPW real de data/epw)."""
+"""Motor A contra resultados analíticos (EPW real de dados/epw)."""
 import math
 
 import pytest
@@ -15,7 +15,7 @@ from arara.nucleo.raios import Cena
 from arara.nucleo.sol import posicao_solar_clima
 from testes.conftest import EPWS_REAIS
 
-pytestmark = pytest.mark.skipif(not EPWS_REAIS, reason="nenhum EPW real em data/epw")
+pytestmark = pytest.mark.skipif(not EPWS_REAIS, reason="nenhum EPW real em dados/epw")
 
 ORIGEM = torch.zeros(1, 3)
 CIMA = torch.tensor([[0, 0, 1.0]])

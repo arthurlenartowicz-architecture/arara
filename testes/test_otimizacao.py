@@ -195,7 +195,7 @@ def test_exportar(tmp_path):
 
 
 # ---------------------------------------------------------------- caso real: sol_luz
-@pytest.mark.skipif(not EPWS_REAIS, reason="nenhum EPW real em data/epw")
+@pytest.mark.skipif(not EPWS_REAIS, reason="nenhum EPW real em dados/epw")
 def test_sol_luz_rapido():
     """Sala 6×8 m: janelas norte e sul + rotação, sDA (max) × ASE (min), nível rápido."""
     import arara.modulos.sol_luz  # noqa: F401

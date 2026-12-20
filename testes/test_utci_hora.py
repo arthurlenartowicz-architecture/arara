@@ -1,5 +1,5 @@
 """Onda 1 (funções do Jifto): UTCI numa hora, na hora mais quente e na mais fria, contra o UTCI hora a
-hora do ladybug_comfort em campo aberto (gabarito de scripts/gerar_ref_termico.py)."""
+hora do ladybug_comfort em campo aberto (gabarito de ferramentas/gerar_ref_termico.py)."""
 import pytest
 import torch
 
@@ -43,7 +43,7 @@ def test_metricas_e_campos_declarados():
 def test_utci_hora_campo_aberto_contra_ladybug(ref, capsys):
     """Entorno plano sem nada em volta = caso campo aberto do LB. À noite (hora mais fria) não há sol e o
     valor bate quase exato; de dia a diferença vem do sol no meio da hora (nós) × hora cheia (LB).
-    O leitor de EPW do LB desloca a temperatura uma hora (ver scripts/gerar_ref_termico.py): a nossa hora h
+    O leitor de EPW do LB desloca a temperatura uma hora (ver ferramentas/gerar_ref_termico.py): a nossa hora h
     corresponde à hora h + 1 do gabarito."""
     clima = ler_epw(EPW)
     v, f = retangulo(-10, -10, 10, 10)

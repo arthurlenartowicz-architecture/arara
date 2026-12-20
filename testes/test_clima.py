@@ -44,7 +44,7 @@ def test_nao_e_epw(tmp_path):
         ler_epw(caminho)
 
 
-@pytest.mark.skipif(not EPWS_REAIS, reason="nenhum EPW real em data/epw")
+@pytest.mark.skipif(not EPWS_REAIS, reason="nenhum EPW real em dados/epw")
 @pytest.mark.parametrize("caminho", EPWS_REAIS, ids=lambda p: p.name)
 def test_epw_real(caminho):
     c = ler_epw(caminho)

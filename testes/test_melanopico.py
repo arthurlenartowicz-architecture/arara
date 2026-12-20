@@ -42,7 +42,7 @@ def test_material_neutro_e_igual_nos_dois_canais():
     assert torch.equal(m.transmitancia, mat.transmitancia)
 
 
-@pytest.mark.skipif(not EPWS_REAIS, reason="nenhum EPW real em data/epw")
+@pytest.mark.skipif(not EPWS_REAIS, reason="nenhum EPW real em dados/epw")
 def test_der_escala_ceu_e_sol_separadamente():
     c = ler_epw(EPWS_REAIS[0])
     s = posicao_solar_clima(c)
@@ -82,7 +82,7 @@ def test_sensores_olho():
     assert origem.tolist() == [0, 0, 0, 0, 1, 1, 1, 1]
 
 
-@pytest.mark.skipif(not EPWS_REAIS, reason="nenhum EPW real em data/epw")
+@pytest.mark.skipif(not EPWS_REAIS, reason="nenhum EPW real em dados/epw")
 def test_metricas_circadianas():
     c = ler_epw(EPWS_REAIS[0])
     e = torch.zeros(2, 8760)

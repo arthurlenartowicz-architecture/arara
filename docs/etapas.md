@@ -11,8 +11,8 @@ git worktree add ..\ver-2b etapa-2b   # cópia do projeto naquele ponto, numa pa
 ```
 
 Os links `claude://` abrem a conversa no app do Claude. Os caminhos de código são relativos à raiz.
-Atalhos usados abaixo: `vento/` = `src/arara/modulos/vento/`, `plugin/` = `rhino/plugin/`,
-`gh/` = `rhino/grasshopper/`.
+Atalhos usados abaixo: `vento/` = `motor/arara/modulos/vento/`, `plugin/` = `plugin/`,
+`gh/` = `plugin/grasshopper/`.
 
 ## Etapa 0 · Ambiente
 - Conversa: [Etapa 0–1 · Ambiente GPU e sol/luz](claude://claude.ai/epitaxy/local_98fecc7d-262a-4890-9c40-51bd4342a21c)
@@ -20,7 +20,7 @@ Atalhos usados abaixo: `vento/` = `src/arara/modulos/vento/`, `plugin/` = `rhino
 
 | sub | o quê | código | testes | etiqueta |
 |---|---|---|---|---|
-| 0 | GPU, estrutura de pastas | `scripts/check_gpu.py`, `src/arara/*/__init__.py` | `check_gpu.py` | `etapa-0` (0232977) |
+| 0 | GPU, estrutura de pastas | `ferramentas/check_gpu.py`, `motor/arara/*/__init__.py` | `check_gpu.py` | `etapa-0` (0232977) |
 
 ## Etapa 1 · Sol e luz
 - Conversa: [Etapa 0–1 · Ambiente GPU e sol/luz](claude://claude.ai/epitaxy/local_98fecc7d-262a-4890-9c40-51bd4342a21c)
@@ -56,7 +56,7 @@ Atalhos usados abaixo: `vento/` = `src/arara/modulos/vento/`, `plugin/` = `rhino
 ## Etapa 4 · Plugin C#, térmico, carbono/custo, programa
 | sub | o quê | conversa | decisões | código | testes / Rhino | etiqueta |
 |---|---|---|---|---|---|---|
-| 4a | térmico: compacidade, WWR, ganho solar, UTCI | [4a–4b](claude://claude.ai/epitaxy/local_97652dd0-a6a2-4f03-9197-c9eec9d738fa) | `4ab-termico.md` | `modulos/termico/envoltoria.py`, `conforto_externo.py`, `modulo.py` | `test_termico` (`scripts/gerar_ref_termico.py`) | `etapa-4a` (fc6d89c) |
+| 4a | térmico: compacidade, WWR, ganho solar, UTCI | [4a–4b](claude://claude.ai/epitaxy/local_97652dd0-a6a2-4f03-9197-c9eec9d738fa) | `4ab-termico.md` | `modulos/termico/envoltoria.py`, `conforto_externo.py`, `modulo.py` | `test_termico` (`ferramentas/gerar_ref_termico.py`) | `etapa-4a` (fc6d89c) |
 | 4b | modelo RC (EnergyPlus) | idem | idem | `termico/rc.py`, `zona.py`, `conforto_interno.py` | `test_termico_rc` (`gerar_ref_rc.py`) | `etapa-4b` (5ff119a) |
 | 4c | plugin C# do GH (`Arara.gha`) | [4c](claude://claude.ai/epitaxy/local_2e612f1d-fb10-4374-8c6d-64a331a5e3fa) | `4c-plugin-csharp.md` | `plugin/Arara.Cliente/`, `Arara.GH/`, `Arara.Testes/`, `gh/otimizar_cs.gh` | `test_cliente_cs` | `etapa-4c` (0094744) |
 | 4f1 | 1 objetivo: GA e CMA-ES | [4f1–4f2](claude://claude.ai/epitaxy/local_461c76ee-fe6b-4c28-a60d-9e052e8f8761) · [extra CMA-ES](claude://claude.ai/epitaxy/local_dacd9eb0-4edf-4a90-90f0-098728eed2c1) | `4f1-4f2-otimizacao.md` | `otimizacao/otimizador.py` | `test_mono_objetivo`, `test_semente_lote`; `gh/conferir_1objetivo.py` | `etapa-4f1` (6492496); correção 8c85b1d |
@@ -77,11 +77,11 @@ Plano original de toda a etapa 4f: `docs/decisoes/plano-interface-e-etapas.md`.
 |---|---|---|---|---|
 | 5.0 | ambiente novo (Python 3.14, PyTorch 2.15, Warp 1.20) | `constraints.txt`, `requirements-lock.txt` | suíte inteira | `etapa-5.0` (a14e66c) |
 | 5a1 | LBM com o XLB (cavidade de Ghia, Poiseuille) | `vento/lbm.py`, `casos.py` | `test_vento_lbm` | `etapa-5a1` (f879330) |
-| 5a2 | túnel de vento: voxelização, entrada, chão; AIJ caso A; núcleo LBM próprio em Warp (b/16) | `vento/voxel.py`, `dominio.py`, `tunel.py`, `entrada.py`, `aij.py`, `nucleo.py`, `tunel_warp.py`; `scripts/validar_vento_nucleo_aij.py` | `test_vento_tunel`, `test_vento_nucleo` | `etapa-5a2` (fd5a25b); chão rugoso 0a80080 |
+| 5a2 | túnel de vento: voxelização, entrada, chão; AIJ caso A; núcleo LBM próprio em Warp (b/16) | `vento/voxel.py`, `dominio.py`, `tunel.py`, `entrada.py`, `aij.py`, `nucleo.py`, `tunel_warp.py`; `ferramentas/validar_vento_nucleo_aij.py` | `test_vento_tunel`, `test_vento_nucleo` | `etapa-5a2` (fd5a25b); chão rugoso 0a80080 |
 | 5a3 | módulo vento: rosa, Lawson, K a 1,5 m, Cp, ventilação cruzada, campos | `vento/rosa.py`, `lawson.py`, `modulo.py` | `test_vento_modulo` | `etapa-5a3` (86e655a) |
 | 5a5 | vento no servidor, aba Vento no painel, componente Vento no GH | `servidor/servico.py`, `ConfigPainel.cs`, `Opcoes.cs`, `web/painel.js` | `test_vento_servidor`; `gh/conferir_vento.py` | `etapa-5a5` (be9152b) |
 | 5a6 | visualização: setas, linhas de corrente, cortes, espessura | `vento/visual.py` | `test_vento_visual` | `etapa-5a6` (0991922) |
-| 5a4 | UTCI com vento local | `termico/conforto_externo.py`, `termico/modulo.py`, `Vento.vento_pessoas` | `test_utci_local` (`scripts/gerar_ref_utci_vento.py`) | `etapa-5a4` (4052774); painel 73ff126 |
+| 5a4 | UTCI com vento local | `termico/conforto_externo.py`, `termico/modulo.py`, `Vento.vento_pessoas` | `test_utci_local` (`ferramentas/gerar_ref_utci_vento.py`) | `etapa-5a4` (4052774); painel 73ff126 |
 | 5b | IA substituta | — | — | ainda não começou |
 
 A ordem de execução foi 5.0 → 5a1 → 5a2 → 5a3 → 5a5 → 5a6 → 5a4.

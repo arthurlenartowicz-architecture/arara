@@ -8,9 +8,9 @@ __pycache__/
 .ipynb_checkpoints/
 
 # Dados grandes / gerados
-data/epw/*
-!data/epw/.gitkeep
-data/cache/
+dados/epw/*
+!dados/epw/.gitkeep
+dados/cache/
 *.npz
 *.h5
 *.vtk
@@ -26,8 +26,8 @@ dados_treino/
 *.onnx
 
 # C# / Rhino plugin
-rhino/**/bin/
-rhino/**/obj/
+plugin/**/bin/
+plugin/**/obj/
 *.rhp
 *.user
 .vs/
@@ -43,3 +43,13 @@ rhino/**/obj/
 Thumbs.db
 .DS_Store
 .env
+
+# Estrutura de 19/12/2026: pastas antigas que podem sobrar no PC depois do pull (só arquivos fora do git)
+/data/
+/rhino/
+/src/
+# Divulgação: vídeos e arquivos pesados ficam no Drive, não no git
+divulgacao/**/*.mp4
+divulgacao/**/*.mov
+divulgacao/**/*.psd
+divulgacao/**/*.ai

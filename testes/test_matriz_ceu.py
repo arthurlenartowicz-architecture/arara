@@ -72,7 +72,7 @@ def test_ceu_limpo_brilha_perto_do_sol():
     assert (m.direta[:, 0] > 0).sum() == 4
 
 
-@pytest.mark.skipif(not EPWS_REAIS, reason="nenhum EPW real em data/epw")
+@pytest.mark.skipif(not EPWS_REAIS, reason="nenhum EPW real em dados/epw")
 def test_ano_real():
     c = ler_epw(EPWS_REAIS[0])
     ceu = criar_ceu(1)

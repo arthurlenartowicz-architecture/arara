@@ -4,7 +4,7 @@ escolhido (limpo ASHRAE ou só difuso).
 Referências:
 - horas de sol: o sol do Ladybug em Curitiba (sol_ladybug.json, meio da hora). Num plano sem obstrução, as
   horas de sol do período = horas com o sol acima do horizonte (e na frente da parede, para a fachada).
-- céu limpo: `ladybug.skymodel.ashrae_clear_sky` (gabarito de scripts/gerar_ref_ceu_limpo.py).
+- céu limpo: `ladybug.skymodel.ashrae_clear_sky` (gabarito de ferramentas/gerar_ref_ceu_limpo.py).
 Nada aqui precisa do EPW: o clima é montado com a localização do gabarito do Ladybug."""
 import math
 
