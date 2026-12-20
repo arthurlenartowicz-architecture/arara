@@ -90,3 +90,66 @@ def test_notas_sem_corte_vertical(na_cpu):
     r = tunel_warp.pos_predio(t, _medias(cx), cx, so_h)
     n = tunel_warp.notas(r["pontos"], "total", so_h)
     assert set(n["gousseau"]) == {"U", "V"} and "U_0125" in n["antigo"]
+
+
+# ------------------------------------------------------------------------------------------------------------
+# Casos B a E montados dos dados limpos (aij_casos)
+
+def test_nomes_dos_casos_limpos():
+    from arara.modulos.vento import aij_casos
+    n = aij_casos.nomes()
+    assert n[0] == "B" and len(aij_casos.nomes("C")) == 9 and len(aij_casos.nomes("D")) == 3
+    assert len(aij_casos.nomes("E")) == 32 and len(n) == 1 + 9 + 3 + 32
+    with pytest.raises(KeyError):
+        aij.caso("C")                       # vários arranjos: tem de escolher um
+
+
+def test_caso_b_geometria_pontos_e_entrada():
+    c = aij.caso("B")
+    v, _ = c.geometria(aij.B_PADRAO)
+    np.testing.assert_allclose(v.min(0), [-2.5, -10.0, 0.0])      # 0,05 × 0,20 × 0,20 m com L = H/2 = 0,1 m
+    np.testing.assert_allclose(v.max(0), [2.5, 10.0, 20.0])
+    p = c.pontos()["split_fibre"]
+    assert len(p["x_b"]) == 224 and c.simetria_y and c.verticais == ()
+    assert c.u_h_tunel == pytest.approx(5.133)                     # U da entrada a z = H
+    e = c.entrada(aij.B_PADRAO)
+    assert e["uw"][0] < 0 and e["z"][-1] == pytest.approx(100.0)    # 1 m = 5H = 10 L = 100 m
+
+
+def test_giro_da_direcao_poe_o_vento_em_x():
+    """D a 45°: o vento (cos 45°, +sen 45°) vira +x; a torre (centro) fica no lugar e os pontos giram junto."""
+    from arara.modulos.vento import aij_casos
+    c0, c45 = aij.caso("D-0"), aij.caso("D-45")
+    p0, p45 = c0.pontos()["thermistor"], c45.pontos()["thermistor"]
+    r0 = np.hypot(p0["x_b"], p0["y_b"])
+    r45 = np.hypot(p45["x_b"], p45["y_b"])
+    np.testing.assert_allclose(np.sort(r0), np.sort(r45), atol=1e-9)   # o giro preserva as distâncias
+    x, y = aij_casos._girar_xy(np.array([1.0]), np.array([1.0]), 0.7071067811865476, 0.7071067811865476)
+    assert x[0] == pytest.approx(np.sqrt(2)) and y[0] == pytest.approx(0.0, abs=1e-12)
+    assert not c45.simetria_y and c0.simetria_y
+
+
+def test_notas_escalares_e_mistas(na_cpu):
+    """D a 0°: fibras (vetor) e termistores (escalar) no mesmo caso; um campo uniforme = U_H dá |ū|/U_H = 1."""
+    c = aij.caso("D-0")
+    t = tunel_warp.tunel_aij(predio=True, passo=1.0, caso=c)
+    cx = tunel_warp.caixa_medias(t, c)
+    i0, i1, j0, j1, k1 = cx
+    u = torch.zeros((k1, j1 - j0, i1 - i0, 3))
+    u[..., 0] = float(t.perfil(c.z_ref_b * aij.B_PADRAO))
+    r = tunel_warp.pos_predio(t, {"total": u}, cx, c)
+    th = r["pontos"]["thermistor"]
+    assert "ref_s" in th and "ref" not in th and th["z_levantados"] == 78     # 0,02H < ½ passo em b/10
+    np.testing.assert_allclose(np.linalg.norm(th["total"], axis=0), 1.0, atol=1e-9)
+    n = tunel_warp.notas(r["pontos"], "total", c)
+    assert set(n) == {"antigo", "gousseau", "vdi", "escalar"} and n["escalar"]["n"] == 78
+
+
+@pytest.mark.parametrize("nome", ["C-2D-45", "E-ac-112.5"])
+def test_casos_grandes_cabem_e_pontos_no_ar(na_cpu, nome):
+    c = aij.caso(nome)
+    t = tunel_warp.tunel_aij(predio=True, passo=1.0, caso=c)
+    assert t.celulas <= tunel_warp.MAX_CELULAS and t.altura == pytest.approx(20.0)
+    for p in c.pontos().values():
+        x = tunel_warp.xyz_pontos(p, t.passo)
+        assert (aij.em_ar(t, x).mean()) > 0.8                     # a maioria com o estêncil todo no ar

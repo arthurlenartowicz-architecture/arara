@@ -182,8 +182,9 @@ if __name__ == "__main__":
                           for h in ("total", "metade1", "metade2")}
             print(f"predio{suf}: {r['passos']} passos, {r['segundos']} s, {r['mlups']:.0f} MLUPS, "
                   f"rho {r['rho_min']:.4f}..{r['rho_max']:.4f}")
+            pct = lambda c, v: v if c == "n" else (round(v * 100) if np.isfinite(v) else None)
             for h, n in r["notas"].items():
-                print(h, {k: {c: round(v * 100) for c, v in d.items()} for k, d in n.items()},
+                print(h, {k: {c: pct(c, v) for c, v in d.items()} for k, d in n.items()},
                       f"X_w/b {r['X_w_b'][h]:.2f}")
         else:
             print("DIVERGIU", r["divergiu"])

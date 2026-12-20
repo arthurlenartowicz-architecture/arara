@@ -98,6 +98,25 @@ def interpolar(campo: torch.Tensor, tunel, xyz_m: np.ndarray) -> np.ndarray:
     return out
 
 
+def interpolar_ar(campo: torch.Tensor, tunel, xyz_m: np.ndarray, ar: np.ndarray) -> np.ndarray:
+    """Como `interpolar`, mas só com as células de ar do estêncil (`ar`: (nx, ny, nz) bool na mesma grade), com os
+    pesos renormalizados; NaN se nenhuma das 8 é ar. Para pontos junto às paredes numa malha grossa."""
+    f = _indices(tunel, xyz_m)
+    i0 = np.floor(f).astype(int)
+    t = f - i0
+    c = campo.detach().double().cpu().numpy()
+    forma = np.array(ar.shape)
+    out = np.zeros((c.shape[0], len(f)))
+    soma = np.zeros(len(f))
+    for d in np.ndindex(2, 2, 2):
+        idx = np.clip(i0 + np.array(d), 0, forma - 1)
+        w = np.prod(np.where(np.array(d) == 1, t, 1 - t), axis=1) * ar[idx[:, 0], idx[:, 1], idx[:, 2]]
+        out += w * c[:, idx[:, 0], idx[:, 1], idx[:, 2]]
+        soma += w
+    with np.errstate(invalid="ignore", divide="ignore"):
+        return np.where(soma > 0, out / soma, np.nan)
+
+
 def taxa_acerto(p: np.ndarray, o: np.ndarray, d: float = D_REL, w: float = W_ABS) -> float:
     """Fração dos pontos com |P − O| ≤ d·|O| ou |P − O| ≤ w (valores normalizados)."""
     e = np.abs(p - o)
@@ -147,17 +166,32 @@ class CasoAIJ:
     caixa_b: tuple = ((-1.75, 6.0), 3.0, 4.5)
     regioes: Callable[[np.ndarray, np.ndarray, np.ndarray], np.ndarray] = field(default=regiao)
     pasta: Path = PASTA
+    # casos lidos dos dados limpos (`aij_casos`): funções no lugar dos CSV. `leitor_pontos()` → {conjunto: {x_b, y_b,
+    # z_b e U, V, W (vetor, m/s) ou S (velocidade escalar: termistor ou razão)}}; `leitor_tabela()` → como o CSV
+    # da entrada. `s_normalizado`: S já vem dividido pela velocidade de referência (razões do E e do F).
+    leitor_pontos: Callable[[], dict] | None = None
+    leitor_tabela: Callable[[], dict] | None = None
+    s_normalizado: bool = False
+    # altura (em b) que dimensiona as margens do domínio; None = a do prédio mais alto (como no A). No C com o
+    # bloco central 2× mais alto (2D), 2,0 = a altura dos blocos, para o domínio não dobrar (65 M células em b/10).
+    altura_dominio_b: float | None = None
+    info: dict = field(default_factory=dict)
 
     def pontos(self) -> dict[str, dict[str, np.ndarray]]:
+        if self.leitor_pontos is not None:
+            return self.leitor_pontos()
         return {k: _ler(n, self.pasta) for k, n in self.conjuntos.items()}
 
     def tabela_entrada(self) -> dict[str, np.ndarray]:
         """A tabela do perfil de entrada como está no CSV (z_b, U, su, sv, sw em m/s do túnel)."""
+        if self.leitor_tabela is not None:
+            return self.leitor_tabela()
         return _ler(self.arquivo_entrada, self.pasta)
 
     def sufixo(self) -> str:
         """Sufixo dos arquivos de resultado: vazio no caso A (os nomes de antes), "_casoB" etc. nos outros."""
         return "" if self.nome == "A" else f"_caso{self.nome}"
+
 
 
 CASO_A = CasoAIJ(
@@ -170,15 +204,24 @@ PLANEJADOS = "ABCDEFG"          # casos de vento do guia (H a L são de dispers�
 
 
 def caso(nome: str | CasoAIJ | None = None) -> CasoAIJ:
-    """O `CasoAIJ` pelo nome ("A", "b", ...); None = caso A; um `CasoAIJ` volta como está."""
+    """O `CasoAIJ` pelo nome ("A", "B", "C-0D-22.5", ...; `aij_casos.nomes()` lista); None = caso A; um `CasoAIJ`
+    volta como está."""
     if nome is None:
         return CASO_A
     if isinstance(nome, CasoAIJ):
         return nome
     n = str(nome).strip().upper()
+    if n not in CASOS:
+        from arara.modulos.vento import aij_casos        # B a E, dos dados limpos (registra em CASOS)
+        aij_casos.registrar()
     if n in CASOS:
+        if not isinstance(CASOS[n], CasoAIJ):            # montado na primeira vez que é pedido
+            CASOS[n] = CASOS[n].montar()
         return CASOS[n]
-    if n in PLANEJADOS:
+    parecidos = [k for k in CASOS if k.split("-")[0] == n]
+    if parecidos:
+        raise KeyError(f"o caso {n} tem vários arranjos/direções; escolha um: {', '.join(parecidos)}")
+    if n[:1] in PLANEJADOS:
         raise NotImplementedError(f"caso {n} do AIJ ainda não acrescentado (ver 'como acrescentar um caso do AIJ' "
                                   "em docs/decisoes/5-vento-ia.md)")
     raise KeyError(f"caso do AIJ desconhecido: {nome!r} (casos de vento: {', '.join(PLANEJADOS)})")

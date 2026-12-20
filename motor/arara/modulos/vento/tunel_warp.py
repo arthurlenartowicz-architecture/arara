@@ -11,6 +11,7 @@ import math
 import os
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import torch
@@ -245,7 +246,7 @@ def preparar(t: dominio.Tunel, ganhos=(1.0, 1.0, 1.0), semente: int = 0, re_h: f
 
 
 def tunel_aij(nivel: str = "padrao", predio: bool = False, passo: float | None = None,
-              correcao=None, caso=None) -> dominio.Tunel:
+              correcao=None, caso=None, device: str = "cuda") -> dominio.Tunel:
     """Túnel de um caso do AIJ (`caso`: nome ou `aij.CasoAIJ`; None = caso A); vazio por padrão (o mesmo domínio do caso com o prédio). `passo` em m
     (None = o do nível; 0,625 = b/16). `correcao` (um fator por ponto da tabela): perfil de ENTRADA
     U_in = U_tabela·correcao, para o perfil INCIDENTE no prédio bater com a tabela; o topo e o chão (u*, z0
@@ -253,8 +254,8 @@ def tunel_aij(nivel: str = "padrao", predio: bool = False, passo: float | None =
     b = aij.B_PADRAO
     c = aij.caso(caso)
     v, f = c.geometria(b)
-    t = dominio.montar_tunel(v, f, c.direcao, nivel, terreno="campo", passo=passo,
-                             max_celulas=MAX_CELULAS)
+    t = dominio.montar_tunel(v, f, c.direcao, nivel, terreno="campo", passo=passo, max_celulas=MAX_CELULAS,
+                             altura=None if c.altura_dominio_b is None else c.altura_dominio_b * b, device=device)
     d = c.entrada(b)
     if correcao is not None:
         d["chao"] = ajuste_log(d)
@@ -352,10 +353,14 @@ def tunel_predio_aij(ganhos=(1.0, 1.0, 1.0), passagens: float = 14.0, transiente
     caso = aij.caso(caso)
     t = tunel_aij(nivel, predio=True, passo=passo, correcao=correcao, caso=caso)
     pts = caso.pontos()
-    xyz = {k: np.stack([p["x_b"] * b, p["y_b"] * b, p["z_b"] * b], 1) for k, p in pts.items()}
+    xyz = {k: xyz_pontos(p, t.passo) for k, p in pts.items()}
     for k, x in xyz.items():
         if not (aij.em_ar(t, x).all() and (not caso.simetria_y or aij.em_ar(t, x * np.array([1, -1, 1])).all())):
-            raise ValueError(f"pontos do AIJ caso {caso.nome} ({k}) fora do ar")
+            if caso.nome == "A":
+                raise ValueError(f"pontos do AIJ caso {caso.nome} ({k}) fora do ar")
+            n = int((~aij.em_ar(t, x)).sum())        # junto às paredes numa malha grossa: só as células de ar
+            print(f"caso {caso.nome} ({k}): {n} de {len(x)} pontos com sólido no estêncil (interpolação só no ar)",
+                  flush=True)
     sim, info = preparar(t, ganhos, semente)
     nx, ny, nz = t.forma
     passagem = int(math.ceil(nx / float(t.perfil(t.altura))))
@@ -489,16 +494,18 @@ def pos_predio(t: dominio.Tunel, medias: dict, caixa=None, caso=None) -> dict:
     médios {nome: (nz, ny, nx, 3)} em unidades da grade (ou só da `caixa` (i0, i1, j0, j1, k1)). Velocidades ÷ U_H."""
     b = aij.B_PADRAO
     caso = aij.caso(caso)
+    ar = t.fluido.cpu().numpy() if hasattr(t, "fluido") else None
     if caixa is not None:                                          # sub-grade com a mesma convenção de índices
         from types import SimpleNamespace
         i0, i1, j0, j1, k1 = caixa
+        ar = ar[i0:i1, j0:j1, :k1] if ar is not None else None
         perfil = t.perfil
         t = SimpleNamespace(passo=t.passo, forma=(i1 - i0, j1 - j0, k1), perfil=perfil,
                             origem=(t.origem[0] + i0 * t.passo, t.origem[1] + j0 * t.passo, t.origem[2]))
     nx = t.forma[0]
     u_h = float(t.perfil(caso.z_ref_b * b))
     pts = caso.pontos()
-    xyz = {k: np.stack([p["x_b"] * b, p["y_b"] * b, p["z_b"] * b], 1) for k, p in pts.items()}
+    xyz = {k: xyz_pontos(p, t.passo) for k, p in pts.items()}
     res = {k: {} for k in xyz}
     eixo = {}
     x_m = t.origem[0] + (np.arange(nx - 1) + 0.5) * t.passo        # o último x não tem vizinho
@@ -506,17 +513,44 @@ def pos_predio(t: dominio.Tunel, medias: dict, caixa=None, caso=None) -> dict:
     for nome, m in medias.items():
         campo = m.permute(3, 2, 1, 0)                                  # (3, nx, ny, nz)
         for k, x in xyz.items():
-            a = aij.interpolar(campo, t, x)
+            a = _interp(campo, t, x, ar)
             if caso.simetria_y:
-                e = aij.interpolar(campo, t, x * np.array([1, -1, 1]))
+                e = _interp(campo, t, x * np.array([1, -1, 1]), ar)
                 e[1] *= -1
                 a = 0.5 * (a + e)
             res[k][nome] = a / u_h
         eixo[nome] = aij.interpolar(campo[:1], t, linha)[0] / u_h
     for k, p in pts.items():
-        res[k]["ref"] = np.stack([p["U"], p["V"], p["W"]]) / caso.u_h_tunel
+        if "S" in p:                                   # escalar (termistor, razão): o módulo de ū contra S
+            res[k]["ref_s"] = np.asarray(p["S"]) / (1.0 if caso.s_normalizado else caso.u_h_tunel)
+        else:
+            res[k]["ref"] = np.stack([p["U"], p["V"], p["W"]]) / caso.u_h_tunel
         res[k]["xyz_b"] = np.stack([p["x_b"], p["y_b"], p["z_b"]])
+        levantados = int(np.sum(xyz[k][:, 2] > p["z_b"] * b + 1e-9))
+        if levantados:
+            res[k]["z_levantados"] = levantados
     return {"pontos": res, "eixo_x_b": x_m / b, "eixo_U": eixo}
+
+
+def _interp(campo, t, x, ar):
+    """Trilinear; nos pontos com sólido no estêncil (malha grossa junto à parede), só com as células de ar."""
+    a = aij.interpolar(campo, t, x)
+    if ar is not None:
+        ok = aij.em_ar(SimpleNamespace(passo=t.passo, origem=t.origem, forma=t.forma,
+                                       fluido=torch.as_tensor(ar)), x)
+        if not ok.all():
+            a[:, ~ok] = aij.interpolar_ar(campo, t, x[~ok], ar)
+    return a
+
+
+def xyz_pontos(p: dict, passo: float) -> np.ndarray:
+    """(N, 3) em m dos pontos de um conjunto (x_b, y_b, z_b em b). Um ponto abaixo do centro da 1ª camada de ar
+    (z < ½ passo, ex.: o D a 0,02H em b/10) sobe para esse centro: abaixo dele não há o que interpolar (a camada 0
+    é a fantasma do chão). No caso A nenhum ponto sobe (o mais baixo está a 0,125b)."""
+    b = aij.B_PADRAO
+    xyz = np.stack([p["x_b"] * b, p["y_b"] * b, p["z_b"] * b], 1).astype(np.float64)
+    xyz[:, 2] = np.maximum(xyz[:, 2], 0.5 * passo)
+    return xyz
 
 
 def recolamento(x_b: np.ndarray, u: np.ndarray) -> float:
@@ -539,6 +573,19 @@ def notas(pontos: dict, nome: str = "total", caso=None) -> dict:
     """As três notas do marco 4 (docs/decisoes/5-vento-ia.md): protocolo antigo, Gousseau 2013, VDI. Com outro
     caso do AIJ: as regiões e os conjuntos verticais (W de Gousseau) do `CasoAIJ`; o conjunto do pedestre dá U_0125."""
     caso = aij.caso(caso)
+    escalar = {}
+    esc = [k for k, p in pontos.items() if "ref_s" in p]
+    if esc:                                            # termistor / razões: |ū| contra o escalar medido
+        mp = np.concatenate([np.linalg.norm(np.asarray(pontos[k][nome]), axis=0) for k in esc])
+        mo = np.concatenate([np.asarray(pontos[k]["ref_s"]) for k in esc])
+        escalar = {"acerto": aij.taxa_acerto(mp, mo, d=0.25, w=0.08),
+                   "acerto_vdi": aij.taxa_acerto(mp, mo, d=0.25, w=0.06),
+                   "R": float(np.corrcoef(mp, mo)[0, 1]) if len(mp) > 2 and mp.std() > 0 and mo.std() > 0
+                   else float("nan"),
+                   "vies": float(np.mean(mp - mo)), "n": int(len(mp))}
+        pontos = {k: p for k, p in pontos.items() if "ref" in p}
+        if not pontos:
+            return {"escalar": escalar}
     P = {k: np.asarray(p[nome]) for k, p in pontos.items()}
     O = {k: np.asarray(p["ref"]) for k, p in pontos.items()}
     reg = {k: caso.regioes(*np.asarray(p["xyz_b"])) for k, p in pontos.items()}
@@ -551,15 +598,19 @@ def notas(pontos: dict, nome: str = "total", caso=None) -> dict:
     if caso.pedestre in P:
         antigo["U_0125"] = q((P[caso.pedestre][0], O[caso.pedestre][0]), 0.08)
     est = {k: reg[k] == "esteira" for k in ks}
-    antigo["U_esteira"] = q((np.concatenate([P[k][0][est[k]] for k in ks]),
-                             np.concatenate([O[k][0][est[k]] for k in ks])), 0.08)
+    if any(e.any() for e in est.values()):
+        antigo["U_esteira"] = q((np.concatenate([P[k][0][est[k]] for k in ks]),
+                                 np.concatenate([O[k][0][est[k]] for k in ks])), 0.08)
     gousseau = {"U": q(todos(0, ks), 0.03)}
     if horiz:
         gousseau["V"] = q(todos(1, horiz), 0.03)
     if vert:
         gousseau["W"] = q(todos(2, vert), 0.03)
     vdi = {c: q(todos(i, ks), 0.06) for i, c in enumerate("UVW")}
-    return {"antigo": antigo, "gousseau": gousseau, "vdi": vdi}
+    out = {"antigo": antigo, "gousseau": gousseau, "vdi": vdi}
+    if escalar:
+        out["escalar"] = escalar
+    return out
 
 
 Z_PEDESTRE = 1.5
