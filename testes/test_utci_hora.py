@@ -42,13 +42,16 @@ def test_metricas_e_campos_declarados():
 @precisa_epw
 def test_utci_hora_campo_aberto_contra_ladybug(ref, capsys):
     """Entorno plano sem nada em volta = caso campo aberto do LB. À noite (hora mais fria) não há sol e o
-    valor bate quase exato; de dia a diferença vem do sol no meio da hora (nós) × hora cheia (LB)."""
+    valor bate quase exato; de dia a diferença vem do sol no meio da hora (nós) × hora cheia (LB).
+    O leitor de EPW do LB desloca a temperatura uma hora (ver scripts/gerar_ref_termico.py): a nossa hora h
+    corresponde à hora h + 1 do gabarito."""
     clima = ler_epw(EPW)
     v, f = retangulo(-10, -10, 10, 10)
     n = f.shape[0]
     piso = Variante(v, f, torch.full((n,), CODIGO["entorno"]), torch.full((n,), 0.3), torch.zeros(n))
     h = horas_utci(clima, None)
-    lb = torch.tensor(ref["casos"][0]["utci"], dtype=torch.float64)
+    lb_bruto = torch.tensor(ref["casos"][0]["utci"], dtype=torch.float64)
+    lb = torch.cat([lb_bruto[1:], lb_bruto[-1:]])          # lb[h] = gabarito na hora h + 1
     cena = CenaLote([piso], clima, opcoes={"termico": {"utci_hora": 4000}})
     r = avaliar(cena, ["termico.utci_hora", "termico.utci_hora_quente", "termico.utci_hora_fria"], "rapido")
     with capsys.disabled():
