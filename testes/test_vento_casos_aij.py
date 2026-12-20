@@ -93,13 +93,13 @@ def test_notas_sem_corte_vertical(na_cpu):
 
 
 # ------------------------------------------------------------------------------------------------------------
-# Casos B a E montados dos dados limpos (aij_casos)
+# Casos B a F montados dos dados limpos (aij_casos)
 
 def test_nomes_dos_casos_limpos():
     from arara.modulos.vento import aij_casos
     n = aij_casos.nomes()
     assert n[0] == "B" and len(aij_casos.nomes("C")) == 9 and len(aij_casos.nomes("D")) == 3
-    assert len(aij_casos.nomes("E")) == 32 and len(n) == 1 + 9 + 3 + 32
+    assert len(aij_casos.nomes("E")) == 32 and len(n) == 1 + 9 + 3 + 32 + 16
     with pytest.raises(KeyError):
         aij.caso("C")                       # vários arranjos: tem de escolher um
 
@@ -153,3 +153,67 @@ def test_casos_grandes_cabem_e_pontos_no_ar(na_cpu, nome):
     for p in c.pontos().values():
         x = tunel_warp.xyz_pontos(p, t.passo)
         assert (aij.em_ar(t, x).mean()) > 0.8                     # a maioria com o estêncil todo no ar
+
+
+def test_arquivo_f_verifica_download_e_cache(monkeypatch, tmp_path):
+    import hashlib
+    import io
+    from arara.modulos.vento import aij_casos as casos
+
+    monkeypatch.setattr(casos, "RESULTADOS", tmp_path)
+    monkeypatch.setattr(casos, "_SHA_F", hashlib.sha256(b"stl").hexdigest())
+    respostas = iter([b"stl", b"incompleto", b"stl"])
+    monkeypatch.setattr(casos, "urlopen", lambda url, timeout: io.BytesIO(next(respostas)))
+    arq = casos._arquivo_f()
+    assert arq.is_relative_to(tmp_path) and casos._arquivo_f().read_bytes() == b"stl"
+    arq.write_bytes(b"corrompido")
+    with pytest.raises(ValueError, match="SHA256"):
+        casos._arquivo_f()
+    assert arq.read_bytes() == b"corrompido"
+    assert casos._arquivo_f().read_bytes() == b"stl"
+
+
+def test_f_shinjuku_dados_e_escala():
+    from arara.modulos.vento import aij_casos
+
+    nomes = aij_casos.nomes("F")
+    assert nomes == [f"F-{i * 22.5:g}" for i in range(16)]
+    c = aij.caso("F-0")
+    L = c.info["L_m"]
+    v, _ = c.geometria(L)
+    np.testing.assert_allclose([v[:, 2].min(), v[:, 2].max()], [0, 215])
+    assert np.ptp(v[:, 1]) == pytest.approx(1450)
+    assert c.z_ref_b * L == pytest.approx(500) and c.u_h_tunel == pytest.approx(10)
+    p = c.pontos()["cup_anemometer"]
+    np.testing.assert_allclose([p[k][0] * L for k in ("x_b", "y_b", "z_b")], [-364.1, 268.6, 9])
+    assert p["S"][0] == pytest.approx(0.23)
+    assert set(aij.caso("F-90").pontos()) == {"cup_anemometer"}
+    totais = {}
+    for nome in nomes:
+        caso = aij.caso(nome)
+        assert caso.s_normalizado and not caso.simetria_y
+        for inst, p in caso.pontos().items():
+            totais[inst] = totais.get(inst, 0) + len(p["S"])
+            if inst.startswith("thermistor"):
+                altura = {"thermistor": 9, "thermistor_h5": 5, "thermistor_h20": 20}[inst]
+                np.testing.assert_allclose(p["z_b"] * L, altura)
+    assert totais == {"cup_anemometer": 208, "thermistor": 156, "thermistor_h5": 29, "thermistor_h20": 79}
+
+
+@pytest.mark.parametrize("graus", [i * 22.5 for i in range(16)])
+def test_f_cabe_e_interpola_em_b10_reduzido(na_cpu, graus):
+    c = aij.caso(f"F-{graus:g}")
+    t = tunel_warp.tunel_aij(predio=True, passo=1.0, caso=c)
+    assert t.passo == 1.0 and t.celulas <= tunel_warp.MAX_CELULAS
+    assert t.solido[:, :, 1:].any()
+    cx = tunel_warp.caixa_medias(t, c)
+    i0, i1, j0, j1, k1 = cx
+    u_ref = float(t.perfil(c.z_ref_b * aij.B_PADRAO))
+    u = torch.tensor([u_ref, 0, 0], dtype=torch.float64).expand(k1, j1 - j0, i1 - i0, 3)
+    pontos = tunel_warp.pos_predio(t, {"total": u}, cx, c)["pontos"]
+    for inst, p in c.pontos().items():
+        np.testing.assert_array_equal(pontos[inst]["ref_s"], p["S"])
+        np.testing.assert_allclose(pontos[inst]["total"][0], 1.0)
+    nota = tunel_warp.notas(pontos, caso=c)["escalar"]
+    assert nota["n"] == sum(len(p["S"]) for p in c.pontos().values())
+    assert np.isfinite(nota["vies"])
