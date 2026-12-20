@@ -2043,3 +2043,21 @@ Com a entrada nova no padrão, o que falha é local: o telhado não recola e o V
     A leitura acima usa a comparação por semente, que tira o ruído comum.
   - **Leitura:** a altura da amostra do chão explica uma parte pequena do V lateral. O que fica é a turbulência
     vertical que falta junto ao chão (σw), que o modelo de parede não cria. A amostra fica opcional e desligada.
+
+## Curva acerto × tempo (2026-12-20; pedido do usuário, roda no Colab; fixado antes de rodar)
+
+Pergunta: quanto acerto se perde ao baratear a conta, para escolher o nível `rapido` (meta proposta em 18/12:
+≤ 2 min por caso na 5070 e ≥ 80% de acerto no AIJ). Script `ferramentas/curva_acerto_tempo.py`, notebook
+`ferramentas/colab/curva_acerto_tempo.ipynb`.
+
+- Alavancas: malha (b/10, b/12, b/16), domínio (padrão 5/15/5/6 H e reduzido 3/8/3/4 H, com
+  `validar_vento_nucleo_aij.py --margens`; o reduzido mantém a caixa das médias, 3 H de esponja e bloqueio
+  ~1,9%) e passagens (6, 14, 26 = 2 de transiente + média). Cada rodada também dá a nota da primeira metade da
+  média, como ponto a mais.
+- Grade (da mais barata à mais cara): b10_red_p14, b10_red_p6, b12_red_p14, b16_red_p6, b16_red_p14,
+  b10_pad_p26, b12_pad_p14; mais a b/16 padrão com 26 passagens do PC (17/12) sem rodar de novo.
+- O `incidente` (correção do perfil de entrada) roda uma vez por malha e domínio e não entra no tempo do caso:
+  é propriedade do túnel, não do prédio.
+- Métrica principal: a da comparação com o Jifto (|U,V| a 1,25 m nos 60 pontos, |P − O| ≤ 25% de |O| ou
+  ≤ 0,08), também por região; guarda Gousseau U/V/W e X_w/b. O tempo vai para a 5070 pela razão de MLUPS
+  (tempo × MLUPS da rodada ÷ 2000).
