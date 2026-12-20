@@ -246,7 +246,7 @@ def preparar(t: dominio.Tunel, ganhos=(1.0, 1.0, 1.0), semente: int = 0, re_h: f
 
 
 def tunel_aij(nivel: str = "padrao", predio: bool = False, passo: float | None = None,
-              correcao=None, caso=None) -> dominio.Tunel:
+              correcao=None, caso=None, device: str = "cuda") -> dominio.Tunel:
     """Túnel de um caso do AIJ (`caso`: nome ou `aij.CasoAIJ`; None = caso A); vazio por padrão (o mesmo domínio do caso com o prédio). `passo` em m
     (None = o do nível; 0,625 = b/16). `correcao` (um fator por ponto da tabela): perfil de ENTRADA
     U_in = U_tabela·correcao, para o perfil INCIDENTE no prédio bater com a tabela; o topo e o chão (u*, z0
@@ -255,7 +255,7 @@ def tunel_aij(nivel: str = "padrao", predio: bool = False, passo: float | None =
     c = aij.caso(caso)
     v, f = c.geometria(b)
     t = dominio.montar_tunel(v, f, c.direcao, nivel, terreno="campo", passo=passo, max_celulas=MAX_CELULAS,
-                             altura=None if c.altura_dominio_b is None else c.altura_dominio_b * b)
+                             altura=None if c.altura_dominio_b is None else c.altura_dominio_b * b, device=device)
     d = c.entrada(b)
     if correcao is not None:
         d["chao"] = ajuste_log(d)

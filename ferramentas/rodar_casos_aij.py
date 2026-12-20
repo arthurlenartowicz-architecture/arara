@@ -1,11 +1,13 @@
 """Fila dos casos B a E do AIJ no núcleo (b/10, domínio reduzido): roda o que falta e resume.
 
-Para cada caso (letra), o `incidente` (túnel vazio: correção do perfil de entrada, que depende só da malha, do
-domínio e do perfil medido) roda uma vez, no primeiro arranjo/direção, e a correção vale para os outros. Depois o
-`predio` de cada arranjo e direção. Retoma de onde parou (pula o que já tem JSON). Resumo em
-resultados/vento/casos_aij/resumo.md (acerto vetorial do protocolo antigo e de Gousseau, e o escalar).
+O `incidente` (túnel vazio: correção do perfil de entrada, medida em x = 0; depende da malha, do domínio e do perfil
+medido) roda uma vez por domínio: arranjos/direções da mesma letra com o túnel vazio de mesma forma e mesma origem
+reaproveitam a correção (`incidentes.json` guarda qual arquivo serve para cada domínio). Depois o `predio` de cada
+arranjo e direção. Os arquivos levam as passagens no rótulo (_p6, _p14); retoma de onde parou e só pula um caso cujo
+JSON tem as mesmas passagens e margens pedidas. Resumo em resultados/vento/casos_aij/resumo_p<N>.md (acerto
+vetorial do protocolo antigo e de Gousseau, e o escalar).
 
-Uso (PowerShell, na raiz do worktree):
+Uso (PowerShell, na raiz do worktree; a fila pode parar e retomar a qualquer momento):
     $env:PYTHONPATH="motor"; ..\\..\\arara\\.venv\\Scripts\\python.exe -u ferramentas\\rodar_casos_aij.py rodar B D C E
     ... rodar_casos_aij.py resumir
 Opções: --passagens 6 (padrão: 6, o nível rápido da curva acerto × tempo), --passo 1.0 (b/10), --so NOME ... .
@@ -31,15 +33,58 @@ REDUZIDO = (3.0, 8.0, 3.0, 4.0)
 def _nomes(letras: list[str]) -> list[str]:
     sys.path.insert(0, str(RAIZ / "motor"))
     from arara.modulos.vento import aij_casos
+    disponiveis = list(aij_casos.CASOS_LIMPOS)
+    ruins = [le for le in letras if le.upper() not in disponiveis]
+    if ruins:
+        raise SystemExit(f"caso(s) {', '.join(ruins)} não montado(s); disponíveis: {', '.join(disponiveis)}")
     return [n for le in letras for n in aij_casos.nomes(le)]
 
 
-def sufixo(nome: str, passo: float, rotulo: str) -> str:
-    return f"_b{round(10.0 / passo)}_caso{nome}{rotulo}"
+def rotulo(a) -> str:
+    """Rótulo dos arquivos: as passagens + o --rotulo (rodadas com passagens diferentes não se misturam)."""
+    return f"_p{a.passagens:g}{a.rotulo}"
+
+
+def sufixo(nome: str, passo: float, rot: str) -> str:
+    return f"_b{round(10.0 / passo)}_caso{nome}{rot}"
+
+
+def conferir(d: dict, a) -> list[str]:
+    """Diferenças entre um JSON do `predio` e o que foi pedido (passagens, margens); vazio = serve."""
+    erros = []
+    p = d.get("passagens_pedidas")
+    if p is None or abs(float(p) - a.passagens) > 1e-9:
+        erros.append(f"passagens {p} (pedido {a.passagens:g})")
+    m = d.get("margens_H") or {}
+    if [m.get(k) for k in ("antes", "depois", "lados", "altura")] != list(REDUZIDO):
+        erros.append(f"margens {m} (pedido {REDUZIDO})")
+    return erros
+
+
+def ja_feito(nome: str, a) -> bool:
+    arq = VENTO / f"nucleo_aij_predio{sufixo(nome, a.passo, rotulo(a))}.json"
+    if not arq.exists():
+        return False
+    erros = conferir(json.loads(arq.read_text(encoding="utf-8")), a)
+    if erros:
+        print(f"{nome}: o JSON existente não serve ({'; '.join(erros)}); rodando de novo", flush=True)
+        return False
+    return True
+
+
+def chave_dominio(nome: str, a) -> str:
+    """Forma e origem do túnel vazio do caso (malha e margens desta fila): a correção do `incidente` vale entre
+    casos com a mesma chave."""
+    sys.path.insert(0, str(RAIZ / "motor"))
+    from arara.modulos.vento import dominio, tunel_warp
+    dominio.MARGENS.update(zip(("antes", "depois", "lados", "altura"), REDUZIDO))
+    t = tunel_warp.tunel_aij(passo=a.passo, caso=nome, device=a.device)
+    letra = nome.split("-")[0]
+    return f"{letra}|{t.forma}|{tuple(round(o, 6) for o in t.origem)}"
 
 
 def _args(nome: str, etapa: str, a) -> list[str]:
-    r = [sys.executable, "-u", str(SCRIPT), etapa, "--caso", nome, "--passo", str(a.passo), "--rotulo", a.rotulo,
+    r = [sys.executable, "-u", str(SCRIPT), etapa, "--caso", nome, "--passo", str(a.passo), "--rotulo", rotulo(a),
          "--margens", *map(str, REDUZIDO)]
     return r + (["--passagens", str(a.passagens)] if etapa == "predio" else [])
 
@@ -60,17 +105,19 @@ def rodar(nomes: list[str], a) -> int:
     tempos_arq = SAIDA / "tempos.json"
     SAIDA.mkdir(parents=True, exist_ok=True)
     tempos = json.loads(tempos_arq.read_text(encoding="utf-8")) if tempos_arq.exists() else {}
+    idx_arq = SAIDA / f"incidentes_b{round(10.0 / a.passo)}.json"
+    idx = json.loads(idx_arq.read_text(encoding="utf-8")) if idx_arq.exists() else {}
     for nome in nomes:
-        suf = sufixo(nome, a.passo, a.rotulo)
-        if (VENTO / f"nucleo_aij_predio{suf}.json").exists():
+        suf = sufixo(nome, a.passo, rotulo(a))
+        if ja_feito(nome, a):
             print(f"{nome}: já feito", flush=True)
             continue
         inc = VENTO / f"nucleo_aij_vazio_incidente{suf}.json"
-        letra = nome.split("-")[0]
-        primeiro = next(n for n in nomes if n.split("-")[0] == letra)
-        inc0 = VENTO / f"nucleo_aij_vazio_incidente{sufixo(primeiro, a.passo, a.rotulo)}.json"
-        if not inc.exists() and inc0.exists():
-            shutil.copyfile(inc0, inc)                    # mesma correção para todo o caso
+        chave = chave_dominio(nome, a)
+        outro = VENTO / idx[chave] if chave in idx else None
+        if not inc.exists() and outro is not None and outro.exists():
+            shutil.copyfile(outro, inc)                   # mesmo túnel vazio: mesma correção
+            print(f"{nome}: incidente reaproveitado de {outro.name}", flush=True)
         if not inc.exists():
             print(f"{nome}: incidente...", flush=True)
             cod, seg = _rodar(_args(nome, "incidente", a), SAIDA / "logs" / f"{nome}_incidente.log")
@@ -80,6 +127,8 @@ def rodar(nomes: list[str], a) -> int:
                 print(f"{nome}: incidente falhou ({cod}); ver o log", flush=True)
                 falhas += 1
                 continue
+            idx[chave] = inc.name
+            idx_arq.write_text(json.dumps(idx, indent=1), encoding="utf-8")
         print(f"{nome}: prédio...", flush=True)
         cod, seg = _rodar(_args(nome, "predio", a), SAIDA / "logs" / f"{nome}_predio.log")
         tempos.setdefault(nome, {})["predio_s"] = seg
@@ -93,10 +142,14 @@ def rodar(nomes: list[str], a) -> int:
 def resumir(nomes: list[str], a) -> list[dict]:
     linhas = []
     for nome in nomes:
-        arq = VENTO / f"nucleo_aij_predio{sufixo(nome, a.passo, a.rotulo)}.json"
+        arq = VENTO / f"nucleo_aij_predio{sufixo(nome, a.passo, rotulo(a))}.json"
         if not arq.exists():
             continue
         d = json.loads(arq.read_text(encoding="utf-8"))
+        erros = conferir(d, a)
+        if erros:
+            print(f"{nome}: fora do resumo ({'; '.join(erros)})", flush=True)
+            continue
         if "divergiu" in d:
             linhas.append({"caso": nome, "divergiu": d["divergiu"]})
             continue
@@ -120,7 +173,8 @@ def resumir(nomes: list[str], a) -> list[dict]:
     md += ["", f"b/{round(10.0 / a.passo)}, domínio reduzido {REDUZIDO} H, {a.passagens} passagens. Escalar = |ū| ÷ U_ref "
            "contra o termistor (C, D) ou a razão de velocidade (E): |P − O| ≤ 25 % ou ≤ 0,08. Viés = média de P − O."]
     SAIDA.mkdir(parents=True, exist_ok=True)
-    (SAIDA / "resumo.md").write_text("\n".join(md) + "\n", encoding="utf-8")
+    if linhas:                                        # sem resultado não apaga um resumo que já existe
+        (SAIDA / f"resumo{rotulo(a)}.md").write_text("\n".join(md) + "\n", encoding="utf-8")
     print("\n".join(md), flush=True)
     return linhas
 
@@ -133,7 +187,8 @@ if __name__ == "__main__":
     ap.add_argument("--so", nargs="*", help="só estes casos (nomes de aij_casos.nomes())")
     ap.add_argument("--passagens", type=float, default=6.0)
     ap.add_argument("--passo", type=float, default=1.0)
-    ap.add_argument("--rotulo", default="", help="sufixo extra dos arquivos")
+    ap.add_argument("--rotulo", default="", help="sufixo extra dos arquivos (depois do _p<passagens>)")
+    ap.add_argument("--device", default="cuda", help="onde montar o túnel para a chave do domínio")
     a = ap.parse_args()
     nomes = a.so or _nomes(a.letras)
     falhas = rodar(nomes, a) if a.etapa == "rodar" else 0

@@ -2143,7 +2143,9 @@ B (1), C (arranjos 0D/1D/2D × 0°/22,5°/45° = 9), D (0°/22,5°/45° = 3; a 0
   ponto nessas condições; conferido de novo, igual bit a bit).
 - Custo em b/10 reduzido na 5070 (estimado pelas células e 1028 MLUPS): 6 passagens = B 1 min, D 13 min, E 2 h,
   C 2 h 50 (os C girados passam de 30 M células: o bloqueio de 3 % alarga o domínio); 5,1 h ao todo (14 passagens:
-  12 h). Fila: `ferramentas/rodar_casos_aij.py rodar B D E C` (retoma; um `incidente` por caso; resumo em
-  `resultados/vento/casos_aij/resumo.md`).
+  12 h). Fila: `ferramentas/rodar_casos_aij.py rodar B D E C` (retoma só se o JSON tem as mesmas passagens e
+  margens; arquivos com `_p<passagens>`; um `incidente` por túnel vazio de mesma forma e origem, porque a correção
+  é medida em x = 0 e a distância de desenvolvimento muda com o domínio; resumo em
+  `resultados/vento/casos_aij/resumo_p<N>.md`). Revisão do Codex no PR #32.
 - Fora por enquanto: F (Shinjuku; a geometria de 10 MB não está no git e o ensaio é em escala real, com o modelo
   elevado 10 m) e G (faixa de árvores: precisa de um modelo de vegetação porosa, issue #25).
