@@ -17,15 +17,15 @@ A GPU precisa estar livre (os dois scripts param se outro programa estiver nela,
 sairia errado). Rode um programa de cada vez.
 
 1. **Jifto.** Rhino 8 com um arquivo novo e vazio, Jifto carregado (`jiftoTogglePanel`):
-   `_-ScriptEditor _Run "C:\Users\PC\Documents\arara_framework\scripts\jifto\rodar_jifto.py"`.
-   Se faltar clima, o script importa o EPW de `data/epw` (Climate = Local, sem terreno, prédios e
+   `_-ScriptEditor _Run "C:\Users\PC\Documents\Arara\arara\ferramentas\jifto\rodar_jifto.py"`.
+   Se faltar clima, o script importa o EPW de `dados/epw` (Climate = Local, sem terreno, prédios e
    árvores) e o Jifto pergunta se pode ler a pasta do EPW: responda **Yes**. O Rhino não trava (um
    passo por segundo, andamento na linha de comando); rodar o script de novo = parar. Os casos
    estão na lista `CASOS` no começo do arquivo. Saída: `resultados/jifto/<data-hora>/`.
    Os 14 casos levaram ~2 min em 18/12 (Jifto 1.6.3).
-2. **Arara.** `.venv\Scripts\python.exe scripts\jifto\rodar_arara.py` (alguns minutos).
+2. **Arara.** `.venv\Scripts\python.exe ferramentas\jifto\rodar_arara.py` (alguns minutos).
    Saída: `resultados/jifto/arara/`. `--so-aij` só lê o AIJ, sem GPU.
-3. **Comparar.** `.venv\Scripts\python.exe scripts\jifto\comparar.py`. Saída:
+3. **Comparar.** `.venv\Scripts\python.exe ferramentas\jifto\comparar.py`. Saída:
    `resultados/jifto/<data-hora>/comparacao/resumo.md`, mais CSV e gráficos.
 
 ## Decisões da comparação

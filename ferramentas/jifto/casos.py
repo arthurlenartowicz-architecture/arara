@@ -18,15 +18,15 @@ import os
 
 
 def _achar_raiz() -> str:
-    """Pasta do arara_framework: a variável ARARA_RAIZ, ou a 1ª pasta acima deste arquivo com src/arara.
+    """Pasta do projeto: a variável ARARA_RAIZ, ou a 1ª pasta acima deste arquivo com motor/arara.
 
-    Assim os scripts rodam tanto de scripts/jifto/ quanto de uma cópia em resultados/jifto/scripts/.
+    Assim os scripts rodam tanto de ferramentas/jifto/ quanto de uma cópia em resultados/jifto/ferramentas/.
     """
     if os.environ.get("ARARA_RAIZ"):
         return os.environ["ARARA_RAIZ"]
     pasta = os.path.dirname(os.path.abspath(__file__))
     while True:
-        if os.path.isdir(os.path.join(pasta, "src", "arara")):
+        if os.path.isdir(os.path.join(pasta, "motor", "arara")):
             return pasta
         acima = os.path.dirname(pasta)
         if acima == pasta:
@@ -152,8 +152,8 @@ def dentro_do_bloco(x, y):
 
 
 def local_do_epw():
-    """(latitude, longitude, rótulo) do primeiro EPW de data/epw; o Curitiba padrão se não houver."""
-    pasta = os.path.join(RAIZ, "data", "epw")
+    """(latitude, longitude, rótulo) do primeiro EPW de dados/epw; o Curitiba padrão se não houver."""
+    pasta = os.path.join(RAIZ, "dados", "epw")
     nomes = sorted(n for n in os.listdir(pasta) if n.lower().endswith(".epw")) if os.path.isdir(pasta) else []
     if not nomes:
         return SITIO_PADRAO["latitude"], SITIO_PADRAO["longitude"], SITIO_PADRAO["rotulo"], None

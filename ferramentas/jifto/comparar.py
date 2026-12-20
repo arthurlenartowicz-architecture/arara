@@ -1,6 +1,6 @@
 """Junta os resultados do Jifto (`rodar_jifto.py`) e do Arara (`rodar_arara.py`) numa comparação.
 
-    .venv\\Scripts\\python.exe scripts\\jifto\\comparar.py [PASTA_DO_JIFTO]
+    .venv\\Scripts\\python.exe ferramentas\\jifto\\comparar.py [PASTA_DO_JIFTO]
 
 Sem argumento usa a última rodada do Jifto (resultados/jifto/ultimo.txt). Escreve em
 <pasta do Jifto>/comparacao/: resumo.md (as tabelas), aij_pontos.csv, salas_pares.csv e os gráficos.

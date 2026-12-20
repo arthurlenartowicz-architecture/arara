@@ -2,13 +2,13 @@
 
 Rodar DENTRO do Rhino 8 (Python 3), num arquivo NOVO e VAZIO, com o Jifto carregado
 (comando jiftoTogglePanel se o painel não abriu):
-    _-ScriptEditor _Run "C:\\Users\\PC\\Documents\\arara_framework\\scripts\\jifto\\rodar_jifto.py"
+    _-ScriptEditor _Run "C:\\Users\\PC\\Documents\\Arara\\arara\\ferramentas\\jifto\\rodar_jifto.py"
 
 O Rhino NÃO fica travado: o script avança um passo por segundo (timer da interface) e escreve o
 andamento na linha de comando. Rodar o script de novo enquanto ele roda = parar.
 
 O que faz:
-1. Se faltar clima no Jifto (casos das salas), importa o EPW de data/epw (Start > Climate = Local,
+1. Se faltar clima no Jifto (casos das salas), importa o EPW de dados/epw (Start > Climate = Local,
    sem terreno, prédios nem árvores). O Jifto pergunta se pode ler a pasta do EPW: responda Yes.
 2. Para cada caso de CASOS: cria a geometria de `casos.py` (a mesma do `rodar_arara.py`), diz ao
    Jifto o que analisar, ajusta as opções, roda o job, lê as estatísticas, exporta os pontos e salva
@@ -264,7 +264,7 @@ class Rodada:
             return True
         _, _, rotulo, epw = casos.local_do_epw()
         if not epw:
-            raise RuntimeError("não achei EPW em data/epw")
+            raise RuntimeError("não achei EPW em dados/epw")
         escrever("importando o clima %s (o Jifto vai pedir para ler a pasta: Yes)" % os.path.basename(epw))
         self.j.ajustar([("start.import.climate", 2), ("start.import.terrain", 0), ("start.import.buildings", 0),
                         ("start.import.trees", 0), ("start.import.point-clouds", 0)])

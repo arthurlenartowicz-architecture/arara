@@ -1,6 +1,6 @@
 """Roda no Arara os mesmos casos que o `rodar_jifto.py` roda no Jifto, e cronometra.
 
-    .venv\\Scripts\\python.exe scripts\\jifto\\rodar_arara.py [--aij CAMINHO.json] [--forcar]
+    .venv\\Scripts\\python.exe ferramentas\\jifto\\rodar_arara.py [--aij CAMINHO.json] [--forcar]
 
 Sala A e B (`casos.sala`): horas de sol e radiação anuais por ponto (fachadas, cobertura, chão),
 DA300 por ponto no plano de trabalho, DF médio (com e sem reflexões), sDA, UTCI anual. Cada
@@ -27,7 +27,7 @@ sys.path.insert(0, str(AQUI))
 import casos  # noqa: E402
 
 RAIZ = Path(casos.RAIZ)
-sys.path.insert(0, str(RAIZ / "src"))
+sys.path.insert(0, str(RAIZ / "motor"))
 
 SAIDA = RAIZ / "resultados" / "jifto" / "arara"
 AIJ_PADRAO = ["resultados/vento/nucleo_aij_predio_b16_ent_b2.json",
@@ -164,9 +164,9 @@ def main():
             raise SystemExit("A GPU está sendo usada (os tempos sairiam errados); pare o outro programa "
                              "ou use --forcar:\n  " + "\n  ".join(ocupada))
         from arara.nucleo.clima import ler_epw
-        epws = sorted((RAIZ / "data" / "epw").glob("*.epw"))
+        epws = sorted((RAIZ / "dados" / "epw").glob("*.epw"))
         if not epws:
-            raise SystemExit("coloque o EPW de Curitiba em data/epw")
+            raise SystemExit("coloque o EPW de Curitiba em dados/epw")
         tempos, metricas = rodar_salas(ler_epw(epws[0]))
     (SAIDA / "tempos.json").write_text(json.dumps(tempos, ensure_ascii=False, indent=1), encoding="utf-8")
     (SAIDA / "metricas.json").write_text(json.dumps({"salas": metricas, "aij": info_aij, "nivel": NIVEL},
