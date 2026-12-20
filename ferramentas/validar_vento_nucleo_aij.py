@@ -162,10 +162,12 @@ if __name__ == "__main__":
         if a.de_novo_das_medias:
             import torch
             m = torch.load(arq)
+            u2 = m.pop("u2", None)                     # momentos (--momentos): não são campos médios de u
+            m.pop("nut", None), m.pop("nu", None)
             r = {"passos": m.pop("passos", None), "segundos": m.pop("segundos", None), "mlups": float("nan"),
                  "rho_min": m.get("rho", (float("nan"),) * 2)[0], "rho_max": m.pop("rho", (float("nan"),) * 2)[1],
                  **tunel_warp.pos_predio(tunel_warp.tunel_aij(predio=True, passo=a.passo, correcao=_correcao(suf),
-                                                              caso=caso), m, m.pop("caixa", None), caso)}
+                                                              caso=caso), m, m.pop("caixa", None), caso, u2=u2)}
         else:
             extra = {} if a.passagens is None else {"passagens": a.passagens}
             if a.momentos:

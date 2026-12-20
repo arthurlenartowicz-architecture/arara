@@ -87,7 +87,8 @@ def chave_dominio(nome: str, a) -> str:
 def _args(nome: str, etapa: str, a) -> list[str]:
     r = [sys.executable, "-u", str(SCRIPT), etapa, "--caso", nome, "--passo", str(a.passo), "--rotulo", rotulo(a),
          "--margens", *map(str, REDUZIDO)]
-    return r + (["--passagens", str(a.passagens)] if etapa == "predio" else [])
+    extra = ["--passagens", str(a.passagens)] + (["--momentos"] if getattr(a, "momentos", False) else [])
+    return r + (extra if etapa == "predio" else [])
 
 
 def _rodar(args: list[str], log: Path) -> tuple[int, float]:
@@ -204,6 +205,8 @@ if __name__ == "__main__":
     ap.add_argument("--passagens", type=float, default=6.0)
     ap.add_argument("--passo", type=float, default=1.0)
     ap.add_argument("--rotulo", default="", help="sufixo extra dos arquivos (depois do _p<passagens>)")
+    ap.add_argument("--momentos", action="store_true",
+                    help="grava u_i² e ν_t médios: os termistores também comparam √(|ū|² + 2k)")
     ap.add_argument("--device", default="cuda", help="onde montar o túnel para a chave do domínio")
     a = ap.parse_args()
     nomes = a.so or _nomes(a.letras)

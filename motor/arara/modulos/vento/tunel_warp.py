@@ -415,12 +415,13 @@ def tunel_predio_aij(ganhos=(1.0, 1.0, 1.0), passagens: float = 14.0, transiente
     del somas, total                                                 # a GPU não tem 1,9 GB livres para a
     passos, rho_ext = sim.passos, (float(rho.min()), float(rho.max()))   # cópia em float64 (2026-12-11)
     del sim, rho
+    extra = mom.medias() if mom is not None else {}
     if salvar is not None:
-        extra = mom.medias() if mom is not None else {}
         torch.save({**medias, **extra, "passos": passos, "segundos": seg, "rho": rho_ext, "caixa": cx}, salvar)
     ret.apagar()                                     # as médias já estão salvas
     return {**info, "passos": passos, "segundos": seg, "mlups": t.celulas * passos / seg / 1e6,
-            "rho_min": rho_ext[0], "rho_max": rho_ext[1], "caso": caso.nome, **pos_predio(t, medias, cx, caso)}
+            "rho_min": rho_ext[0], "rho_max": rho_ext[1], "caso": caso.nome,
+            **pos_predio(t, medias, cx, caso, u2=extra.get("u2"))}
 
 
 class Momentos:
@@ -489,9 +490,11 @@ def caixa_medias(t: dominio.Tunel, caso=None) -> tuple[int, int, int, int, int]:
     return i0, i1, j0, j1, k1
 
 
-def pos_predio(t: dominio.Tunel, medias: dict, caixa=None, caso=None) -> dict:
+def pos_predio(t: dominio.Tunel, medias: dict, caixa=None, caso=None, u2=None) -> dict:
     """Pontos do caso do AIJ (espelhados em y se o caso é simétrico) e U no eixo a 0,125b, a partir dos campos
-    médios {nome: (nz, ny, nx, 3)} em unidades da grade (ou só da `caixa` (i0, i1, j0, j1, k1)). Velocidades ÷ U_H."""
+    médios {nome: (nz, ny, nx, 3)} em unidades da grade (ou só da `caixa` (i0, i1, j0, j1, k1)). Velocidades ÷ U_H.
+    `u2` (as médias de u_i² na caixa, de `--momentos`): nos conjuntos escalares também "total_vs" = √(|ū|² + 2k)/U_H,
+    a velocidade escalar média que um termistor omnidirecional vê (inclui a turbulência)."""
     b = aij.B_PADRAO
     caso = aij.caso(caso)
     ar = t.fluido.cpu().numpy() if hasattr(t, "fluido") else None
@@ -520,6 +523,18 @@ def pos_predio(t: dominio.Tunel, medias: dict, caixa=None, caso=None) -> dict:
                 a = 0.5 * (a + e)
             res[k][nome] = a / u_h
         eixo[nome] = aij.interpolar(campo[:1], t, linha)[0] / u_h
+    if u2 is not None and "total" in medias:
+        m = medias["total"].double()
+        kt = (0.5 * (u2.double() - m * m).sum(-1)).clamp(min=0.0)            # (nz, ny, nx)
+        campo_k = kt.permute(2, 1, 0).unsqueeze(0)                          # (1, nx, ny, nz)
+        for k, x in xyz.items():
+            if "S" not in pts[k]:
+                continue
+            kp = _interp(campo_k, t, x, ar)[0]
+            if caso.simetria_y:
+                kp = 0.5 * (kp + _interp(campo_k, t, x * np.array([1, -1, 1]), ar)[0])
+            mod = np.linalg.norm(res[k]["total"] * u_h, axis=0)
+            res[k]["total_vs"] = np.sqrt(mod ** 2 + 2 * np.maximum(kp, 0.0)) / u_h
     for k, p in pts.items():
         if "S" in p:                                   # escalar (termistor, razão): o módulo de ū contra S
             res[k]["ref_s"] = np.asarray(p["S"]) / (1.0 if caso.s_normalizado else caso.u_h_tunel)
@@ -585,6 +600,10 @@ def notas(pontos: dict, nome: str = "total", caso=None) -> dict:
                    "R": float(np.corrcoef(mp, mo)[0, 1]) if len(mp) > 2 and mp.std() > 0 and mo.std() > 0
                    else float("nan"),
                    "vies": float(np.mean(mp - mo)), "n": int(len(mp))}
+        if nome == "total" and all("total_vs" in pontos[k] for k in esc):     # √(|ū|² + 2k), com --momentos
+            mv = np.concatenate([np.asarray(pontos[k]["total_vs"]) for k in esc])
+            escalar.update(acerto_vs=aij.taxa_acerto(mv, mo, d=0.25, w=0.08), vies_vs=float(np.mean(mv - mo)),
+                           R_vs=float(np.corrcoef(mv, mo)[0, 1]) if len(mv) > 2 and mv.std() > 0 else float("nan"))
         pontos = {k: p for k, p in pontos.items() if "ref" in p}
         if not pontos:
             return {"escalar": escalar}

@@ -172,3 +172,21 @@ def test_recolamento_do_b_conta_da_face_do_prediozinho():
     u = np.where(x < 1.25, -0.1, 0.1)
     assert tunel_warp.recolamento(x, u, 0.25) == pytest.approx(1.0, abs=0.02)
     assert np.isnan(tunel_warp.recolamento(x, u, None))
+
+
+def test_velocidade_escalar_com_a_turbulencia(na_cpu):
+    """Com os momentos (u_i²), os termistores também comparam √(|ū|² + 2k): campo ū = (U_H, 0, 0) e u² = ū² + σ²
+    com σ² = 0,08·U_H² em cada componente dá k = 0,12·U_H² e Vs/U_H = √1,24."""
+    c = aij.caso("D-0")
+    t = tunel_warp.tunel_aij(predio=True, passo=1.0, caso=c)
+    cx = tunel_warp.caixa_medias(t, c)
+    i0, i1, j0, j1, k1 = cx
+    uh = float(t.perfil(c.z_ref_b * aij.B_PADRAO))
+    u = torch.zeros((k1, j1 - j0, i1 - i0, 3))
+    u[..., 0] = uh
+    u2 = u * u + 0.08 * uh * uh
+    r = tunel_warp.pos_predio(t, {"total": u}, cx, c, u2=u2)
+    th = r["pontos"]["thermistor"]
+    np.testing.assert_allclose(th["total_vs"], np.sqrt(1.24), rtol=1e-6)
+    n = tunel_warp.notas(r["pontos"], "total", c)["escalar"]
+    assert {"acerto_vs", "vies_vs", "R_vs"} <= set(n)
