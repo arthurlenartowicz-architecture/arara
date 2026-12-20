@@ -75,6 +75,9 @@ def _catalogo() -> dict:
              # 4g4: só o chão (entorno) usa o acabamento hoje, pela refletância no UTCI
              "rho_solo": float(a.get("rho_solo", 1.0 - float(a["alfa"]))),
              "grupo": "chao" if "rho_solo" in a else "pele"}
+        for k in ("C_escoamento", "G_solo"):       # onda 1 (Jifto): chuva e ruído; só quando a fonte dá
+            if k in a:
+                x[k] = float(a[k])
         acab.append(x)
     acab.sort(key=lambda x: x["grupo"] != "chao")             # os do chão primeiro (os que o UTCI usa)
     return {"padroes": dict(bib.padroes), "elementos": elementos, "acabamentos": acab,

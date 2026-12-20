@@ -42,7 +42,7 @@ def carregar_modulos():
     import arara.modulos.vento  # noqa: F401
 
 
-DETALHES = {"programa", "vento"}
+DETALHES = {"programa", "vento", "trajetoria_solar", "sombras"}
 
 
 def metricas() -> dict:
@@ -124,6 +124,18 @@ class Servico:
             if "vento" in detalhes:
                 from arara.modulos.vento import rosa
                 vals["__detalhes__"]["vento"] = rosa.resumo(clima, rosa.setores(cena.opcoes.get("vento"), nivel))
+            if "trajetoria_solar" in detalhes:      # onda 1 (Jifto): arcos e analemas para desenhar
+                from arara.nucleo.sombras import trajetoria
+                vals["__detalhes__"]["trajetoria_solar"] = trajetoria(clima.local)
+            if "sombras" in detalhes:               # onda 1 (Jifto): contorno da sombra hora a hora
+                from arara.nucleo import periodo as per
+                from arara.nucleo.sombras import sombras_da_cena
+                op = per.de_cena(cena)
+                horas = per.mascara(clima, op.get("periodo", "06-21"), op.get("horas")).nonzero().flatten().tolist()
+                if len(horas) > 48:
+                    raise pr.ErroProtocolo(f"sombras: o período tem {len(horas)} horas; use um dia "
+                                           "(sol_luz.periodo 'MM-DD') ou uma faixa de horas")
+                vals["__detalhes__"]["sombras"] = sombras_da_cena(cena, horas)
         if nomes_campos is None:
             return vals
         return vals, campos_motor(cena, nomes_campos, nivel, cache)
@@ -161,9 +173,30 @@ class Servico:
                      tempo_s=round(time.perf_counter() - t0, 4))
         if cps:
             saida["campos"] = {k: campo_para_dict(c, len(objs), cfg.escala) for k, c in cps.items()}
+        if pedido.get("exportar"):
+            saida["arquivos"] = self._exportar_campos(pedido["exportar"], cps, cfg.escala)
         if det is not None:
             saida["detalhes"] = det
         return saida
+
+    @staticmethod
+    def _exportar_campos(op, cps: dict, escala: float) -> list[str]:
+        """Onda 1 (Jifto), campo opcional do /avaliar: "exportar": {"formatos": ["csv", "png", "geotiff"],
+        "pasta"?: caminho (padrão resultados/exportar/<data-hora>), "passo"?: m da grade, "variante"?: 0}."""
+        from pathlib import Path
+
+        from arara.nucleo.exportar import exportar_campos
+        if not isinstance(op, dict):
+            raise pr.ErroProtocolo("'exportar' deve ser {formatos, pasta?, passo?, variante?}")
+        formatos = [str(f) for f in op.get("formatos") or ["csv"]]
+        if set(formatos) - {"csv", "png", "geotiff"}:
+            raise pr.ErroProtocolo(f"exportar.formatos: use csv, png ou geotiff, não {formatos}")
+        if not cps:
+            raise pr.ErroProtocolo("'exportar' precisa de 'campos' no pedido")
+        pasta = op.get("pasta") or Path("resultados") / "exportar" / time.strftime("%Y%m%d-%H%M%S")
+        passo = None if op.get("passo") is None else float(op["passo"])
+        return exportar_campos(cps, pasta, formatos, passo, 1.0 / float(escala or 1.0),
+                               int(op.get("variante", 0)))
 
     @staticmethod
     def gerar(pedido: dict) -> dict:
@@ -290,17 +323,28 @@ class Config:
                 self.opcoes["vento"] = opcoes_vento(d["vento"])
             except ValueError as e:
                 raise pr.ErroProtocolo(str(e)) from None
+        # sol_luz (onda 1, funções do Jifto): período das horas de sol/radiação e tipo de céu da radiação
+        if d.get("sol_luz") is not None:
+            from arara.nucleo.periodo import opcoes as opcoes_sol
+            try:
+                self.opcoes["sol_luz"] = opcoes_sol(d["sol_luz"])
+            except ValueError as e:
+                raise pr.ErroProtocolo(str(e)) from None
         # termico (4g5): zona bioclimática da NBR 15575 e abertura do ático (FT)
         if d.get("termico") is not None:
             from arara.nucleo import normas
             t = d["termico"]
-            if not isinstance(t, dict) or set(t) - {"zona_bioclimatica", "h_ventilacao_atico_cm"}:
+            if not isinstance(t, dict) or set(t) - {"zona_bioclimatica", "h_ventilacao_atico_cm", "utci_hora"}:
                 raise pr.ErroProtocolo("termico: use {'zona_bioclimatica': '1'…'8' ou '1R'…'6B', "
-                                       "'h_ventilacao_atico_cm': número}")
+                                       "'h_ventilacao_atico_cm': número, 'utci_hora': 0–8759}")
             try:
                 normas.u_max_parede(str(t.get("zona_bioclimatica", normas.ZONA_PADRAO)), 0.5)
                 if t.get("h_ventilacao_atico_cm") is not None:
                     float(t["h_ventilacao_atico_cm"])
+                if t.get("utci_hora") is not None:
+                    hu = t["utci_hora"]
+                    if isinstance(hu, bool) or int(hu) != hu or not 0 <= int(hu) < 8760:
+                        raise ValueError(f"utci_hora deve ser inteiro de 0 a 8759, não {hu!r}")
             except (ValueError, TypeError) as e:
                 raise pr.ErroProtocolo(f"termico: {e}") from None
             self.opcoes["termico"] = dict(t)

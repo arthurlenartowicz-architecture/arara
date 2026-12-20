@@ -31,6 +31,7 @@ traduzir. Caminhos no Python: `arara.caminhos` (`RAIZ`, `EPW`, `RESULTADOS`, `RE
 | `nucleo/normas.py` | 4g5: procedimento simplificado da NBR 15575 (U, CT, α de parede e cobertura por zona; zonas de 2005 e 2024); testes em `testes/test_normas.py` e `testes/test_genes_construcao.py` |
 | `ferramentas/gerar_ref_mrt_solo.py` | 4g4: gabarito do MRT/UTCI externo com refletância do chão (Ladybug); teste em `testes/test_superficies_externas.py` |
 | `nucleo/cache.py` | sol e matrizes de céu por clima |
+| `nucleo/periodo.py`, `exportar.py`, `sombras.py` | 6a (funções do Jifto): período e céu das análises de sol; exportar campos em CSV/PNG/GeoTIFF; trajetória solar e contorno das sombras |
 | `nucleo/materiais.py`, `materiais.json` | 4g: biblioteca de materiais, acabamentos, construções e vidros; U, CT, atraso (NBR 15220-2) e ISO 13786; testes em `testes/test_materiais.py`. `materiais_energyplus.json` é gerado por `ferramentas/importar_energyplus_materiais.py` (ASHRAE + janelas do LBNL); vidros do CB3E em `dados/materiais/cb3e_vidros_2015.csv` |
 | `modulos/sol_luz/` | `motor_a` (radiação, horas de sol, FV), `motor_b` (DA, sDA, UDI, ASE, DF, m-EDI), `motor_c` (DGP/GA), `modulo` |
 | `modulos/termico/` | `envoltoria` (compacidade, WWR), `conforto_externo` (UTCI), `rc` + `zona` (modelo RC), `conforto_interno`, `modulo` |
@@ -40,7 +41,7 @@ traduzir. Caminhos no Python: `arara.caminhos` (`RAIZ`, `EPW`, `RESULTADOS`, `RE
 | `modulos/programa/` | `necessidades.py` (programa.json), `modulo` (índices, adjacências, `detalhes_programa`) |
 | `otimizacao/otimizador.py` | `otimizar`, `Sessao` (ask/tell), GA, CMA-ES, NSGA-II/III, RVEA, `Resultado` |
 | `otimizacao/pareto.py`, `progresso.py` | frente, hipervolume, clusters, `exportar`; progresso por geração |
-| `servidor/` | `protocolo.py` (JSON ↔ objetos, v1), `servico.py` (fila, thread da GPU, `/avaliar`, `/gerar`), `rede.py` (HTTP 127.0.0.1:8765), `geradores.py` (4f5: catálogo e `Gerador` nativo, prédio e treliça), `biblioteca.py` (4g6: `GET /materiais`; teste `testes/test_materiais_interface.py`) |
+| `servidor/` | `protocolo.py` (JSON ↔ objetos, v1), `servico.py` (fila, thread da GPU, `/avaliar`, `/gerar`), `rede.py` (HTTP 127.0.0.1:8765), `geradores.py` (4f5: catálogo e `Gerador` nativo, prédio e treliça), `biblioteca.py` (4g6: `GET /materiais`; teste `testes/test_materiais_interface.py`), `mcp.py` (6a: servidor MCP stdio sobre as rotas HTTP, `python -m arara.servidor.mcp`) |
 
 Rodar o servidor: `.venv\Scripts\python.exe -m arara.servidor` (com `PYTHONPATH=motor`; o Rhino sobe sozinho).
 
@@ -72,6 +73,7 @@ Compilar (Rhino fechado): `dotnet build plugin\Arara.GH -c Release` → `plugin\
 ## Decisões por etapa (`docs/decisoes/`)
 `0-ambiente` · `1-sol-luz` · `2-estrutura` · `3-otimizador-e-gh` · `4ab-termico` · `4c-plugin-csharp` ·
 `4d-carbono-custo` · `4e-programa` · `4f1-4f2-otimizacao` · `4f3-cena-analise` · `4f4-painel` · `4f5-nativos` · `4g-materiais` · `5-vento-ia` ·
+`6-funcoes-jifto` ·
 `plano-interface-e-etapas` (o plano original detalhado de cada subetapa) · `identidade-arara` (o nome Arara e a renomeação Otimiza → Arara).
 
 ## Índice por etapa (`docs/etapas.md`)

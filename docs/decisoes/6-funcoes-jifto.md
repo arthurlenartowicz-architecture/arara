@@ -1,0 +1,53 @@
+# Etapa 6 — funções do Jifto no Arara
+
+Plano aprovado pelo Arthur em 19/12/2026 (Claude Doc "Funções do Jifto para o Arara: plano priorizado"):
+31 funções levantadas da API do Jifto 1.6.3, 27 a trazer em três ondas, 4 fora (Miro, vistas arquitetônicas,
+modelar terreno, biodiversidade BNG). Esta etapa registra a **onda 1** (6a): estende o que já existe, sem
+mexer no núcleo do vento. Tudo entra no protocolo v1 só por acréscimo (métricas, campos e opções novos).
+
+## 6a — onda 1 (11 funções)
+
+| função | onde | métricas / opções novas | validação (teste) |
+|---|---|---|---|
+| LDDC/City Lawson e NEN 8100 | `vento/lawson.py` | `vento.lddc_classe`, `lddc_desconforto`, `lddc_inseguro`, `nen8100_classe`, `nen8100_passeio_bom`, `nen8100_risco`, `nen8100_perigoso` (+ campos) | conta à mão das tabelas (`test_criterios_vento`) |
+| UTCI numa hora | `termico/modulo.py` | `termico.utci_hora` (opção `termico.utci_hora`, padrão a mais quente), `utci_hora_quente`, `utci_hora_fria` e as `_local` | UTCI hora a hora do ladybug_comfort em campo aberto (`test_utci_hora`; precisa do EPW) |
+| horas de sol por período | `nucleo/periodo.py`, `sol_luz/modulo.py` | `sol_luz.horas_sol_fachada`, `horas_sol_entorno`; opções `sol_luz.periodo` ("MM-DD", "MM-DD/MM-DD", estação) e `sol_luz.horas` | sol do Ladybug em Curitiba (`test_periodo_ceu`) |
+| energia com céu escolhido | `nucleo/periodo.py` | opção `sol_luz.ceu`: "epw", "limpo" (ASHRAE 2005), "difuso" | `ladybug.skymodel.ashrae_clear_sky` (`scripts/gerar_ref_ceu_limpo.py`) e Σ GHI num plano livre |
+| VSC | `sol_luz/motor_a.py` | `sol_luz.vsc` (média nos vidros) e campo `vsc` (fachadas e vidros) | integral do céu CIE encoberto com obstrução infinita (`test_vsc_iluminancia`) |
+| iluminância numa hora | `sol_luz/modulo.py` | `sol_luz.iluminancia` e campo; opções `sol_luz.hora`, `ceu_luz` ("epw", "cie_encoberto"), `e_horiz` | mesma hora da série anual do motor B (validado contra o Honeybee) e DF × E/100 |
+| normas de luz | `sol_luz/motor_b.py` | `sol_luz.en17037` (0–3), `nbr15575_luz` (0–3), `nbr15575_luz_lux` | conta à mão (EN 17037 pelo método da iluminância; NBR 15575-1: 60/90/120 lux) |
+| superfícies | `nucleo/materiais.json` | `C_escoamento` (TxDOT Tab. 4-10) e `G_solo` (ISO 9613-2) nos acabamentos; `Biblioteca.superficie` | valores da tabela (`test_superficies_jifto`) |
+| exportar | `nucleo/exportar.py` | campo `exportar` no `/avaliar`: CSV, PNG, GeoTIFF (sem pacote novo) | ida e volta; tifffile lê o GeoTIFF se instalado (`test_exportar`) |
+| sombras e trajetória | `nucleo/sombras.py` | `detalhes: ["trajetoria_solar", "sombras"]` no `/avaliar` | área analítica da sombra de uma caixa; arco de 21/06 (`test_sombras`) |
+| API de agentes | `servidor/mcp.py` | servidor MCP stdio (`python -m arara.servidor.mcp`), 9 ferramentas sobre as rotas HTTP | mesmo JSON que a rota HTTP (`test_mcp`) |
+
+## Decisões e limites
+
+- **Vento:** média horária sem rajada (o EPW não tem rajada), então a segurança do City Lawson usa só a média,
+  sem a GEM. A NEN 8100 pede 1,75 m; o Arara avalia a 1,5 m. As métricas antigas `lawson_*` (4/10/15 m/s)
+  continuam iguais.
+- **Classes como número** (1 = A … 5 = E) para servir de objetivo do otimizador; a métrica é a média
+  ponderada pela área, e o campo mostra a classe de cada ponto.
+- **UTCI numa hora:** a hora mais quente/fria é a da temperatura de bulbo seco do EPW. Durante o dia o Arara
+  usa o sol no meio da hora e o Ladybug a hora cheia, então a diferença pode chegar a ~2 °C; à noite bate.
+- **Estações** astronômicas de 2017, trocadas no hemisfério sul (verão = 21/12 a 19/03).
+- **Céu limpo:** o ASHRAE original, igual ao do Ladybug; o sol abaixo de 0,001 W/m² vira zero (evita 0/0 no
+  Perez). O térmico continua sempre com o EPW.
+- **VSC:** só o céu (sem solo e sem reflexões), como o BRE 209; patches do céu de Tregenza/Reinhart
+  (erro < 1,5 ponto em "validacao").
+- **Iluminância numa hora:** céus CIE claro e intermediário ainda não (só EPW e CIE encoberto).
+- **EN 17037:** horas de luz = as 4380 horas com maior iluminância global horizontal do EPW (a norma pede "a
+  metade do ano com mais luz"). Mínimo 100/300, médio 300/500, alto 500/750 lux em 95%/50% da área.
+- **NBR 15575-1:** sensor mais perto do centro do piso de cada variante (0,8 m, perto dos 0,75 m da norma),
+  23/04 e 23/10 às 9h30 e 15h30 com o céu do EPW (a norma pede céu parcialmente nublado). Um ambiente por
+  variante; vários ambientes ficam para depois.
+- **Exportar:** PNG e GeoTIFF só em planta, da variante 0 por padrão; GeoTIFF num sistema local em metros.
+- **Sombras:** contorno por raster (passo 0,5 m) e marching squares; só o projeto (fachada, vidro, cobertura)
+  faz sombra no desenho.
+- **MCP:** JSON-RPC escrito à mão (só biblioteca padrão) para não instalar o pacote `mcp` e suas dependências.
+
+## Falta (para fechar a 6a)
+
+- Rodar a suíte inteira no PC (vários testes novos precisam do EPW de Curitiba e da GPU).
+- Interface: opções novas no painel e no GH (período, céu, hora do UTCI, exportar, desenho das sombras e da
+  trajetória). O servidor já aceita tudo; falta o C#.

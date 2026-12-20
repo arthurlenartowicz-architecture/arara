@@ -131,9 +131,9 @@ def test_campo_igual_sozinho_e_no_lote(clima):
 def test_campos_pelo_protocolo_em_mm():
     from arara.servidor.servico import Servico, campos as campos_srv
     disp = campos_srv()
-    assert set(disp["sol_luz"]) == {"radiacao", "horas_sol", "da"}
-    assert set(disp["termico"]) == {"utci_conforto", "utci_calor", "utci_frio",
-                                    "utci_conforto_local", "utci_calor_local", "utci_frio_local"}   # 5a4
+    assert set(disp["sol_luz"]) == {"radiacao", "horas_sol", "da", "vsc", "iluminancia"}   # 6a
+    utci = {"utci_conforto", "utci_calor", "utci_frio", "utci_hora", "utci_hora_quente", "utci_hora_fria"}
+    assert set(disp["termico"]) == utci | {k + "_local" for k in utci}      # 5a4 (_local) e 6a (horas)
     projetos = [predio_de(p, profundidade=12.0) for p in PARAMS]
     fix = pr.malhas_de_variante(predio_de({}, contexto=[TORRE], entorno=[PRACA]))
     fixas = {r: fix[r] for r in ("contexto", "entorno")}

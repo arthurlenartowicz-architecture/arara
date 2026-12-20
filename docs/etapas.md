@@ -85,3 +85,10 @@ Plano original de toda a etapa 4f: `docs/decisoes/plano-interface-e-etapas.md`.
 | 5b | IA substituta | — | — | ainda não começou |
 
 A ordem de execução foi 5.0 → 5a1 → 5a2 → 5a3 → 5a5 → 5a6 → 5a4.
+
+## Etapa 6 · Funções do Jifto
+- Decisões: `docs/decisoes/6-funcoes-jifto.md` · Plano: Claude Doc "Funções do Jifto para o Arara: plano priorizado" (19/12)
+
+| sub | o quê | código | testes | etiqueta |
+|---|---|---|---|---|
+| 6a | onda 1: LDDC/NEN 8100, UTCI numa hora, horas de sol por período, céu limpo/difuso, VSC, iluminância numa hora, EN 17037 e NBR 15575 (luz), superfícies (C e G), exportar, sombras e trajetória, MCP | `vento/lawson.py`, `termico/modulo.py`, `nucleo/periodo.py`, `sol_luz/`, `nucleo/exportar.py`, `nucleo/sombras.py`, `servidor/mcp.py` | `test_criterios_vento`, `test_utci_hora`, `test_periodo_ceu`, `test_vsc_iluminancia`, `test_superficies_jifto`, `test_exportar`, `test_sombras`, `test_mcp` | — (falta o C#) |

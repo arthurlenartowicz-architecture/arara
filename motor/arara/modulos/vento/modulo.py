@@ -203,6 +203,13 @@ class Vento(Modulo):
         "lawson_sentar": Metrica("%", "max", "% da área com P(v > 4 m/s) < 5% (LDDC de Lawson)"),
         "lawson_desconforto": Metrica("%", "min", "% da área com P(v > 10 m/s) ≥ 5%"),
         "lawson_inseguro": Metrica("%", "min", "% da área com P(v > 15 m/s) > 0,025%"),
+        "lddc_classe": Metrica("1–5", "min", "classe LDDC/City Lawson média (1 = A sentar sempre … 5 = E desconfortável)"),
+        "lddc_desconforto": Metrica("%", "min", "% da área na classe E do LDDC (v > 8 m/s em mais de 5% das horas)"),
+        "lddc_inseguro": Metrica("%", "min", "% da área com P(v > 15 m/s) > 0,022% (segurança do City Lawson)"),
+        "nen8100_classe": Metrica("1–5", "min", "classe NEN 8100 média (1 = A … 5 = E; horas com v > 5 m/s)"),
+        "nen8100_passeio_bom": Metrica("%", "max", "% da área com passeio bom na NEN 8100 (classes A e B)"),
+        "nen8100_risco": Metrica("%", "min", "% da área com P(v > 15 m/s) ≥ 0,05% (risco limitado ou pior)"),
+        "nen8100_perigoso": Metrica("%", "min", "% da área com P(v > 15 m/s) ≥ 0,3% (perigoso na NEN 8100)"),
         "delta_cp": Metrica("–", "max", "Cp médio das janelas a barlavento − a sotavento (média da rosa)"),
         "ventilacao_cruzada": Metrica("trocas/h", "max", "orifício Q = C_d·A_ef·U_H·√ΔCp, horas ocupadas"),
     }
@@ -213,6 +220,14 @@ class Vento(Modulo):
         "lawson_sentar": CampoInfo("%", "100 onde P(v > 4 m/s) < 5% (LDDC de Lawson)"),
         "lawson_desconforto": CampoInfo("%", "100 onde P(v > 10 m/s) ≥ 5%"),
         "lawson_inseguro": CampoInfo("%", "100 onde P(v > 15 m/s) > 0,025%"),
+        "lddc_classe": CampoInfo("1–5", "classe LDDC/City Lawson: 1 = A sentar sempre, 2 = B sentar às vezes, "
+                                 "3 = C em pé, 4 = D caminhar, 5 = E desconfortável"),
+        "lddc_desconforto": CampoInfo("%", "100 na classe E do LDDC"),
+        "lddc_inseguro": CampoInfo("%", "100 onde P(v > 15 m/s) > 0,022%"),
+        "nen8100_classe": CampoInfo("1–5", "classe NEN 8100: 1 = A … 5 = E (horas com v > 5 m/s)"),
+        "nen8100_passeio_bom": CampoInfo("%", "100 onde o passeio é bom (classes A e B)"),
+        "nen8100_risco": CampoInfo("%", "100 onde P(v > 15 m/s) ≥ 0,05%"),
+        "nen8100_perigoso": CampoInfo("%", "100 onde P(v > 15 m/s) ≥ 0,3%"),
         "cp": CampoInfo("–", "Cp de cada vidro, média dos setores pesada pela frequência"),
         # 5a6: visualização de UMA direção (vento.visual_direcao; padrão: a mais frequente), m/s com o vento
         # local médio do setor; simulação própria, só quando pedidos
