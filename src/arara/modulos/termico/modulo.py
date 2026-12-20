@@ -30,7 +30,9 @@ LOTE_PESSOAS = 2048
 
 _GEO = {"compacidade", "area_envoltoria", "volume", "wwr"} | {f"wwr_{o}" for o in ORIENTACOES}
 _GANHO = {"ganho_solar", "ganho_solar_piso"} | {f"ganho_solar_{o}" for o in ORIENTACOES}
-_UTCI = {"utci_conforto", "utci_calor", "utci_frio"}
+_UTCI_FAIXAS = {"utci_conforto", "utci_calor", "utci_frio"}
+_UTCI_HORAS = {"utci_hora", "utci_hora_quente", "utci_hora_fria"}   # onda 1 (Jifto): °C numa hora
+_UTCI = _UTCI_FAIXAS | _UTCI_HORAS
 _UTCI_LOCAL = {f"{m}_local" for m in _UTCI}       # 5a4: com o vento local do módulo vento
 _RC_CLIM = {"carga_aquecimento", "carga_resfriamento", "carga_termica", "eui", "consumo",
             "balanco_zero", "ppd"}
@@ -57,9 +59,15 @@ class Termico(Modulo):
         "utci_conforto": Metrica("%", "max", "% das horas do ano com UTCI 9–26 °C no entorno"),
         "utci_calor": Metrica("%", "min", "% das horas do ano com UTCI > 26 °C no entorno"),
         "utci_frio": Metrica("%", "min", "% das horas do ano com UTCI < 9 °C no entorno"),
+        "utci_hora": Metrica("°C", "min", "UTCI médio no entorno na hora termico.utci_hora (padrão: a mais quente)"),
+        "utci_hora_quente": Metrica("°C", "min", "UTCI médio no entorno na hora mais quente do EPW"),
+        "utci_hora_fria": Metrica("°C", "max", "UTCI médio no entorno na hora mais fria do EPW"),
         "utci_conforto_local": Metrica("%", "max", "como utci_conforto, com o vento local (módulo vento, LBM)"),
         "utci_calor_local": Metrica("%", "min", "como utci_calor, com o vento local (módulo vento, LBM)"),
         "utci_frio_local": Metrica("%", "min", "como utci_frio, com o vento local (módulo vento, LBM)"),
+        "utci_hora_local": Metrica("°C", "min", "como utci_hora, com o vento local (módulo vento, LBM)"),
+        "utci_hora_quente_local": Metrica("°C", "min", "como utci_hora_quente, com o vento local"),
+        "utci_hora_fria_local": Metrica("°C", "max", "como utci_hora_fria, com o vento local"),
         "carga_aquecimento": Metrica("kWh/m²·ano", "min", "carga térmica de aquecimento (ideal, sensível)"),
         "carga_resfriamento": Metrica("kWh/m²·ano", "min", "carga térmica de resfriamento (ideal, sensível)"),
         "carga_termica": Metrica("kWh/m²·ano", "min", "aquecimento + resfriamento"),
@@ -89,9 +97,15 @@ class Termico(Modulo):
         "utci_conforto": CampoInfo("%", "% das horas do ano com UTCI 9–26 °C (pessoas sobre o entorno)"),
         "utci_calor": CampoInfo("%", "% das horas do ano com UTCI > 26 °C"),
         "utci_frio": CampoInfo("%", "% das horas do ano com UTCI < 9 °C"),
+        "utci_hora": CampoInfo("°C", "UTCI na hora termico.utci_hora (padrão: a mais quente do EPW)"),
+        "utci_hora_quente": CampoInfo("°C", "UTCI na hora mais quente do EPW"),
+        "utci_hora_fria": CampoInfo("°C", "UTCI na hora mais fria do EPW"),
         "utci_conforto_local": CampoInfo("%", "utci_conforto com o vento local (módulo vento)"),
         "utci_calor_local": CampoInfo("%", "utci_calor com o vento local (módulo vento)"),
         "utci_frio_local": CampoInfo("%", "utci_frio com o vento local (módulo vento)"),
+        "utci_hora_local": CampoInfo("°C", "utci_hora com o vento local (módulo vento)"),
+        "utci_hora_quente_local": CampoInfo("°C", "utci_hora_quente com o vento local"),
+        "utci_hora_fria_local": CampoInfo("°C", "utci_hora_fria com o vento local"),
     }
 
     def campos(self, cena: CenaLote, cache, nomes: set[str], nivel: str = "padrao"):
@@ -102,12 +116,14 @@ class Termico(Modulo):
         r = {}
         for nome in nomes:
             s = ss[nome.endswith("_local")]
+            unid = self.campos_info[nome].unidade
             if s is None:
                 z = torch.zeros(0)
-                r[nome] = Campo("%", torch.zeros(0, 3, 3), z, z, z.long(), z.long())
+                r[nome] = Campo(unid, torch.zeros(0, 3, 3), z, z, z.long(), z.long())
                 continue
             faixas, area, var, tri, rot = s
-            r[nome] = Campo("%", tri.double().cpu(), faixas[nome.split("_")[1]].double(),
+            chave = nome[len("utci_"):].removesuffix("_local")
+            r[nome] = Campo(unid, tri.double().cpu(), faixas[chave].double(),
                             area.double().cpu(), var.long().cpu(), rot.long().cpu())
         return r
 
@@ -330,7 +346,8 @@ class Termico(Modulo):
         return {f"utci_{k}{suf}": media_por_variante(v, var, n, area.double()) for k, v in faixas.items()}
 
     def _utci_sensores(self, cena, cache, cfg, extras=False, local=False, nivel="padrao"):
-        """({conforto, calor, frio}: % das horas por pessoa, área, variante[, triângulos, rótulos]).
+        """({conforto, calor, frio}: % das horas por pessoa, {hora, hora_quente, hora_fria}: UTCI em °C
+        nessas horas; área, variante[, triângulos, rótulos]).
         `local` (5a4): o vento de cada pessoa × hora vem do módulo vento (K do setor da hora × vento local a
         10 m, levado a 10 m pelo fator do UTCI); calmaria = vento do EPW."""
         s = self._pessoas(cena, cfg["grade_ext"], extras)
@@ -352,7 +369,8 @@ class Termico(Modulo):
             setor = rs.setor.long()
             v_epw = c["vento_velocidade"].double()
         raios = cena.raios()
-        faixas = {k: [] for k in ("conforto", "calor", "frio")}
+        h_sel = horas_utci(c, getattr(cena, "opcoes", None))
+        faixas = {k: [] for k in ("conforto", "calor", "frio", *h_sel)}
         for i in range(0, pts.shape[0], LOTE_PESSOAS):
             sl = slice(i, i + LOTE_PESSOAS)
             ceu_exp, vis_sol = ce.exposicao(raios, pts[sl], var[sl], ceu.vetores_raio,
@@ -371,8 +389,22 @@ class Termico(Modulo):
                 u = ce.utci_de_delta(coef, mrt - ta.to(mrt))
             for k, val in ce.faixas_utci(u).items():
                 faixas[k].append(val.cpu())
+            for k, h in h_sel.items():
+                faixas[k].append(u[:, h].double().cpu())
         faixas = {k: torch.cat(v) for k, v in faixas.items()}
         return (faixas, area, var) + tuple(s[3:])
+
+
+def horas_utci(clima, opcoes) -> dict[str, int]:
+    """Horas (0–8759) do UTCI numa hora: a pedida em opcoes["termico"]["utci_hora"] (padrão: a mais
+    quente), a mais quente e a mais fria do EPW (temperatura de bulbo seco)."""
+    ta = clima["temp_bulbo_seco"]
+    quente, fria = int(torch.argmax(ta)), int(torch.argmin(ta))
+    h = ((opcoes or {}).get("termico") or {}).get("utci_hora")
+    h = quente if h is None else int(h)
+    if not 0 <= h < ta.shape[0]:
+        raise ValueError(f"termico.utci_hora deve estar entre 0 e {ta.shape[0] - 1}, não {h}")
+    return {"hora": h, "hora_quente": quente, "hora_fria": fria}
 
 
 TERMICO = registrar(Termico())

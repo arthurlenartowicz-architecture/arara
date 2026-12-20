@@ -90,6 +90,25 @@ def horas_de_sol(cena: Cena, pontos, normais, vetores_sol, variante=None, horas_
     return torch.cat(saida)
 
 
+def vsc(cena: Cena, pontos, normais, ceu, variante=None) -> torch.Tensor:
+    """(S,) componente de céu vertical (VSC, BRE 209) em %: iluminância direta do céu CIE encoberto no
+    plano do sensor ÷ iluminância horizontal do céu inteiro sem obstrução × 100. Só o céu (sem solo e sem
+    reflexões); o máximo numa parede vertical sem obstrução é 39,6%. `ceu` = patches (nucleo/ceu.py)."""
+    dev = cena.device
+    v = ceu.vetores_raio.to(device=dev, dtype=torch.float32)
+    alt = torch.deg2rad(ceu.altitude.to(device=dev, dtype=torch.float64))
+    L = ((1 + 2 * torch.sin(alt)) / 3 * ceu.angulo_solido.to(device=dev, dtype=torch.float64)).float()
+    e_h = float((L.double() * v[:, 2].double().clamp(min=0)).sum())
+    saida = []
+    for i in range(0, pontos.shape[0], LOTE_SENSORES):
+        sl = slice(i, i + LOTE_SENSORES)
+        var = variante[sl] if isinstance(variante, torch.Tensor) else variante
+        n = normais[sl].to(device=dev, dtype=torch.float32)
+        vis = cena.visibilidade(pontos[sl], v, variante=var)
+        saida.append(((n @ v.T).clamp(min=0) * vis) @ L)
+    return torch.cat(saida) / e_h * 100.0
+
+
 def perda_de_sol(cena_sem: Cena, cena_com: Cena, pontos, normais, vetores_sol, **kw):
     """Sombra no entorno: horas de sol que os sensores perdem com o projeto."""
     return horas_de_sol(cena_sem, pontos, normais, vetores_sol, **kw) - \

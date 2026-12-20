@@ -82,7 +82,10 @@ def test_modulo_registrado():
     from arara.nucleo.contrato import modulo
     m = modulo("vento")
     assert set(m.metricas) == {"velocidade_pedestre", "razao_velocidade", "lawson_sentar",
-                               "lawson_desconforto", "lawson_inseguro", "delta_cp", "ventilacao_cruzada"}
+                               "lawson_desconforto", "lawson_inseguro", "delta_cp", "ventilacao_cruzada",
+                               # 6a: LDDC/City Lawson e NEN 8100
+                               "lddc_classe", "lddc_desconforto", "lddc_inseguro", "nen8100_classe",
+                               "nen8100_passeio_bom", "nen8100_risco", "nen8100_perigoso"}
     assert m.depende_de == ()
 
 

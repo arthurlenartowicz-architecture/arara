@@ -9,6 +9,7 @@ from arara.nucleo.ceu import criar_ceu
 from arara.nucleo.cena import CenaLote, media_por_variante, soma_por_variante
 from arara.nucleo.contrato import Campo, CampoInfo, Metrica, Modulo, registrar
 from arara.nucleo.geometria import sensores_de_malha, triangulos_de_sensores
+from arara.nucleo import periodo as per
 from arara.nucleo.matriz_ceu import eficacia_luminosa, matriz_ceu
 from arara.nucleo.sol import posicao_solar_clima
 
@@ -23,11 +24,14 @@ NIVEIS = {
                       raios=16384, reflexoes=5, olho_n=128, olho_amostras=64),
 }
 DESLOC_EXTERNO = 0.1   # m, sensores sobre fachadas/cobertura
+HORA_PADRAO = (31 + 28 + 20) * 24 + 12   # 21/03, intervalo das 12h às 13h (iluminância numa hora)
 ALTURA_TRABALHO = 0.8  # m
 ALTURA_OLHO = 1.2      # m
 
 GRUPO = {
     "radiacao_fachada": "A", "radiacao_cobertura": "A", "fv": "A", "perda_sol_entorno": "A",
+    "horas_sol_fachada": "A", "horas_sol_entorno": "A", "vsc": "A", "iluminancia": "B",
+    "en17037": "B", "nbr15575_luz": "B", "nbr15575_luz_lux": "B",
     "da": "B", "sda": "B", "udi": "B", "ase": "B", "df": "B",
     "medi_horas": "M", "ga": "C",
 }
@@ -41,6 +45,16 @@ class SolLuz(Modulo):
         "radiacao_cobertura": Metrica("kWh/m²·ano", "max", "radiação média na cobertura"),
         "fv": Metrica("kWh/ano", "max", "geração FV na cobertura inteira (modelo simples)"),
         "perda_sol_entorno": Metrica("h/ano", "min", "horas de sol perdidas no entorno sensível"),
+        "horas_sol_fachada": Metrica("h", "max", "horas de sol direto médias em fachadas e vidros no período "
+                                     "(sol_luz.periodo; padrão: o ano)"),
+        "horas_sol_entorno": Metrica("h", "max", "horas de sol direto médias no entorno sensível no período"),
+        "vsc": Metrica("%", "max", "componente de céu vertical (BRE 209) médio nos vidros; máximo 39,6%"),
+        "en17037": Metrica("0–3", "max", "nível da EN 17037 (iluminância): 0 não atende, 1 mínimo, 2 médio, 3 alto"),
+        "nbr15575_luz": Metrica("0–3", "max", "nível da NBR 15575-1 (luz natural): 0 não atende, 1 M, 2 I, 3 S"),
+        "nbr15575_luz_lux": Metrica("lux", "max", "menor iluminância no centro do piso a 0,75 m em 23/04 e 23/10, "
+                                    "9h30 e 15h30 (horas do EPW)"),
+        "iluminancia": Metrica("lux", "max", "iluminância média no plano de trabalho numa hora (sol_luz.hora) "
+                               "com o céu sol_luz.ceu_luz (hora do EPW ou CIE encoberto)"),
         "da": Metrica("%", "max", "DA300 médio no piso (horas ocupadas)"),
         "sda": Metrica("%", "max", "% da área com DA300 ≥ 50%"),
         "udi": Metrica("%", "max", "UDI 100–3000 lux médio"),
@@ -54,6 +68,8 @@ class SolLuz(Modulo):
         "radiacao": CampoInfo("kWh/m²·ano", "radiação incidente em fachadas, vidros e cobertura"),
         "horas_sol": CampoInfo("h/ano", "horas de sol direto em fachadas, vidros, cobertura e entorno"),
         "da": CampoInfo("%", "DA300 no plano de trabalho (0,8 m sobre o piso)"),
+        "vsc": CampoInfo("%", "componente de céu vertical (BRE 209) em fachadas e vidros"),
+        "iluminancia": CampoInfo("lux", "iluminância no plano de trabalho na hora sol_luz.hora"),
     }
 
     # ------------------------------------------------------------------ comum
@@ -64,10 +80,27 @@ class SolLuz(Modulo):
         ceu = cache.obter(("ceu", mf), lambda: criar_ceu(mf))
         return sol, ceu
 
-    def _matriz(self, cena, cache, mf, luz):
+    def _matriz(self, cena, cache, mf, luz, tipo="epw"):
+        """Matriz de céu do ano; `tipo` (onda 1): "epw", "limpo" ou "difuso" (ver nucleo/periodo.py).
+        O térmico chama sempre com o EPW."""
         sol, ceu = self._clima(cena, cache, mf)
-        return cache.obter(("matriz", id(cena.clima), mf, luz),
-                           lambda: matriz_ceu(cena.clima, ceu, sol, luz=luz))
+        return cache.obter(("matriz", id(cena.clima), mf, luz, tipo),
+                           lambda: matriz_ceu(per.clima_com_ceu(cena.clima, tipo, sol), ceu, sol, luz=luz))
+
+    def _ceu_dir(self, cena, cache, mf):
+        """Céu direcional da radiação, só com as horas do período (sol_luz.periodo/horas)."""
+        op = per.de_cena(cena)
+        m = self._matriz(cena, cache, mf, False, op.get("ceu", "epw"))
+        chave = ("ceu_dir", id(cena.clima), mf, op.get("ceu", "epw"), op.get("periodo"), str(op.get("horas")))
+        mascara = per.mascara(cena.clima, op.get("periodo"), op.get("horas"))
+        horas = None if bool(mascara.all()) else mascara
+        return cache.obter(chave, lambda: motor_a.ceu_direcional(m, horas=horas))
+
+    def _vetores_sol(self, cena, cache, mf):
+        """Vetores do sol acima do horizonte nas horas do período."""
+        sol, _ = self._clima(cena, cache, mf)
+        op = per.de_cena(cena)
+        return sol.vetores[(sol.altitude > 0) & per.mascara(cena.clima, op.get("periodo"), op.get("horas"))]
 
     def _sensores(self, cena: CenaLote, rotulos, grade, desloc=0.0, forcar_cima=False, altura=None,
                   extras=False, com_face=False):
@@ -125,8 +158,7 @@ class SolLuz(Modulo):
         cfg = NIVEIS[nivel]
         r = {}
         if "radiacao" in nomes:
-            m = self._matriz(cena, cache, cfg["mf"], False)
-            ceu_dir = cache.obter(("ceu_dir", id(cena.clima), cfg["mf"]), lambda: motor_a.ceu_direcional(m))
+            ceu_dir = self._ceu_dir(cena, cache, cfg["mf"])
             partes = []
             for rot in (("fachada", "vidro"), ("cobertura",)):
                 s = self._sensores(cena, rot, cfg["grade_ext"], DESLOC_EXTERNO, extras=True)
@@ -135,12 +167,21 @@ class SolLuz(Modulo):
                                                               variante=s[3]),) + s)
             r["radiacao"] = _campo("kWh/m²·ano", partes, cena)
         if "horas_sol" in nomes:
-            sol, _ = self._clima(cena, cache, cfg["mf"])
-            vs = sol.vetores[sol.altitude > 0]
+            vs = self._vetores_sol(cena, cache, cfg["mf"])
             s = self._sensores(cena, ("fachada", "vidro", "cobertura", "entorno"), cfg["grade_ext"],
                                DESLOC_EXTERNO, extras=True)
             partes = [(motor_a.horas_de_sol(cena.raios(), s[0], s[1], vs, variante=s[3]),) + s] if s else []
             r["horas_sol"] = _campo("h/ano", partes, cena)
+        if "vsc" in nomes:
+            _, ceu = self._clima(cena, cache, cfg["mf"])
+            s = self._sensores(cena, ("fachada", "vidro"), cfg["grade_ext"], DESLOC_EXTERNO, extras=True)
+            partes = [(motor_a.vsc(cena.raios(), s[0], s[1], ceu, variante=s[3]),) + s] if s else []
+            r["vsc"] = _campo("%", partes, cena)
+        if "iluminancia" in nomes:
+            s = self._sensores(cena, ("piso",), cfg["grade_int"], forcar_cima=True,
+                               altura=ALTURA_TRABALHO, extras=True)
+            partes = [(self._iluminancia_hora(cena, cache, cfg, s[:4]),) + s] if s else []
+            r["iluminancia"] = _campo("lux", partes, cena)
         if "da" in nomes:
             sol, ceu, m, e_sol, horas = self._luz_comum(cena, cache, cfg)
             s = self._sensores(cena, ("piso",), cfg["grade_int"], forcar_cima=True,
@@ -160,9 +201,9 @@ class SolLuz(Modulo):
         n = cena.n
         dev = cena.device
         nan = torch.full((n,), float("nan"), device=dev)
-        r = {k: nan.clone() for k in ("radiacao_fachada", "radiacao_cobertura", "fv", "perda_sol_entorno")}
-        m = self._matriz(cena, cache, cfg["mf"], False)
-        ceu_dir = cache.obter(("ceu_dir", id(cena.clima), cfg["mf"]), lambda: motor_a.ceu_direcional(m))
+        r = {k: nan.clone() for k in ("radiacao_fachada", "radiacao_cobertura", "fv", "perda_sol_entorno",
+                                      "horas_sol_fachada", "horas_sol_entorno", "vsc")}
+        ceu_dir = self._ceu_dir(cena, cache, cfg["mf"])
         raios = cena.raios()
         if metricas & {"radiacao_fachada"}:
             s = self._sensores(cena, ("fachada", "vidro"), cfg["grade_ext"], DESLOC_EXTERNO)
@@ -175,11 +216,25 @@ class SolLuz(Modulo):
                 rad = motor_a.radiacao_incidente(raios, s[0], s[1], ceu_dir, variante=s[3])
                 r["radiacao_cobertura"] = media_por_variante(rad, s[3], n, s[2])
                 r["fv"] = soma_por_variante(motor_a.fotovoltaico(rad, s[2]), s[3], n)
+        if "vsc" in metricas:
+            s = self._sensores(cena, ("vidro",), cfg["grade_ext"], DESLOC_EXTERNO)
+            if s:
+                _, ceu = self._clima(cena, cache, cfg["mf"])
+                r["vsc"] = media_por_variante(motor_a.vsc(raios, s[0], s[1], ceu, variante=s[3]), s[3], n, s[2])
+        if "horas_sol_fachada" in metricas:
+            s = self._sensores(cena, ("fachada", "vidro"), cfg["grade_ext"], DESLOC_EXTERNO)
+            if s:
+                h = motor_a.horas_de_sol(raios, s[0], s[1], self._vetores_sol(cena, cache, cfg["mf"]), variante=s[3])
+                r["horas_sol_fachada"] = media_por_variante(h, s[3], n, s[2])
+        if "horas_sol_entorno" in metricas:
+            s = self._sensores(cena, ("entorno",), cfg["grade_ext"], DESLOC_EXTERNO)
+            if s:
+                h = motor_a.horas_de_sol(raios, s[0], s[1], self._vetores_sol(cena, cache, cfg["mf"]), variante=s[3])
+                r["horas_sol_entorno"] = media_por_variante(h, s[3], n, s[2])
         if "perda_sol_entorno" in metricas:
             s = self._sensores(cena, ("entorno",), cfg["grade_ext"], DESLOC_EXTERNO)
             if s:
-                sol, _ = self._clima(cena, cache, cfg["mf"])
-                vs = sol.vetores[sol.altitude > 0]
+                vs = self._vetores_sol(cena, cache, cfg["mf"])
                 perda = motor_a.perda_de_sol(cena.raios_sem_projeto(), raios, s[0], s[1], vs,
                                              variante=s[3])
                 r["perda_sol_entorno"] = media_por_variante(perda, s[3], n, s[2])
@@ -198,7 +253,9 @@ class SolLuz(Modulo):
         s = self._sensores(cena, ("piso",), cfg["grade_int"], forcar_cima=True, altura=ALTURA_TRABALHO)
         dev = cena.device
         if s is None:
-            return {k: torch.full((n,), float("nan"), device=dev) for k in ("da", "sda", "udi", "ase", "df")}
+            return {k: torch.full((n,), float("nan"), device=dev)
+                    for k in ("da", "sda", "udi", "ase", "df", "iluminancia", "en17037", "nbr15575_luz",
+                              "nbr15575_luz_lux")}
         p, nrm, area, var = s
         raios, mat = cena.raios(), cena.materiais()
         coef = motor_b.coeficientes_luz(raios, mat, ceu, p, nrm, variante=var,
@@ -206,8 +263,12 @@ class SolLuz(Modulo):
         fs = motor_b.fator_sol_direto(raios, mat, p, nrm, sol.vetores[horas], variante=var)
         occ = motor_b.horas_ocupadas(cena.clima)
         r = {}
-        if metricas & {"da", "sda", "udi"}:
+        if metricas & {"da", "sda", "udi", "en17037"}:
             e = motor_b.iluminancia_anual(coef, m, fs, e_sol, horas)
+        if "en17037" in metricas:
+            luz = cache.obter(("horas_en17037", id(cena.clima)), lambda: motor_b.horas_de_luz_en17037(cena.clima))
+            r["en17037"] = motor_b.nivel_en17037(e, luz, var, n, area).to(dev)
+        if metricas & {"da", "sda", "udi"}:
             met = motor_b.metricas_anuais(e, occ)
             r["da"] = media_por_variante(met["da"], var, n, area)
             r["sda"] = media_por_variante((met["da"] >= 50).float() * 100, var, n, area)
@@ -218,7 +279,58 @@ class SolLuz(Modulo):
             r["ase"] = media_por_variante((horas_acima > 250).float() * 100, var, n, area)
         if "df" in metricas:
             r["df"] = media_por_variante(motor_b.fator_luz_diurna(coef, ceu), var, n, area)
+        if "iluminancia" in metricas:
+            r["iluminancia"] = media_por_variante(self._iluminancia_hora(cena, cache, cfg, s, coef), var, n, area)
+        if metricas & {"nbr15575_luz", "nbr15575_luz_lux"}:
+            lux = self._lux_centro_nbr(cena, cache, cfg, s, coef)
+            r["nbr15575_luz_lux"] = lux.to(dev)
+            r["nbr15575_luz"] = torch.where(torch.isnan(lux), lux, motor_b.nivel_nbr15575(lux)).to(dev)
         return r
+
+    def _lux_centro_nbr(self, cena, cache, cfg, s, coef):
+        """(n,) menor iluminância dos 4 instantes da NBR 15575-1 no sensor mais perto do centro do piso de
+        cada variante (os sensores do plano de trabalho ficam a 0,8 m, perto dos 0,75 m da norma). Usa o céu e
+        o sol daquelas horas do EPW (a norma pede céu parcialmente nublado). Um ambiente por variante."""
+        p, _, area, var = s
+        n = cena.n
+        var = var.to(p.device).long()
+        w = area.to(p).double()
+        soma = torch.zeros(n, 3, dtype=torch.float64, device=p.device).index_add_(0, var, p.double() * w[:, None])
+        peso = torch.zeros(n, dtype=torch.float64, device=p.device).index_add_(0, var, w)
+        centro = soma / peso.clamp(min=1e-30)[:, None]
+        d = (p.double()[:, :2] - centro[var, :2]).norm(dim=1)
+        lux = torch.full((n,), float("nan"), dtype=torch.float64)
+        horas = motor_b.horas_nbr15575(cena.clima)
+        e = torch.stack([self._iluminancia_hora(cena, cache, cfg, s, coef, hora=h) for h in horas], 1)
+        for i in range(n):
+            m = (var == i).nonzero().flatten()
+            if m.numel():
+                j = m[torch.argmin(d[m])]
+                lux[i] = float(e[j].min())
+        return lux
+
+    def _iluminancia_hora(self, cena, cache, cfg, s, coef=None, hora=None):
+        """(S,) lux numa hora (onda 1): sol_luz.hora (0–8759; padrão: 21/03 às 12h30) com sol_luz.ceu_luz =
+        "epw" (céu de Perez e sol daquela hora do EPW) ou "cie_encoberto" (sem sol; horizontal externa
+        sol_luz.e_horiz, padrão 10 000 lux; o mesmo céu do DF)."""
+        p, nrm, _, var = s
+        op = per.de_cena(cena)
+        raios, mat = cena.raios(), cena.materiais()
+        _, ceu = self._clima(cena, cache, cfg["mf"])
+        if coef is None:
+            coef = motor_b.coeficientes_luz(raios, mat, ceu, p, nrm, variante=var,
+                                            n_raios=cfg["raios"], max_reflexoes=cfg["reflexoes"])
+        if hora is None and op.get("ceu_luz", "epw") == "cie_encoberto":
+            e_h = float(op.get("e_horiz", 10_000.0))
+            return motor_b.fator_luz_diurna(coef, ceu) * e_h / 100
+        h = int(op.get("hora", HORA_PADRAO)) if hora is None else int(hora)
+        sol, ceu, m, e_sol, _ = self._luz_comum(cena, cache, cfg)
+        m_h = type(m)(m.difusa[:, h:h + 1], m.direta[:, h:h + 1], m.ceu, m.unidade)
+        if bool(sol.altitude[h] > 0) and float(cena.clima["dni"][h]) > 0:
+            fs = motor_b.fator_sol_direto(raios, mat, p, nrm, sol.vetores[h:h + 1], variante=var)
+            return motor_b.iluminancia_anual(coef, m_h, fs, e_sol[h:h + 1], torch.tensor([0]))[:, 0]
+        fs = torch.zeros(p.shape[0], 0, device=coef.direto.device)
+        return motor_b.iluminancia_anual(coef, m_h, fs, e_sol[h:h + 1], torch.tensor([], dtype=torch.long))[:, 0]
 
     def _olhos(self, cena, cfg, chave_grade="grade_olho"):
         s = self._sensores(cena, ("piso",), cfg[chave_grade], forcar_cima=True, altura=ALTURA_OLHO)
