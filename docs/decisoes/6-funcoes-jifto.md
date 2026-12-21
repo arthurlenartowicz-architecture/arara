@@ -51,3 +51,21 @@ mexer no núcleo do vento. Tudo entra no protocolo v1 só por acréscimo (métri
 - Rodar a suíte inteira no PC (vários testes novos precisam do EPW de Curitiba e da GPU).
 - Interface: opções novas no painel e no GH (período, céu, hora do UTCI, exportar, desenho das sombras e da
   trajetória). O servidor já aceita tudo; falta o C#.
+
+## 6b — onda 2, começada em 21/12 (Jifto grátis até 23/12)
+
+Ordem combinada em 21/12 pelo que dá para comparar no Jifto até o dia 23: rodada 2 da comparação com a onda 1
+(`ferramentas/jifto/`, casos em `casos.ONDA1`), classes de plantio, vistas, temperatura de superfície, conforto
+de vento × Jifto. Árvores, ruído e terreno ficam para depois (o Jifto tem ruído e vistas na API; serve de
+referência mais tarde).
+
+| função | onde | métricas / opções novas | validação (teste) |
+|---|---|---|---|
+| classes de plantio | `sol_luz/motor_a.py` (`classes_plantio`, `ceu_visivel`, `visibilidade_sol`), `sol_luz/modulo.py` (grupo P) | `sol_luz.plantio_sol_pleno`, `plantio_sombra` (% da área do entorno) e campo `plantio` (classe 1–5, entorno e cobertura); dia = `sol_luz.periodo` se for um dia, senão o solstício de verão | regras à mão e plano aberto / sob laje, horas do dia pelo sol do Ladybug (`test_plantio`); comparação de classes com o Jifto (`casos.ONDA1["plantio"]`) |
+
+- **Plantio:** limiares da horticultura (RHS): sol pleno = 6 h ou mais de sol direto numa janela que contém o
+  meio-dia solar; sol misto = 6 h ou mais em duas ou mais janelas; meia-sombra = 3 h ou mais (ou 6 h numa
+  janela só, longe do meio-dia); sombra aberta = nenhum sol e ≥ 50% do céu (cosseno); sombra = o resto. Sombras
+  de menos de 30 min não partem a janela. Sol a cada 10 min. As cinco classes são as do Jifto 1.6.3, mas ele
+  não publica os limiares (só descreve as classes): a comparação mostra a concordância e a matriz de confusão.
+  O "sol tarde demais para contar" do Jifto ainda não entra.

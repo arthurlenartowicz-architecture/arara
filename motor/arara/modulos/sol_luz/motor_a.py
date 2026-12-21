@@ -109,6 +109,82 @@ def vsc(cena: Cena, pontos, normais, ceu, variante=None) -> torch.Tensor:
     return torch.cat(saida) / e_h * 100.0
 
 
+def visibilidade_sol(cena: Cena, pontos, normais, vetores_sol, variante=None) -> torch.Tensor:
+    """(S, T) bool: o sensor vê o sol t (vetores na ordem do tempo), em lotes de sensores."""
+    vs = vetores_sol.to(device=cena.device, dtype=torch.float32)
+    saida = []
+    for i in range(0, pontos.shape[0], LOTE_SENSORES):
+        sl = slice(i, i + LOTE_SENSORES)
+        var = variante[sl] if isinstance(variante, torch.Tensor) else variante
+        saida.append(cena.visibilidade(pontos[sl], vs, variante=var, normais=normais[sl]))
+    return torch.cat(saida)
+
+
+def ceu_visivel(cena: Cena, pontos, normais, ceu, variante=None) -> torch.Tensor:
+    """(S,) fração do céu (0–1) vista pelo sensor, ponderada pelo cosseno: Σ vis·cos·Ω / Σ cos·Ω sobre os
+    patches acima do horizonte. Num sensor horizontal é o fator de visão do céu (SVF)."""
+    dev = cena.device
+    v = ceu.vetores_raio.to(device=dev, dtype=torch.float32)
+    w = ceu.angulo_solido.to(device=dev, dtype=torch.float32)
+    saida = []
+    for i in range(0, pontos.shape[0], LOTE_SENSORES):
+        sl = slice(i, i + LOTE_SENSORES)
+        var = variante[sl] if isinstance(variante, torch.Tensor) else variante
+        cos = (normais[sl].to(device=dev, dtype=torch.float32) @ v.T).clamp(min=0) * w
+        vis = cena.visibilidade(pontos[sl], v, variante=var)
+        saida.append((cos * vis).sum(1) / cos.sum(1).clamp(min=1e-12))
+    return torch.cat(saida)
+
+
+# Classes de plantio pela luz do sol num dia (função do Jifto; limiares da horticultura, RHS: sol pleno
+# = 6 h ou mais de sol direto, meia-sombra = 3 a 6 h, sombra = menos de 3 h).
+PLANTIO = {1: "sol pleno", 2: "sol misto", 3: "meia-sombra", 4: "sombra aberta", 5: "sombra"}
+SOL_PLENO_H = 6.0     # h de sol direto no dia
+MEIA_SOMBRA_H = 3.0   # h
+CEU_ABERTO = 0.5      # fração do céu vista (cosseno) para a sombra sem sol ser "aberta"
+LACUNA_H = 0.5        # h: sombras mais curtas que isso (um poste, um galho) não partem a janela de sol
+
+
+def classes_plantio(vis: torch.Tensor, passo_h: float, i_meio_dia: int, ceu: torch.Tensor) -> dict:
+    """Classe de plantio (1–5, ver PLANTIO) de cada sensor a partir do sol visto ao longo do dia.
+
+    vis (S, T) bool: sol visto em T instantes igualmente espaçados (passo_h horas, ordem do tempo, só com o
+    sol acima do horizonte); i_meio_dia: o instante do meio-dia solar (maior altura do sol); ceu (S,): fração
+    do céu vista (`ceu_visivel`). Regras, na ordem em que uma sobrepõe a outra:
+      5 sombra         menos de 3 h de sol e pouco céu (ou algum sol, mas breve)
+      4 sombra aberta  nenhum sol direto, mas céu aberto (≥ CEU_ABERTO), como ao sul de um prédio no hemisfério sul
+      3 meia-sombra    3 h ou mais de sol (ou 6 h ou mais numa janela só, longe do meio-dia)
+      2 sol misto      6 h ou mais, em duas ou mais janelas separadas
+      1 sol pleno      a janela de sol que contém o meio-dia solar tem 6 h ou mais
+    Janelas separadas por menos de LACUNA_H contam como uma. Devolve {"classe", "horas", "janelas",
+    "janela_meio_dia"} (horas em h)."""
+    vis = vis.bool()
+    S, T = vis.shape
+    dev = vis.device
+    horas = vis.sum(1).double() * passo_h
+    if T == 0:
+        z = torch.zeros(S, dtype=torch.float64, device=dev)
+        classe = torch.where(ceu.to(dev) >= CEU_ABERTO, 4, 5).long()
+        return {"classe": classe, "horas": z, "janelas": z.long(), "janela_meio_dia": z}
+    idx = torch.arange(T, device=dev).expand(S, T)
+    ant = torch.where(vis, idx, torch.full_like(idx, -1)).cummax(dim=1).values
+    prox = torch.where(vis, idx, torch.full_like(idx, T)).flip(1).cummin(dim=1).values.flip(1)
+    lacuna = (prox - ant - 1).double() * passo_h
+    cheio = vis | ((ant >= 0) & (prox < T) & (lacuna < LACUNA_H - 1e-9))
+    inicio = cheio & ~torch.cat([torch.zeros(S, 1, dtype=torch.bool, device=dev), cheio[:, :-1]], 1)
+    janelas = inicio.sum(1)
+    rotulo = torch.cumsum(inicio.long(), 1) * cheio.long()            # 0 fora das janelas
+    r_meio = rotulo[:, int(i_meio_dia)]
+    na_meio = (rotulo == r_meio[:, None]) & (r_meio[:, None] > 0) & vis
+    h_meio = na_meio.sum(1).double() * passo_h
+    classe = torch.full((S,), 5, dtype=torch.long, device=dev)
+    classe[(horas == 0) & (ceu.to(dev) >= CEU_ABERTO)] = 4
+    classe[horas >= MEIA_SOMBRA_H - 1e-9] = 3
+    classe[(horas >= SOL_PLENO_H - 1e-9) & (janelas >= 2)] = 2
+    classe[(horas >= SOL_PLENO_H - 1e-9) & (h_meio >= SOL_PLENO_H - 1e-9)] = 1
+    return {"classe": classe, "horas": horas, "janelas": janelas, "janela_meio_dia": h_meio}
+
+
 def perda_de_sol(cena_sem: Cena, cena_com: Cena, pontos, normais, vetores_sol, **kw):
     """Sombra no entorno: horas de sol que os sensores perdem com o projeto."""
     return horas_de_sol(cena_sem, pontos, normais, vetores_sol, **kw) - \

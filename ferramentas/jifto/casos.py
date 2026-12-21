@@ -203,10 +203,16 @@ ONDA1 = {
     "utci_quente": {"jifto": {"tipo": "utci", "quente": True}, "campo": "termico.utci_hora",
                     "opcoes": {"termico": {}}, "rotulo": "UTCI na hora mais quente do Jifto (°C)",
                     "casar_xy": True},
+    # onda 2: classes de plantio no chão e na cobertura (1 sol pleno … 5 sombra), no solstício de verão
+    "plantio": {"jifto": {"tipo": "plantio", "data": (12, 21)}, "campo": "sol_luz.plantio",
+                "opcoes": {"sol_luz": {"periodo": "12-21"}}, "rotulo": "classe de plantio em 21/12 (1–5)",
+                "classes": True},
 }
+# Rótulos das classes de plantio do Jifto (se o CSV trouxer texto) → classe do Arara (motor_a.PLANTIO)
+CLASSES_PLANTIO_JIFTO = (("open", 4), ("partial", 3), ("mixed", 2), ("sunny", 1), ("shade", 5))
 # (variante, caso): a sala B (com o bloco) é a que mais diferencia; a A fica nos de luz e de sol
 CASOS_ONDA1 = [(v, c) for c in ONDA1 for v in CASOS_SALA
-               if v == "sala_B" or c in ("vsc", "ilum_cie", "sol_0621", "energia_limpo")]
+               if v == "sala_B" or c in ("vsc", "ilum_cie", "sol_0621", "energia_limpo", "plantio")]
 
 
 def nome_onda1(variante: str, caso: str) -> str:

@@ -48,11 +48,25 @@ def ler_jifto_csv(caminho: Path):
     xyz, val = [], []
     for linha in linhas[1:]:
         try:
-            xyz.append([float(linha[ix]), float(linha[iy]), float(linha[iz])])
-            val.append(float(linha[iv]))
+            p = [float(linha[ix]), float(linha[iy]), float(linha[iz])]
+            v = _numero_ou_classe(linha[iv])
         except (ValueError, IndexError):
             continue
+        xyz.append(p)
+        val.append(v)
     return np.array(xyz).reshape(-1, 3), np.array(val), linhas[0][iv]
+
+
+def _numero_ou_classe(texto: str) -> float:
+    """Valor do CSV do Jifto; as classes de plantio em texto viram o número da classe do Arara."""
+    try:
+        return float(texto)
+    except ValueError:
+        t = texto.strip().lower()
+        for chave, classe in casos.CLASSES_PLANTIO_JIFTO:
+            if chave in t:
+                return float(classe)
+        raise
 
 
 def rotulos_jifto(caminho_csv: Path, n: int):
@@ -295,7 +309,7 @@ def comparar_onda1(pasta: Path, destino: Path, linhas_md: list[str]):
                "até 1 m). Diferença = Jifto − Arara. Médias simples dos pares."), "",
               "| Caso | Grandeza | Superfície | Pares | Média Jifto | Média Arara | Diferença média | "
               "Erro médio absoluto | Correlação |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
-    pares, graficos = [], []
+    pares, graficos, linhas_extra = [], [], []
     for variante, caso in casos.CASOS_ONDA1:
         d = casos.ONDA1[caso]
         nome = casos.nome_onda1(variante, caso)
@@ -319,6 +333,13 @@ def comparar_onda1(pasta: Path, destino: Path, linhas_md: list[str]):
                           f"{fmt(np.abs(j - a).mean(), 1)} | {fmt(corr)} |")
             for k in np.nonzero(m)[0]:
                 pares.append([nome, rot, *xyz_j[k], val_j[k], val_a[idx[k]], dist[k]])
+        if d.get("classes") and ok.any():   # classes: % dos pares na mesma classe e a matriz de confusão
+            j, a = val_j[ok].round().astype(int), val_a[idx[ok]].round().astype(int)
+            conf = {(x, y): int(np.sum((a == x) & (j == y))) for x in range(1, 6) for y in range(1, 6)}
+            linhas.append(f"| {variante} | {d['rotulo']}: mesma classe | todas | {int(ok.sum())} | – | – | – | "
+                          f"{fmt(100 * float(np.mean(j == a)), 0)}% | – |")
+            linhas_extra.append(f"Plantio {variante}, pares (Arara → Jifto) fora da diagonal: " + "; ".join(
+                f"{x}→{y}: {n}" for (x, y), n in conf.items() if n and x != y) + ".")
         graficos.append((f"{variante} · {d['rotulo']}", val_a[idx[ok]], val_j[ok]))
     if not pares:
         return
@@ -326,7 +347,7 @@ def comparar_onda1(pasta: Path, destino: Path, linhas_md: list[str]):
         w = csv.writer(arq)
         w.writerow(["caso", "rotulo_arara", "x", "y", "z", "jifto", "arara", "distancia_m"])
         w.writerows(pares)
-    linhas_md += linhas + [""]
+    linhas_md += linhas + [""] + ([*linhas_extra, ""] if linhas_extra else [])
     try:
         import matplotlib
         matplotlib.use("Agg")

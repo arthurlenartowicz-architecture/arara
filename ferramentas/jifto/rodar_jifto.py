@@ -514,19 +514,23 @@ class Rodada:
             opcoes = self.j.ajustar(pares)
             opcoes.update(self.j.ler(["daylight.advanced.ground-reflectance"]))
             return "daylight", None, opcoes
-        if tipo in ("sol_dia", "sol_periodo", "energia"):
-            self.j.acao("sunlight.geometry.analysis-meshes.add", objects=ids["fachada"] + ids["cobertura"] + ids["entorno"])
-            if contexto:
-                self.j.acao("sunlight.geometry.context-meshes.add", objects=contexto)
+        if tipo in ("sol_dia", "sol_periodo", "energia", "plantio"):
+            # plantio: só chão e cobertura (como o campo do Arara); as fachadas fazem sombra
+            analise = ids["cobertura"] + ids["entorno"] + ([] if tipo == "plantio" else ids["fachada"])
+            sombra = contexto + (ids["fachada"] if tipo == "plantio" else [])
+            self.j.acao("sunlight.geometry.analysis-meshes.add", objects=analise)
+            if sombra:
+                self.j.acao("sunlight.geometry.context-meshes.add", objects=sombra)
             pares = [("sunlight.mode.shadow-study", False), ("sunlight.mode.analysis", True),
-                     ("sunlight.mode.day-season", tipo != "sol_dia"), ("sunlight.mode.energy", tipo == "energia"),
+                     ("sunlight.mode.day-season", tipo in ("sol_periodo", "energia")),
+                     ("sunlight.mode.energy", tipo == "energia"), ("sunlight.settings.planting-mode", tipo == "plantio"),
                      ("sunlight.datetime.hours", 0), ("sunlight.settings.end-hour", 23),
                      ("sunlight.appearance.sky-condition", 0),   # Sunny: horas geométricas / céu limpo
                      ("sunlight.advanced.resolution", casos.GRADE_EXTERNA),
                      ("sunlight.advanced.temporal-resolution", 60), ("sunlight.advanced.sides", False)]
-            if tipo == "sol_dia":
+            if tipo in ("sol_dia", "plantio"):
                 pares += [("sunlight.datetime.month", p["data"][0]), ("sunlight.datetime.day", p["data"][1])]
-                kind = "sun_hours"
+                kind = "planting" if tipo == "plantio" else "sun_hours"
             else:
                 (m0, d0), (m1, d1) = ((int(x) for x in t.split("-")) for t in p.get("periodo", ("01-01", "12-31")))
                 pares += [("sunlight.datetime.start-month", m0), ("sunlight.datetime.start-day", d0),
