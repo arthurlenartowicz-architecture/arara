@@ -31,9 +31,11 @@ sairia errado). Rode um programa de cada vez.
 ## Rodada 2 (21/12): funções da onda 1
 
 Os casos ficam em `casos.ONDA1` (o que o Jifto roda e o campo + opções do Arara) e `casos.CASOS_ONDA1`
-(13 casos nas salas A e B): VSC nas fachadas, iluminância numa hora no plano de trabalho (CIE encoberto
+(19 casos nas salas A e B): VSC nas fachadas, iluminância numa hora no plano de trabalho (CIE encoberto
 10 klx e 21/03 12h do EPW), horas de sol em 21/06, 21/12 e no verão (21/12 a 19/03), radiação do ano com
-céu limpo, UTCI em 15/01 15h e na hora mais quente que o Jifto escolher.
+céu limpo, UTCI em 15/01 15h e na hora mais quente que o Jifto escolher. Da onda 2 (6b): classes de plantio,
+temperatura do chão na hora do UTCI e linha de visada até um alvo atrás do bloco. Vento: classes LDDC e NEN 8100
+com a rosa do EPW (no Arara, nível rápido; o LBM leva alguns minutos por setor na GPU).
 
 1. Jifto: o `rodar_jifto.py` já roda a lista `CASOS = CASOS_ONDA1` (a rodada 1 ficou em `CASOS_RODADA1`).
 2. Arara: `.venv\Scripts\python.exe ferramentas\jifto\rodar_arara.py --onda1` (depois do Jifto: o UTCI

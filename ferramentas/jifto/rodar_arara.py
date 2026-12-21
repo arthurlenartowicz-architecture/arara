@@ -150,6 +150,7 @@ def rodar_onda1(clima, pasta_jifto: Path | None):
 
     import arara.modulos.sol_luz  # noqa: F401
     import arara.modulos.termico  # noqa: F401
+    import arara.modulos.vento  # noqa: F401
     import arara.modulos.vistas  # noqa: F401
     from arara.nucleo.cache import Cache
     from arara.nucleo.cena import CenaLote
@@ -175,9 +176,11 @@ def rodar_onda1(clima, pasta_jifto: Path | None):
             cena._cena = cena._sem_projeto = None
             sincronizar()
             t0 = time.perf_counter()
-            campo = campos(cena, [chave], NIVEL, Cache())[chave]
+            campo = campos(cena, [chave], d.get("nivel", NIVEL), Cache())[chave]
             sincronizar()
             tempos.setdefault(nome, {})[rodada] = round(time.perf_counter() - t0, 3)
+            if chave.startswith("vento."):   # o LBM leva minutos: uma rodada só
+                break
         salvar_campo(SAIDA / f"{nome}.csv", campo)
         v = campo.valores.double()
         a = campo.areas.double()

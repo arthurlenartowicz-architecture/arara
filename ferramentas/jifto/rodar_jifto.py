@@ -545,6 +545,16 @@ class Rodada:
                 kind = "season_energy" if tipo == "energia" else "season"
             opcoes = self.j.ajustar(pares)
             return "sunlight", kind, opcoes
+        if tipo == "conforto_vento":
+            # conforto pela rosa do EPW (várias direções), o mesmo domínio do microclima; norma 1 = LDDC, 2 = NEN 8100
+            self._dominio(*DOMINIO_UTCI)
+            pares = [("wind.toggle.direction-comfort", True), ("wind.toggle.comfort-standard", p["norma"]),
+                     ("wind.toggle.comfort-period", False), ("wind.slider.smoothing", SUAVIZACAO_VENTO)]
+            if p["norma"] == 2:
+                pares.append(("wind.toggle.nen-safety", False))
+            opcoes = self.j.ajustar(pares)
+            opcoes.update(self.j.ler(["wind.slider.resolution", "wind.state.domain"]))
+            return "wind", "comfort", opcoes
         if tipo == "vista_alvo":
             # linha de visada: o chão é a análise; sala, bloco e janela fazem sombra; o alvo é uma caixa de 1 m
             x, y, z = p["alvo"]

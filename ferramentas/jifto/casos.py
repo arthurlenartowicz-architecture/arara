@@ -211,6 +211,12 @@ ONDA1 = {
     "superficie": {"jifto": {"tipo": "utci", "data": UTCI_HORA, "superficie": True}, "campo": "termico.temp_superficie",
                    "opcoes": {"termico": {"utci_hora": hora_do_ano(*UTCI_HORA)}},
                    "rotulo": "temperatura do chão em 15/01 15h (°C)", "casar_xy": True},
+    # onda 1 (vento): classes de conforto com a rosa do EPW (Arara no nível rápido: uma rodada do LBM por setor)
+    "lddc": {"jifto": {"tipo": "conforto_vento", "norma": 1}, "campo": "vento.lddc_classe", "opcoes": {},
+             "rotulo": "classe LDDC (1 A … 5 E)", "casar_xy": True, "classes": True, "nivel": "rapido",
+             "mapa": (("sitting", 1), ("standing", 2), ("strolling", 3), ("walking", 4), ("uncomfortable", 5))},
+    "nen8100": {"jifto": {"tipo": "conforto_vento", "norma": 2}, "campo": "vento.nen8100_classe", "opcoes": {},
+                "rotulo": "classe NEN 8100 (1 A … 5 E)", "casar_xy": True, "classes": True, "nivel": "rapido"},
     # onda 2: linha de visada do chão (a 1,5 m no Arara) até um alvo atrás do bloco da sala B
     "alvo": {"jifto": {"tipo": "vista_alvo", "alvo": None}, "campo": "vistas.alvo_visivel",
              "opcoes": {"vistas": {"alvos": None}}, "rotulo": "alvo visível do chão (%)", "casar_xy": True,
@@ -221,6 +227,9 @@ ONDA1["alvo"]["jifto"]["alvo"] = ALVO
 ONDA1["alvo"]["opcoes"]["vistas"]["alvos"] = [ALVO]
 # Rótulos das classes de plantio do Jifto (se o CSV trouxer texto) → classe do Arara (motor_a.PLANTIO)
 CLASSES_PLANTIO_JIFTO = (("open", 4), ("partial", 3), ("mixed", 2), ("sunny", 1), ("shade", 5))
+ONDA1["plantio"]["mapa"] = CLASSES_PLANTIO_JIFTO
+# classes por letra (NEN 8100 e, se vierem assim, as do LDDC): A … E → 1 … 5
+LETRAS = tuple((f"{x}", i + 1) for i, x in enumerate("abcde"))
 # (variante, caso): a sala B (com o bloco) é a que mais diferencia; a A fica nos de luz e de sol
 CASOS_ONDA1 = [(v, c) for c in ONDA1 for v in CASOS_SALA
                if v == "sala_B" or c in ("vsc", "ilum_cie", "sol_0621", "energia_limpo", "plantio")]

@@ -38,8 +38,9 @@ NOMES_ROTULO = {"fachada": "fachadas", "vidro": "janela", "cobertura": "cobertur
 
 
 # ------------------------------------------------------------------ leitura
-def ler_jifto_csv(caminho: Path):
-    """(xyz (N, 3) em metros, valores (N,), nome da coluna) de um *_pontos.csv do rodar_jifto."""
+def ler_jifto_csv(caminho: Path, mapa=None):
+    """(xyz (N, 3) em metros, valores (N,), nome da coluna) de um *_pontos.csv do rodar_jifto; `mapa`: rótulos
+    de classe em texto → número."""
     with open(caminho, newline="", encoding="utf-8") as arq:
         linhas = list(csv.reader(arq))
     cab = [c.strip().lower() for c in linhas[0]]
@@ -49,7 +50,7 @@ def ler_jifto_csv(caminho: Path):
     for linha in linhas[1:]:
         try:
             p = [float(linha[ix]), float(linha[iy]), float(linha[iz])]
-            v = _numero_ou_classe(linha[iv])
+            v = _numero_ou_classe(linha[iv], mapa)
         except (ValueError, IndexError):
             continue
         xyz.append(p)
@@ -57,14 +58,18 @@ def ler_jifto_csv(caminho: Path):
     return np.array(xyz).reshape(-1, 3), np.array(val), linhas[0][iv]
 
 
-def _numero_ou_classe(texto: str) -> float:
-    """Valor do CSV do Jifto; as classes de plantio em texto viram o número da classe do Arara."""
+def _numero_ou_classe(texto: str, mapa=None) -> float:
+    """Valor do CSV do Jifto; uma classe em texto vira o número da classe do Arara (pelo `mapa` do caso, ou a letra
+    A–E sozinha)."""
     try:
         return float(texto)
     except ValueError:
         t = texto.strip().lower()
-        for chave, classe in casos.CLASSES_PLANTIO_JIFTO:
+        for chave, classe in (mapa or ()):
             if chave in t:
+                return float(classe)
+        for letra, classe in casos.LETRAS:
+            if t == letra or t.startswith(letra + " ") or t.startswith(letra + ":"):
                 return float(classe)
         raise
 
@@ -316,7 +321,7 @@ def comparar_onda1(pasta: Path, destino: Path, linhas_md: list[str]):
         cj, ca = pasta / f"{nome}_pontos.csv", ARARA / f"{nome}.csv"
         if not (cj.is_file() and ca.is_file()):
             continue
-        xyz_j, val_j, _ = ler_jifto_csv(cj)
+        xyz_j, val_j, _ = ler_jifto_csv(cj, d.get("mapa"))
         xyz_a, val_a, rot_a = ler_arara_csv(ca)
         if not len(xyz_j) or not len(xyz_a):
             continue
@@ -344,7 +349,7 @@ def comparar_onda1(pasta: Path, destino: Path, linhas_md: list[str]):
             conf = {(x, y): int(np.sum((a == x) & (j == y))) for x in range(1, 6) for y in range(1, 6)}
             linhas.append(f"| {variante} | {d['rotulo']}: mesma classe | todas | {int(ok.sum())} | – | – | – | "
                           f"{fmt(100 * float(np.mean(j == a)), 0)}% | – |")
-            linhas_extra.append(f"Plantio {variante}, pares (Arara → Jifto) fora da diagonal: " + "; ".join(
+            linhas_extra.append(f"{caso} {variante}, pares (Arara → Jifto) fora da diagonal: " + "; ".join(
                 f"{x}→{y}: {n}" for (x, y), n in conf.items() if n and x != y) + ".")
         graficos.append((f"{variante} · {d['rotulo']}", val_a[idx[ok]], val_j[ok]))
     if not pares:
