@@ -207,7 +207,14 @@ ONDA1 = {
     "plantio": {"jifto": {"tipo": "plantio", "data": (12, 21)}, "campo": "sol_luz.plantio",
                 "opcoes": {"sol_luz": {"periodo": "12-21"}}, "rotulo": "classe de plantio em 21/12 (1–5)",
                 "classes": True},
+    # onda 2: linha de visada do chão (a 1,5 m no Arara) até um alvo atrás do bloco da sala B
+    "alvo": {"jifto": {"tipo": "vista_alvo", "alvo": None}, "campo": "vistas.alvo_visivel",
+             "opcoes": {"vistas": {"alvos": None}}, "rotulo": "alvo visível do chão (%)", "casar_xy": True,
+             "binario": True},
 }
+ALVO = [0.0, 30.0, 5.0]   # 7 m ao norte do bloco da sala B, a meia altura dele: o chão ao sul do bloco não o vê
+ONDA1["alvo"]["jifto"]["alvo"] = ALVO
+ONDA1["alvo"]["opcoes"]["vistas"]["alvos"] = [ALVO]
 # Rótulos das classes de plantio do Jifto (se o CSV trouxer texto) → classe do Arara (motor_a.PLANTIO)
 CLASSES_PLANTIO_JIFTO = (("open", 4), ("partial", 3), ("mixed", 2), ("sunny", 1), ("shade", 5))
 # (variante, caso): a sala B (com o bloco) é a que mais diferencia; a A fica nos de luz e de sol

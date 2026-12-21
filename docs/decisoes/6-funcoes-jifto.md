@@ -62,6 +62,7 @@ referência mais tarde).
 | função | onde | métricas / opções novas | validação (teste) |
 |---|---|---|---|
 | classes de plantio | `sol_luz/motor_a.py` (`classes_plantio`, `ceu_visivel`, `visibilidade_sol`), `sol_luz/modulo.py` (grupo P) | `sol_luz.plantio_sol_pleno`, `plantio_sombra` (% da área do entorno) e campo `plantio` (classe 1–5, entorno e cobertura); dia = `sol_luz.periodo` se for um dia, senão o solstício de verão | regras à mão e plano aberto / sob laje, horas do dia pelo sol do Ladybug (`test_plantio`); comparação de classes com o Jifto (`casos.ONDA1["plantio"]`) |
+| vistas | `modulos/vistas/` (módulo novo) | `vistas.ceu_visivel` (SVF no entorno), `vista_externa` (faixa de ±30° pelos vidros, dos olhos), `alvo_visivel_entorno`, `alvo_visivel_interno`; campos `ceu_visivel`, `exposicao_ceu`, `vista_externa`, `alvo_visivel`; opções `vistas.alvos` e `vistas.distancia` | analítico (`test_vistas`): plano aberto 100%, parede sozinha 50%, cânion H/W 0,5 contra Oke (SVF 70,7%, exposição 50%), sala com uma parede de vidro 25%, alvo atrás de muro; linha de visada × Jifto (`casos.ONDA1["alvo"]`) |
 
 - **Plantio:** limiares da horticultura (RHS): sol pleno = 6 h ou mais de sol direto numa janela que contém o
   meio-dia solar; sol misto = 6 h ou mais em duas ou mais janelas; meia-sombra = 3 h ou mais (ou 6 h numa
@@ -69,3 +70,8 @@ referência mais tarde).
   de menos de 30 min não partem a janela. Sol a cada 10 min. As cinco classes são as do Jifto 1.6.3, mas ele
   não publica os limiares (só descreve as classes): a comparação mostra a concordância e a matriz de confusão.
   O "sol tarde demais para contar" do Jifto ainda não entra.
+- **Vistas:** as definições do LB View Percent (SkyView, SkyExposure, Horizontal30DegreeOffset) e do "Visibility
+  Percent". Vidros transparentes; na vista para fora o chão do entorno não bloqueia (é paisagem). O "score" do
+  Jifto ainda não foi comparado: a rodada 2 grava a ajuda das ações de vistas, ruído e chuva do Jifto
+  (`acoes_views.json` etc.) para casar as definições depois. O SVF do `motor_a.ceu_visivel` passou a dividir pelo
+  π do céu (parede vertical sem obstrução = 0,5); no chão, onde o plantio usa, não muda nada.

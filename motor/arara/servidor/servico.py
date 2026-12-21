@@ -40,6 +40,7 @@ def carregar_modulos():
     import arara.modulos.carbono_custo  # noqa: F401
     import arara.modulos.programa  # noqa: F401
     import arara.modulos.vento  # noqa: F401
+    import arara.modulos.vistas  # noqa: F401
 
 
 DETALHES = {"programa", "vento", "trajetoria_solar", "sombras"}
@@ -329,6 +330,13 @@ class Config:
             try:
                 self.opcoes["sol_luz"] = opcoes_sol(d["sol_luz"])
             except ValueError as e:
+                raise pr.ErroProtocolo(str(e)) from None
+        # vistas (6b, funções do Jifto): alvos da linha de visada e distância máxima da vista
+        if d.get("vistas") is not None:
+            from arara.modulos.vistas.modulo import opcoes as opcoes_vistas
+            try:
+                self.opcoes["vistas"] = opcoes_vistas(d["vistas"])
+            except (ValueError, TypeError) as e:
                 raise pr.ErroProtocolo(str(e)) from None
         # termico (4g5): zona bioclimática da NBR 15575 e abertura do ático (FT)
         if d.get("termico") is not None:

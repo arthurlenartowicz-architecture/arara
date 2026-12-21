@@ -320,6 +320,8 @@ def comparar_onda1(pasta: Path, destino: Path, linhas_md: list[str]):
         xyz_a, val_a, rot_a = ler_arara_csv(ca)
         if not len(xyz_j) or not len(xyz_a):
             continue
+        if d.get("binario") and np.nanmax(val_j) <= 1.0:   # visível/não visível em 0–1 → %
+            val_j = val_j * 100
         so_xy = bool(d.get("casar_xy"))
         idx, dist = casar_por_rotulo(xyz_j, rotulos_jifto(cj, len(xyz_j)), xyz_a, rot_a, so_xy)
         fora = np.array([not (casos.CASOS_SALA[variante] and casos.dentro_do_bloco(x, y)) for x, y, _ in xyz_j])
@@ -333,6 +335,10 @@ def comparar_onda1(pasta: Path, destino: Path, linhas_md: list[str]):
                           f"{fmt(np.abs(j - a).mean(), 1)} | {fmt(corr)} |")
             for k in np.nonzero(m)[0]:
                 pares.append([nome, rot, *xyz_j[k], val_j[k], val_a[idx[k]], dist[k]])
+        if d.get("binario") and ok.any():   # % dos pares em que os dois concordam (vê × não vê)
+            j, a = val_j[ok] >= 50, val_a[idx[ok]] >= 50
+            linhas.append(f"| {variante} | {d['rotulo']}: mesma resposta | todas | {int(ok.sum())} | – | – | – | "
+                          f"{fmt(100 * float(np.mean(j == a)), 0)}% | – |")
         if d.get("classes") and ok.any():   # classes: % dos pares na mesma classe e a matriz de confusão
             j, a = val_j[ok].round().astype(int), val_a[idx[ok]].round().astype(int)
             conf = {(x, y): int(np.sum((a == x) & (j == y))) for x in range(1, 6) for y in range(1, 6)}

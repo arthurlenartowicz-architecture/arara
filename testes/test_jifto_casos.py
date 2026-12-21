@@ -19,7 +19,10 @@ def test_opcoes_da_onda1_sao_aceitas_pelo_protocolo():
         sol = d["opcoes"].get("sol_luz")
         if sol is not None:
             assert periodo.opcoes(sol) == {k: v for k, v in sol.items()}, nome
-        assert d["campo"].split(".")[0] in ("sol_luz", "termico")
+        assert d["campo"].split(".")[0] in ("sol_luz", "termico", "vistas")
+        if d["opcoes"].get("vistas"):
+            from arara.modulos.vistas.modulo import opcoes as opcoes_vistas
+            assert opcoes_vistas(d["opcoes"]["vistas"])["alvos"] == [casos.ALVO]
 
 
 def test_verao_do_jifto_e_o_verao_do_arara():

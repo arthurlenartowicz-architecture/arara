@@ -121,8 +121,9 @@ def visibilidade_sol(cena: Cena, pontos, normais, vetores_sol, variante=None) ->
 
 
 def ceu_visivel(cena: Cena, pontos, normais, ceu, variante=None) -> torch.Tensor:
-    """(S,) fração do céu (0–1) vista pelo sensor, ponderada pelo cosseno: Σ vis·cos·Ω / Σ cos·Ω sobre os
-    patches acima do horizonte. Num sensor horizontal é o fator de visão do céu (SVF)."""
+    """(S,) fator de visão do céu (SVF, 0–1): Σ vis·cos·Ω / π sobre os patches do céu, com o π da própria
+    discretização (Σ sen h·Ω), para o plano aberto dar 1. Parede vertical sem obstrução: 0,5 (o SkyView do
+    Ladybug)."""
     dev = cena.device
     v = ceu.vetores_raio.to(device=dev, dtype=torch.float32)
     w = ceu.angulo_solido.to(device=dev, dtype=torch.float32)
@@ -132,8 +133,8 @@ def ceu_visivel(cena: Cena, pontos, normais, ceu, variante=None) -> torch.Tensor
         var = variante[sl] if isinstance(variante, torch.Tensor) else variante
         cos = (normais[sl].to(device=dev, dtype=torch.float32) @ v.T).clamp(min=0) * w
         vis = cena.visibilidade(pontos[sl], v, variante=var)
-        saida.append((cos * vis).sum(1) / cos.sum(1).clamp(min=1e-12))
-    return torch.cat(saida)
+        saida.append((cos * vis).sum(1))
+    return torch.cat(saida) / (v[:, 2].clamp(min=0) * w).sum()
 
 
 # Classes de plantio pela luz do sol num dia (função do Jifto; limiares da horticultura, RHS: sol pleno

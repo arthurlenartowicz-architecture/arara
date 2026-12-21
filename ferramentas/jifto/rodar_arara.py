@@ -150,6 +150,7 @@ def rodar_onda1(clima, pasta_jifto: Path | None):
 
     import arara.modulos.sol_luz  # noqa: F401
     import arara.modulos.termico  # noqa: F401
+    import arara.modulos.vistas  # noqa: F401
     from arara.nucleo.cache import Cache
     from arara.nucleo.cena import CenaLote
     from arara.nucleo.motor import campos

@@ -246,6 +246,13 @@ class Rodada:
                              "versao_jifto": versao_jifto(), "metros_por_unidade": self.m.mpu, "casos": {}}
         self.t_inicio = time.time()
         self.pasta_exp = self.j("jifto_find").get("export_folder") or pasta
+        # ajuda das ações dos módulos que ainda não estão no dump de 18/12 (vistas, ruído, chuva)
+        for modulo in ("views", "noise", "stormwater"):
+            try:
+                with open(os.path.join(pasta, "acoes_%s.json" % modulo), "w", encoding="utf-8") as f:
+                    json.dump(self.j("jifto_find", module=modulo), f, ensure_ascii=False, indent=1)
+            except Exception as e:   # noqa: BLE001  (só documentação; não para a rodada)
+                escrever("  (sem a ajuda de %s: %s)" % (modulo, e))
 
     # ---------------------------------------------------------- passos
     def passo(self):
@@ -538,6 +545,20 @@ class Rodada:
                 kind = "season_energy" if tipo == "energia" else "season"
             opcoes = self.j.ajustar(pares)
             return "sunlight", kind, opcoes
+        if tipo == "vista_alvo":
+            # linha de visada: o chão é a análise; sala, bloco e janela fazem sombra; o alvo é uma caixa de 1 m
+            x, y, z = p["alvo"]
+            alvo = self.m.caixa(x - 0.5, y - 0.5, z - 0.5, x + 0.5, y + 0.5, z + 0.5, "arara_alvo")
+            self.ids.append(alvo)
+            self.j.acao("views.selection.analysis.add", objects=ids["entorno"])
+            self.j.acao("views.selection.context.add", objects=envoltoria + contexto)
+            self.j.acao("views.selection.focus.add", objects=[alvo])
+            opcoes = {}
+            try:
+                opcoes = self.j.ler(["views.Mode", "views.Distance", "views.Resolution"])
+            except ErroJifto:
+                pass
+            return "views", "line_of_sight", opcoes
         if tipo == "utci":
             self._dominio(*DOMINIO_UTCI)
             mes, dia, hora = p.get("data") or (UTCI_DATA["mes"], UTCI_DATA["dia"], UTCI_DATA["hora"])
