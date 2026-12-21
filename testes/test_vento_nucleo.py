@@ -457,6 +457,65 @@ def test_fachada_desligada_nao_muda_nada():
     assert np.array_equal(sim.velocidade(), r[0])
 
 
+def _disp() -> str:
+    import warp as wp
+    return "cuda:0" if wp.is_cuda_available() else "cpu"
+
+
+@pytest.mark.parametrize("largura", [1, 2, 6])
+@pytest.mark.parametrize("eixo", ["x", "y"])
+def test_fachada_toda_sem_tensao_desliza_na_rua(largura, eixo):
+    """Lei em todas as faces com τ = 0: o vento uniforme ao longo de uma rua entre quadras de 2 células (com
+    beirais, a fileira do chão e o encontro com o teto) não perde nada. Com a lei só nas faces planas, a rua freia."""
+    forma = (4, largura + 4, 9) if eixo == "x" else (largura + 4, 4, 9)
+    sol = np.zeros(forma, bool)
+    (sol if eixo == "x" else sol.transpose(1, 0, 2))[:, :4, 1:3] = True
+    u0 = (0.03, 0.0, 0.0) if eixo == "x" else (0.0, 0.03, 0.0)
+    r = {}
+    for modo in ("plana", "toda"):
+        sim = Simulacao(forma, 1e-3, solido=sol, contornos=Contornos(chao="tensao", topo="tensao"), cs=0.1,
+                        fachada=modo, dispositivo=_disp())
+        sim._fachada_lei = lambda: None                                 # τ = 0 em todas as faces
+        sim.iniciar(u=u0)
+        sim.avancar(400)
+        r[modo] = sim.velocidade()[0 if eixo == "x" else 1][~sim._bandeira.astype(bool)]
+    assert np.abs(r["toda"] / 0.03 - 1).max() < 1e-4
+    assert r["plana"].min() < 0.5 * 0.03
+
+
+def test_fachada_toda_conserva_massa_e_repouso():
+    """Bloco com quinas, cantos côncavos e uma fresta de 1 célula: a massa não muda e o ar parado fica parado."""
+    forma = (20, 16, 12)
+    sol = np.zeros(forma, bool)
+    sol[5:9, 4:8, 1:3] = sol[9:12, 4:12, 1:6] = sol[13:15, 4:12, 1:4] = True
+    ar = ~sol
+    ar[:, :, 0] = False
+    for u in ((0.0, 0.0, 0.0), (0.04, 0.02, 0.0)):
+        sim = Simulacao(forma, 1e-4, solido=sol, contornos=Contornos(chao="tensao", topo="tensao"), cs=0.1,
+                        fachada="toda", dispositivo=_disp())
+        sim.iniciar(u=u, rho=1.01)
+        m0 = sim.densidade()[ar].astype(np.float64).sum()
+        sim.avancar(1000)
+        v, m1 = sim.velocidade(), sim.densidade()[ar].astype(np.float64).sum()
+        assert np.isfinite(v).all() and m1 == pytest.approx(m0, rel=2e-6)
+        if u[0] == 0.0:
+            assert np.abs(v).max() < 1e-6
+
+
+def test_fachada_toda_igual_a_plana_sem_quinas():
+    """Canal entre piso e teto-máscara (sem quinas): as duas formas da lei dão o mesmo campo."""
+    sol = np.zeros((4, 4, 12), bool)
+    sol[:, :, 1] = sol[:, :, -1] = True
+    r = []
+    for modo in ("plana", "toda"):
+        sim = Simulacao((4, 4, 12), 1e-3, solido=sol, contornos=Contornos(), cs=0.1, forca=(1e-5, 5e-6, 0.0),
+                        fachada=modo, dispositivo=_disp())
+        sim.iniciar(u=(0.03, 0.0, 0.0))
+        sim.avancar(1000)
+        r.append(sim.velocidade())
+    assert r[0].max() > 0.03 and np.allclose(r[0], r[1], atol=1e-6)
+
+
 def test_zona_congelada_impulso_exato():
     """Zona congelada (G só em x_c ± 3σ, um d por coluna) com o mesmo d em todas as colunas: a quantidade de
     movimento injetada é a mesma da zona comum (5-vento-ia.md, "turbulência de entrada")."""

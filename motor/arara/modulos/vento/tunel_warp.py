@@ -59,7 +59,8 @@ ZONA_CONGELADA = True
 # etapa `calibrar` mede σv e σw como antes (marco 3).
 GANHOS_ENTRADA_AIJ = (1.1740, 1.5508, 1.9893)
 FACHADA = True                        # lei de parede de Reichardt nas fachadas e no teto (item 3; padrão
-                                      # desde 2026-12-10, escolha do usuário)
+                                      # desde 2026-12-10, escolha do usuário). True = só faces planas; "toda" =
+                                      # também beirais, quinas e a fileira do chão (ruas estreitas, 5-vento-ia.md)
 MAX_CELULAS = int(os.environ.get("ARARA_MAX_CELULAS", 60_000_000))
                                       # núcleo: 110 B/célula + médias (12 GB na RTX 5070); o kernel do
                                       # Kaggle sobe para 90 M (T4 de 15 GiB: b/20 = 84 M células)
@@ -210,7 +211,7 @@ def preparar(t: dominio.Tunel, ganhos=(1.0, 1.0, 1.0), semente: int = 0, re_h: f
     L = ESPONJA_H * t.altura / t.passo
     sim = Simulacao(t.forma, nu, solido=t.solido.cpu().numpy(), contornos=cont, cs=cs,
                     esponja=(nx - L, L), mistura=mistura, sgs="smagorinsky" if mistura is not None else SGS,
-                    fachada=FACHADA and mistura is None,       # só no túnel do AIJ; o módulo fica como antes
+                    fachada=FACHADA if mistura is None else False,       # só no túnel do AIJ; o módulo fica como antes
                     sem_eco=SEM_ECO if sem_eco is None else sem_eco,
                     cs_quina=CS_QUINA if mistura is None else None)
     perfil = np.zeros((3, nz), dtype=np.float32)

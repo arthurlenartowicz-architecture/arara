@@ -2149,3 +2149,34 @@ B (1), C (arranjos 0D/1D/2D × 0°/22,5°/45° = 9), D (0°/22,5°/45° = 3; a 0
   `resultados/vento/casos_aij/resumo_p<N>.md`). Revisão do Codex no PR #32.
 - Fora por enquanto: F (Shinjuku; a geometria de 10 MB não está no git e o ensaio é em escala real, com o modelo
   elevado 10 m) e G (faixa de árvores: precisa de um modelo de vegetação porosa, issue #25).
+
+## Ruas estreitas: vento fraco nos casos D e E (2026-12-21; pedido do usuário)
+- **Sintoma:** nos termistores do D e do E o Arara dá ~1/3 da velocidade medida (D-0: |ū|/U_ref 0,12 em b/10 e 0,17 em
+  b/16, contra 0,40; OpenFOAM 0,28), e o Jifto acerta 38–53% na mesma resolução relativa. No C (blocos de 20 células)
+  vai bem.
+- **Achado:** a lei de parede das fachadas (item 3) só vale onde os 9 vizinhos do lado da parede são sólido. A fileira do
+  chão e a do beiral ficam no bounce-back, então uma quadra de 2 células de altura não recebe a lei em célula nenhuma.
+  Células de fachada até 5 células do chão que recebem a lei (contagem na voxelização, domínio reduzido):
+
+  | caso | b/10 | b/16 |
+  |---|---|---|
+  | A | 64% | 70% |
+  | C-0D-0 | 72% | 75% |
+  | D-0 | 1% | 28% |
+  | D-22.5 | <1% | 12% |
+  | E-ac-225 | 4% | 11% |
+
+  As ruas do D ao longo do vento (0,025 m) têm 2 células em b/10: todo o ar delas encosta numa parede sem lei. Por isso
+  o teste `--sem-fachada` (D-0 12% → 9%) não descartava as paredes: no D a lei quase não existia.
+- **Sobre o relatório do Gemini** (`vento-aij/relatorio_gemini_lbm_les.md`, arquivos do projeto): a troca do BGK por uma
+  colisão regularizada já está no núcleo desde o começo (miolo regularizado recursivo; o BGK só nas células de borda).
+  A amostra do chão na 4ª célula já tinha sido testada, e a lei log abaixo do centro da 1ª célula diminui a velocidade.
+- **Código (opcional, padrão igual bit a bit):** `Simulacao(fachada="toda")`, `tunel_warp.FACHADA = "toda"`,
+  `--fachada-toda`. Cada célula encostada no prédio impõe τ (Reichardt) em cada face sólida, com os links que de fato
+  batem nela: correção = −6w(c − s/W)·u_w, M·u_w = F − τ (contas em `_corrigir_muro`). Não cria massa e a pressão não
+  entra na tensão. Os links que só tocam uma aresta deslizam ao longo dela (área zero); os cantos ficam no bounce-back.
+- **Testes (CPU):** com τ = 0, o vento uniforme numa rua de 1, 2 e 6 células entre quadras de 2 células não perde nada
+  (10⁻⁴), e com a lei só nas faces planas perde mais da metade; massa e repouso; igual à lei plana num canal sem quinas.
+- **Rodadas (fixado antes de rodar; b/10, domínio reduzido, 6 passagens, semente 0):** D-0 e C-0D-0 com
+  `--fachada-toda` (rótulo `_ft`). Confirma se |ū| médio nos termistores do D-0 subir de 0,12 para ≥ 0,25. Só vira padrão
+  se, além disso, o C-0D-0 não cair mais de 5 pontos (76%) e o caso A mantiver as notas dentro do ruído.
