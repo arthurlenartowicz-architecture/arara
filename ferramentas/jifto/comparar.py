@@ -325,6 +325,8 @@ def comparar_onda1(pasta: Path, destino: Path, linhas_md: list[str]):
         xyz_a, val_a, rot_a = ler_arara_csv(ca)
         if not len(xyz_j) or not len(xyz_a):
             continue
+        if d.get("indice_jifto"):   # índice de categoria do Jifto (de 0) → classe do Arara (de 1)
+            val_j = np.array([d["indice_jifto"].get(int(round(v)), np.nan) for v in val_j])
         if d.get("binario") and np.nanmax(val_j) <= 1.0:   # visível/não visível em 0–1 → %
             val_j = val_j * 100
         so_xy = bool(d.get("casar_xy"))

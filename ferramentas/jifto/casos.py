@@ -230,6 +230,14 @@ CLASSES_PLANTIO_JIFTO = (("open", 4), ("partial", 3), ("mixed", 2), ("sunny", 1)
 ONDA1["plantio"]["mapa"] = CLASSES_PLANTIO_JIFTO
 # classes por letra (NEN 8100 e, se vierem assim, as do LDDC): A … E → 1 … 5
 LETRAS = tuple((f"{x}", i + 1) for i, x in enumerate("abcde"))
+# O CSV do Jifto traz o índice da categoria a partir de 0 (rodada 20261221-1419: LDDC 0 = Sitting = A,
+# NEN 8100 0 = A); o Arara numera de 1. Índice do Jifto → classe do Arara:
+INDICE_A_E = {i: i + 1 for i in range(5)}
+ONDA1["lddc"]["indice_jifto"] = INDICE_A_E
+ONDA1["nen8100"]["indice_jifto"] = INDICE_A_E
+# Plantio: o índice não segue a ordem das estatísticas; pelas contagens da rodada 20261221-1419,
+# 0 = Sunny, 1 = Partial shade, 4 = Mixed (os demais índices ainda não apareceram e ficam de fora)
+ONDA1["plantio"]["indice_jifto"] = {0: 1, 4: 2, 1: 3}
 # (variante, caso): a sala B (com o bloco) é a que mais diferencia; a A fica nos de luz e de sol
 CASOS_ONDA1 = [(v, c) for c in ONDA1 for v in CASOS_SALA
                if v == "sala_B" or c in ("vsc", "ilum_cie", "sol_0621", "energia_limpo", "plantio")]

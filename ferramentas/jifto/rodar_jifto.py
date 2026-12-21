@@ -56,6 +56,10 @@ CASOS_RODADA1 = [
 CASOS_ONDA1 = [(casos.nome_onda1(v, c), v, dict(casos.ONDA1[c]["jifto"])) for v, c in casos.CASOS_ONDA1]
 # O que roda: troque por CASOS_RODADA1 (ou some as duas listas) para refazer a rodada 1.
 CASOS = CASOS_ONDA1
+# Refazer só alguns casos dentro de uma rodada anterior (pasta em resultados/jifto); vazio = rodada nova.
+# 21/12: iluminância e temperatura do chão tinham saído com o kind errado (vsc e utci) na 20261221-1419.
+REFAZER = ["sala_A_o1_ilum_cie", "sala_B_o1_ilum_cie", "sala_B_o1_ilum_epw", "sala_B_o1_superficie"]
+REFAZER_PASTA = "20261221-1419"
 VENTO_ENTRADA = 5.0          # m/s (o resultado é normalizado; o valor só muda a escala)
 MEDIA_DA_RAPIDEZ = False     # wind.toggle.average (ver _montar_aij)
 SUAVIZACAO_VENTO = 0         # % (o padrão do Jifto é 25: média espacial só para a imagem ficar limpa)
@@ -520,7 +524,7 @@ class Rodada:
                           ("daylight.settings.illuminance-hour", hora)]
             opcoes = self.j.ajustar(pares)
             opcoes.update(self.j.ler(["daylight.advanced.ground-reflectance"]))
-            return "daylight", None, opcoes
+            return "daylight", "interior_illuminance", opcoes   # sem kind o Jifto roda o padrão (vsc)
         if tipo in ("sol_dia", "sol_periodo", "energia", "plantio"):
             # plantio: só chão e cobertura (como o campo do Arara); as fachadas fazem sombra
             analise = ids["cobertura"] + ids["entorno"] + ([] if tipo == "plantio" else ids["fachada"])
@@ -590,7 +594,8 @@ class Rodada:
             opcoes.update(self.j.ler(["microclimate.slider.air-temp", "microclimate.slider.humidity",
                                       "microclimate.slider.dni", "microclimate.slider.dhi", "wind.slider.velocity",
                                       "wind.slider.direction", "wind.slider.resolution", "wind.state.domain"]))
-            return "microclimate", "utci", opcoes
+            # a vista de temperatura não troca o job: a superfície é um kind próprio (Jifto 1.6.5)
+            return "microclimate", ("surface_temperature" if p.get("superficie") else "utci"), opcoes
         raise ValueError("tipo desconhecido: %s" % tipo)
 
 
@@ -654,4 +659,7 @@ def iniciar(lista=None, pasta=None, intervalo=INTERVALO):
 
 
 if __name__ == "__main__":
-    iniciar()
+    if REFAZER:
+        iniciar([c for c in CASOS if c[0] in REFAZER], os.path.join(casos.RAIZ, "resultados", "jifto", REFAZER_PASTA))
+    else:
+        iniciar()
