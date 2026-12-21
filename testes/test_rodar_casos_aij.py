@@ -129,3 +129,11 @@ def test_refazer_preserva_o_json_da_rodada(tmp_path, monkeypatch):
     assert chamadas["device"] == "cpu"
     assert d["mlups"] == 1000.0 and d["passo_m"] == 1.0 and d["forma"] == [1, 2, 3] and d["ganhos"] == [1.1, 1.5, 2.0]
     assert d["passos"] == 10 and d["momentos"] and d["u2_recebido"] and "velho" not in d["notas"]["total"]
+
+
+def test_opcoes_de_diagnostico_vao_so_para_o_predio():
+    a = _a()
+    a.rotulo, a.opcoes, a.momentos = "_wale", ["--sgs", "wale"], False
+    assert fila.rotulo(a) == "_p6_wale"
+    assert fila._args("D-0", "predio", a)[-2:] == ["--sgs", "wale"]
+    assert "--sgs" not in fila._args("D-0", "incidente", a)

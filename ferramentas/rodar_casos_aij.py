@@ -94,7 +94,8 @@ def chave_dominio(nome: str, a) -> str:
 def _args(nome: str, etapa: str, a) -> list[str]:
     r = [sys.executable, "-u", str(SCRIPT), etapa, "--caso", nome, "--passo", str(a.passo), "--rotulo", rotulo(a),
          "--margens", *map(str, REDUZIDO)]
-    extra = ["--passagens", str(a.passagens)] + (["--momentos"] if getattr(a, "momentos", False) else [])
+    extra = ["--passagens", str(a.passagens)] + (["--momentos"] if getattr(a, "momentos", False) else []) + \
+        list(getattr(a, "opcoes", None) or [])
     return r + (extra if etapa == "predio" else [])
 
 
@@ -200,6 +201,11 @@ def refazer(nomes: list[str], a) -> int:
 
 
 def resumir(nomes: list[str], a) -> list[dict]:
+    """Tabela de todos os casos com resultado nesta malha e rótulo (não só os desta chamada: o resumo de uma fila
+    por letras não apaga as outras letras)."""
+    sys.path.insert(0, str(RAIZ / "motor"))
+    from arara.modulos.vento import aij_casos
+    nomes = list(dict.fromkeys([*nomes, *aij_casos.nomes()]))
     linhas = []
     for nome in nomes:
         arq = VENTO / f"nucleo_aij_predio{sufixo(nome, a.passo, rotulo(a))}.json"
@@ -251,9 +257,14 @@ if __name__ == "__main__":
     ap.add_argument("--momentos", action="store_true",
                     help="grava u_i² e ν_t médios: os termistores também comparam √(|ū|² + 2k)")
     ap.add_argument("--device", default="cuda", help="onde montar o túnel para a chave do domínio e no `refazer` (cpu dispensa a GPU)")
+    ap.add_argument("--opcoes", nargs=argparse.REMAINDER, default=[],
+                    help="diagnóstico: opções a mais para o validador no `predio` (ex.: --opcoes --sgs wale); exige "
+                         "--rotulo e vem por último")
     ap.add_argument("--espelho", type=Path,
                     help="pasta (do Drive, no Colab) que recebe os resultados pequenos a cada caso; retoma de lá")
     a = ap.parse_args()
+    if a.opcoes and not a.rotulo:
+        ap.error("--opcoes muda a física: dê um --rotulo para os arquivos não se misturarem com a rodada padrão")
     nomes = a.so or _nomes(a.letras)
     falhas = rodar(nomes, a) if a.etapa == "rodar" else refazer(nomes, a) if a.etapa == "refazer" else 0
     resumir(nomes, a)
