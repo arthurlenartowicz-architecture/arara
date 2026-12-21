@@ -2197,3 +2197,15 @@ B (1), C (arranjos 0D/1D/2D × 0°/22,5°/45° = 9), D (0°/22,5°/45° = 3; a 0
 - **Próximas rodadas (fixado antes de rodar; D-0 b/10, 6 passagens, com `--fachada-toda`):** `--mistura-chao 5` (_ftm5),
   `--mistura-chao 3` (_ftm3) e `--cs 0.05` (_ftc05, a hipótese contrária). Mesmo critério de antes; a que passar vai ao
   C-0D-0 e ao A.
+- **Resultado das 3 rodadas (GPU, fd17963): a hipótese da mistura caiu.** |ū| nos termistores (sem → com):
+  0,157 (`_ft`) → 0,119 (`_ftm5`) e 0,128 (`_ftm3`), com R 0,78 → 0,71 e 0,70. A mistura extra freia o ar logo acima
+  dos telhados (3º quarto, k = 5: U 0,64 → 0,32 e 0,22) em vez de levar velocidade para baixo. O bairro periódico da CPU
+  apontava o contrário: ele é puxado por força e não tem a torre. `--cs 0.05` divergiu no passo 12 696, então a hipótese
+  da dissipação ficou sem teste no D. `--mistura-chao` fica desligada e não é recomendada.
+- **O que a geometria mostra:** os 66 termistores ficam a até 0,16 m da torre (0,0625 × 0,0625 × 0,25 m), na zona em que o
+  vento que desce pela torre alimenta as ruas [hipótese]. O "b" do código é H/2 = 0,125 m, então a torre tem só 5 células
+  de largura em b/10 e 8 em b/16; o prédio do A tem 10 em b/10. A malha do D equivalente à b/10 do A é a b/20.
+- **Ressalva na comparação com o Jifto:** a velocidade dele é dividida pelo vento livre dele mesmo na altura do sensor e
+  multiplicada pelo perfil do ensaio; a do Arara é dividida só por U_H. No túnel vazio, o Arara tem 75% do perfil nessa
+  altura, e esse erro só conta contra o Arara. "Mesma resolução, logo não é a malha" não está provado. A malha é a única
+  mudança, fora a lei em todas as faces, que aumentou a velocidade (b/10 → b/16: 0,12 → 0,17).
