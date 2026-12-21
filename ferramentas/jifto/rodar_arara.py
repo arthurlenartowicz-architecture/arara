@@ -186,7 +186,7 @@ def rodar_onda1(clima, pasta_jifto: Path | None):
         a = campo.areas.double()
         info[nome] = {"campo": chave, "opcoes": opcoes, "media_area": float((v * a).sum() / a.sum()),
                       "n": int(v.numel())}
-        print(f"  {nome}: {chave} média {info[nome]['media_area']:.4g} ({tempos[nome]['aquecido']} s)")
+        print(f"  {nome}: {chave} média {info[nome]['media_area']:.4g} ({tempos[nome].get('aquecido', tempos[nome]['frio'])} s)")
     return tempos, info
 
 
