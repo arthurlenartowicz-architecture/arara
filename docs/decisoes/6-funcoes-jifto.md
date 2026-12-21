@@ -49,8 +49,10 @@ mexer no núcleo do vento. Tudo entra no protocolo v1 só por acréscimo (métri
 ## Falta (para fechar a 6a)
 
 - Rodar a suíte inteira no PC (vários testes novos precisam do EPW de Curitiba e da GPU).
-- Interface: opções novas no painel e no GH (período, céu, hora do UTCI, exportar, desenho das sombras e da
-  trajetória). O servidor já aceita tudo; falta o C#.
+- Interface (bb3604a, 21/12): no GH, em `opcoes` (`periodo`, `horas`, `ceu`, `hora_luz`, `ceu_luz`, `e_horiz`,
+  `utci_hora = dd/mm hh`, `alvos`, `distancia`); no painel, seções "Período e céu" (Sol e luz), "UTCI numa hora"
+  (Térmico) e a aba Vistas; componente Vistas no GH. Compila sem avisos e o `test_cliente_cs` passa; falta conferir
+  no Rhino. Ainda faltam no C#: exportar e o desenho das sombras e da trajetória solar (o servidor já devolve).
 
 ## 6b — onda 2, começada em 21/12 (Jifto grátis até 23/12)
 
