@@ -145,16 +145,6 @@ def test_notas_escalares_e_mistas(na_cpu):
     assert set(n) == {"antigo", "gousseau", "vdi", "escalar"} and n["escalar"]["n"] == 78
 
 
-@pytest.mark.parametrize("nome", ["C-2D-45", "E-ac-112.5"])
-def test_casos_grandes_cabem_e_pontos_no_ar(na_cpu, nome):
-    c = aij.caso(nome)
-    t = tunel_warp.tunel_aij(predio=True, passo=1.0, caso=c)
-    assert t.celulas <= tunel_warp.MAX_CELULAS and t.altura == pytest.approx(20.0)
-    for p in c.pontos().values():
-        x = tunel_warp.xyz_pontos(p, t.passo)
-        assert (aij.em_ar(t, x).mean()) > 0.8                     # a maioria com o estêncil todo no ar
-
-
 def test_arquivo_f_verifica_download_e_cache(monkeypatch, tmp_path):
     import hashlib
     import io
@@ -236,3 +226,13 @@ def test_f_campo_nao_altera_nota_do_tunel():
     notas = tunel_warp.notas(pontos, caso=c)
     assert notas["escalar"]["acerto"] == 1.0
     assert notas["escalar_campo"]["acerto"] == 0.0
+
+
+@pytest.mark.parametrize("nome", ["C-2D-45", "E-ac-112.5"])
+def test_casos_grandes_cabem_e_pontos_no_ar(na_cpu, nome):
+    c = aij.caso(nome)
+    t = tunel_warp.tunel_aij(predio=True, passo=1.0, caso=c)
+    assert t.celulas <= tunel_warp.MAX_CELULAS and t.altura == pytest.approx(20.0)
+    for p in c.pontos().values():
+        x = tunel_warp.xyz_pontos(p, t.passo)
+        assert (aij.em_ar(t, x).mean()) > 0.8                     # a maioria com o estêncil todo no ar
