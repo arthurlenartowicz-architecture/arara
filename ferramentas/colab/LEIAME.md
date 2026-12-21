@@ -31,3 +31,23 @@ Se uma rodada falha em menos de 2 min (pacote faltando, sem GPU), a grade para e
 
 Primeira tentativa (20/12): A100, driver 580.82 (CUDA 13.0), Warp ok; as 7 rodadas caíram em 4 s porque o
 notebook não instalava o xlb. Corrigido no notebook.
+
+## Casos B a E do AIJ (`casos_aij.ipynb`)
+
+Roda `ferramentas/rodar_casos_aij.py` nos casos da lista `CASOS` da primeira célula de código (padrão:
+`D-22.5` e `D-45` em b/16, as direções do D que o PC não roda; nomes em `aij_casos.nomes()`), com a malha
+(`PASSO`), as passagens e `--momentos` escolhidos ali. Cada caso roda o túnel vazio (uma vez por domínio) e
+o prédio, e tudo vai para o Drive a cada caso.
+
+1. **No PC** (pasta principal; não usa a GPU), numa pasta NOVA do Drive (o modo automático do Remote
+   Control não deixa sobrescrever arquivos no Drive):
+   ```
+   .venv\Scripts\python.exe ferramentas\colab\preparar_drive.py --ref origin/<branch> --destino "G:\Meu Drive\Arara\colab_casos"
+   ```
+2. drive.google.com → `Arara/colab_casos/casos_aij.ipynb` → Abrir com → Google Colaboratory. Se a pasta
+   não for `colab_casos`, troque `PASTA_DRIVE` na primeira célula.
+3. **GPU A100**, **Executar tudo**, aceite o Drive e deixe a aba aberta. Se cair, "Executar tudo" de novo:
+   os casos que terminaram não são refeitos.
+4. Resultados em `Arara/colab_casos/resultados/`: os JSON de cada caso e `casos_aij/resumo_p6.md`.
+   Para juntar com as rodadas do PC, copie os `nucleo_aij_*.json` para `resultados\vento\` e rode
+   `rodar_casos_aij.py resumir`.

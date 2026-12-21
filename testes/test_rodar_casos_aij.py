@@ -57,3 +57,24 @@ def test_chave_do_dominio_separa_direcoes(monkeypatch):
     a = _a()
     k0, k45 = fila.chave_dominio("C-0D-0", a), fila.chave_dominio("C-0D-45", a)
     assert k0 != k45 and k0 == fila.chave_dominio("C-0D-0", a)
+
+
+def test_espelho_ida_e_volta(tmp_path, monkeypatch):
+    """--espelho leva os JSON, o resumo e os logs para a pasta do Drive e traz de volta; os .pt ficam."""
+    vento, drive = tmp_path / "vento", tmp_path / "drive"
+    monkeypatch.setattr(fila, "VENTO", vento)
+    monkeypatch.setattr(fila, "SAIDA", vento / "casos_aij")
+    (vento / "casos_aij" / "logs").mkdir(parents=True)
+    (vento / "nucleo_aij_predio_b16_casoD-0_p6.json").write_text("{}")
+    (vento / "nucleo_aij_predio_medias_b16_casoD-0_p6.pt").write_bytes(b"x")
+    (vento / "casos_aij" / "resumo_p6.md").write_text("r")
+    (vento / "casos_aij" / "logs" / "D-0_predio.log").write_text("l")
+    fila.espelhar(drive)
+    assert (drive / "nucleo_aij_predio_b16_casoD-0_p6.json").exists()
+    assert not list(drive.glob("*.pt"))
+    assert (drive / "casos_aij" / "resumo_p6.md").exists() and (drive / "casos_aij" / "logs" / "D-0_predio.log").exists()
+    import shutil
+    shutil.rmtree(vento)
+    fila.espelhar(drive, volta=True)
+    assert (vento / "nucleo_aij_predio_b16_casoD-0_p6.json").exists()
+    assert (vento / "casos_aij" / "logs" / "D-0_predio.log").exists()

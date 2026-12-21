@@ -11,7 +11,9 @@ Uso (PowerShell, na raiz do worktree; a fila pode parar e retomar a qualquer mom
     $env:PYTHONPATH="motor"; ..\\..\\arara\\.venv\\Scripts\\python.exe -u ferramentas\\rodar_casos_aij.py rodar B D C E
     ... rodar_casos_aij.py resumir
     ... rodar_casos_aij.py refazer B D        # só o pós-processamento, das médias salvas (sem GPU de simulação)
-Opções: --passagens 6 (padrão: 6, o nível rápido da curva acerto × tempo), --passo 1.0 (b/10), --so NOME ... .
+Opções: --passagens 6 (padrão: 6, o nível rápido da curva acerto × tempo), --passo 1.0 (b/10), --so NOME ... ,
+--momentos, --espelho PASTA (Colab: copia os resultados pequenos para o Drive a cada caso e retoma de lá;
+notebook em ferramentas/colab/casos_aij.ipynb).
 """
 import argparse
 import json
@@ -98,12 +100,40 @@ def _rodar(args: list[str], log: Path) -> tuple[int, float]:
     with open(log, "w", encoding="utf-8") as f:
         f.write(" ".join(args) + "\n")
         f.flush()
-        cod = subprocess.call(args, cwd=RAIZ, env=env, stdout=f, stderr=subprocess.STDOUT)
+        proc = subprocess.Popen(args, cwd=RAIZ, env=env, stdout=f, stderr=subprocess.STDOUT)
+        while True:                                   # uma linha a cada 5 min: mostra que segue rodando (Colab)
+            try:
+                cod = proc.wait(timeout=300)
+                break
+            except subprocess.TimeoutExpired:
+                print(f"  ... segue rodando ({(time.time() - t0) / 60:.0f} min)", flush=True)
     return cod, time.time() - t0
+
+
+FALHA_RAPIDA_S = 120.0     # falhar antes disso é problema do ambiente (pacote faltando, sem GPU): para a fila
+
+
+def espelhar(espelho: Path, volta: bool = False) -> None:
+    """Copia os resultados pequenos (JSON do vento, resumos, índice dos incidentes, tempos, logs) para `espelho`
+    (o notebook do Colab usa uma pasta do Drive); com volta=True, traz de lá antes de começar, para retomar.
+    Os .pt (médias, checkpoint) ficam só na máquina: são grandes."""
+    pares = [(VENTO, espelho, "nucleo_aij_*.json"), (SAIDA, espelho / SAIDA.name, "*"),
+             (SAIDA / "logs", espelho / SAIDA.name / "logs", "*.log")]
+    for local, remoto, padrao in pares:
+        de, para = (remoto, local) if volta else (local, remoto)
+        if not de.is_dir():
+            continue
+        para.mkdir(parents=True, exist_ok=True)
+        for f in de.glob(padrao):
+            if f.is_file() and f.suffix != ".pt":
+                shutil.copy2(f, para / f.name)
 
 
 def rodar(nomes: list[str], a) -> int:
     falhas = 0
+    espelho = getattr(a, "espelho", None)
+    if espelho is not None:
+        espelhar(espelho, volta=True)
     tempos_arq = SAIDA / "tempos.json"
     SAIDA.mkdir(parents=True, exist_ok=True)
     tempos = json.loads(tempos_arq.read_text(encoding="utf-8")) if tempos_arq.exists() else {}
@@ -128,6 +158,11 @@ def rodar(nomes: list[str], a) -> int:
             if cod != 0:
                 print(f"{nome}: incidente falhou ({cod}); ver o log", flush=True)
                 falhas += 1
+                if espelho is not None:
+                    espelhar(espelho)
+                if seg < FALHA_RAPIDA_S and espelho is not None:
+                    print("falhou logo no começo: parece o ambiente, não a malha; parei a fila", flush=True)
+                    return falhas
                 continue
             idx[chave] = inc.name
             idx_arq.write_text(json.dumps(idx, indent=1), encoding="utf-8")
@@ -138,6 +173,8 @@ def rodar(nomes: list[str], a) -> int:
         print(f"{nome}: {'ok' if cod == 0 else f'falhou ({cod})'} em {seg / 60:.1f} min", flush=True)
         falhas += cod != 0
         resumir(nomes, a)
+        if espelho is not None:
+            espelhar(espelho)
     return falhas
 
 
@@ -208,9 +245,13 @@ if __name__ == "__main__":
     ap.add_argument("--momentos", action="store_true",
                     help="grava u_i² e ν_t médios: os termistores também comparam √(|ū|² + 2k)")
     ap.add_argument("--device", default="cuda", help="onde montar o túnel para a chave do domínio")
+    ap.add_argument("--espelho", type=Path,
+                    help="pasta (do Drive, no Colab) que recebe os resultados pequenos a cada caso; retoma de lá")
     a = ap.parse_args()
     nomes = a.so or _nomes(a.letras)
     falhas = rodar(nomes, a) if a.etapa == "rodar" else refazer(nomes, a) if a.etapa == "refazer" else 0
     resumir(nomes, a)
+    if a.espelho is not None:
+        espelhar(a.espelho)
     if falhas:
         sys.exit(f"{falhas} caso(s) falharam; ver {SAIDA / 'logs'}")
