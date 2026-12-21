@@ -162,6 +162,18 @@ def local_do_epw():
     return float(loc[6]), float(loc[7]), loc[1].strip(), os.path.join(pasta, nomes[0])
 
 
+def vento_epw(mes: int, dia: int, hora_jifto: int, epw: str | None = None) -> tuple[float, float]:
+    """(velocidade m/s, direção °) do EPW na hora do Jifto: a hora h do Jifto é a linha h + 1 do EPW (o EPW
+    marca o fim do intervalo; conferido em 09/12 12h na rodada 20261221-1419)."""
+    epw = epw or local_do_epw()[3]
+    with open(epw, encoding="latin-1") as arq:
+        for linha in arq.readlines()[8:]:
+            c = linha.split(",")
+            if int(c[1]) == mes and int(c[2]) == dia and int(c[3]) == hora_jifto + 1:
+                return float(c[21]), float(c[20])
+    raise ValueError("hora %d/%d %dh fora do EPW" % (dia, mes, hora_jifto))
+
+
 CASOS_SALA = {"sala_A": False, "sala_B": True}
 
 

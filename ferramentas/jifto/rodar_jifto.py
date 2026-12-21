@@ -57,8 +57,8 @@ CASOS_ONDA1 = [(casos.nome_onda1(v, c), v, dict(casos.ONDA1[c]["jifto"])) for v,
 # O que roda: troque por CASOS_RODADA1 (ou some as duas listas) para refazer a rodada 1.
 CASOS = CASOS_ONDA1
 # Refazer só alguns casos dentro de uma rodada anterior (pasta em resultados/jifto); vazio = rodada nova.
-# 21/12: iluminância e temperatura do chão tinham saído com o kind errado (vsc e utci) na 20261221-1419.
-REFAZER = ["sala_A_o1_ilum_cie", "sala_B_o1_ilum_cie", "sala_B_o1_ilum_epw", "sala_B_o1_superficie"]
+# 21/12: iluminância e temperatura do chão saíram com o kind errado (refeitas); depois UTCI e chão com o vento do EPW.
+REFAZER = ["sala_B_o1_utci_hora", "sala_B_o1_utci_quente", "sala_B_o1_superficie"]
 REFAZER_PASTA = "20261221-1419"
 VENTO_ENTRADA = 5.0          # m/s (o resultado é normalizado; o valor só muda a escala)
 MEDIA_DA_RAPIDEZ = False     # wind.toggle.average (ver _montar_aij)
@@ -587,6 +587,10 @@ class Rodada:
                 self.j.acao("microclimate.button-row.date.hottest")
             opcoes.update(self.j.ler(["microclimate.slider.month", "microclimate.slider.day",
                                       "microclimate.slider.hour"]))
+            # o vento do microclima é o slider do vento (padrão 5 m/s), não o do EPW: põe o da hora, como o Arara
+            v, dire = casos.vento_epw(*(int(float(opcoes["microclimate.slider." + k])) for k in ("month", "day", "hour")))
+            opcoes["_vento_epw"] = [v, dire]
+            opcoes.update(self.j.ajustar([("wind.slider.velocity", max(v, 0.5)), ("wind.slider.direction", dire)]))
             try:
                 self.j.acao("microclimate.slider.resolution", value=1.0)
             except ErroJifto as e:
