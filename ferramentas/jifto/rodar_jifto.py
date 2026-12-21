@@ -60,6 +60,12 @@ CASOS = CASOS_ONDA1
 # 21/12: iluminância e temperatura do chão saíram com o kind errado (refeitas); depois UTCI e chão com o vento do EPW.
 REFAZER = ["sala_B_o1_utci_hora", "sala_B_o1_utci_quente", "sala_B_o1_superficie"]
 REFAZER_PASTA = "20261221-1419"
+# Casos B a E do AIJ (JSON de `preparar_aij_casos.py` em resultados/jifto/aij_casos/): com True, a fila é SÓ
+# esses casos, cada um nas resoluções de RESOLUCOES_CASOS_AIJ (rel16 = a b/16 do Arara na mesma escala).
+SO_CASOS_AIJ = False         # True: a fila do vento B–E (rodada 21/12 já feita)
+RESOLUCOES_CASOS_AIJ = ["rel16", "rel10"]
+FILTRO_CASOS_AIJ = None      # ex.: ["D-0", "E-ac-225"]: só esses (None = todos os JSON da pasta)
+PASTA_RODADA = None          # ex.: r"...\resultados\jifto\20261221-1240": refaz os casos dentro dessa rodada
 VENTO_ENTRADA = 5.0          # m/s (o resultado é normalizado; o valor só muda a escala)
 MEDIA_DA_RAPIDEZ = False     # wind.toggle.average (ver _montar_aij)
 SUAVIZACAO_VENTO = 0         # % (o padrão do Jifto é 25: média espacial só para a imagem ficar limpa)
@@ -69,6 +75,28 @@ UTCI_ANO = 2025              # ano de projeto do microclima (o padrão do Jifto,
 DOMINIO_UTCI = (-30.0, -25.0, 0.0, 30.0, 35.0, 30.0)   # caixa (m) em volta da sala e do bloco
 IGNORAR_GPU_OCUPADA = False  # True roda mesmo com outro programa na GPU (o tempo fica errado)
 INTERVALO = 1.0              # s entre passos
+
+
+
+
+def casos_aij_extra():
+    """Fila dos casos B a E do AIJ, dos JSON de resultados/jifto/aij_casos/ (vazia se não houver)."""
+    pasta = os.path.join(casos.RAIZ, "resultados", "jifto", "aij_casos")
+    fila = []
+    if os.path.isdir(pasta):
+        for arq in sorted(os.listdir(pasta)):
+            if not arq.endswith(".json") or (FILTRO_CASOS_AIJ and arq[:-5] not in FILTRO_CASOS_AIJ):
+                continue
+            with open(os.path.join(pasta, arq), encoding="utf-8") as f:
+                res = json.load(f)["resolucoes"]
+            for r in RESOLUCOES_CASOS_AIJ:
+                fila.append(("aijcaso_%s_%s" % (arq[:-5], r), "aij_caso",
+                             {"arquivo": os.path.join(pasta, arq), "resolucao": res[r], "adaptativa": False}))
+    return fila
+
+
+if SO_CASOS_AIJ and casos_aij_extra():
+    CASOS = casos_aij_extra()
 
 
 # ------------------------------------------------------------------ API do Jifto
@@ -243,7 +271,7 @@ class Rodada:
         self.m = Modelo(doc)
         self.fila = list(lista)
         self.i = 0
-        self.fase = "clima" if any(c != "aij" for _, c, _ in self.fila) else "preparar"
+        self.fase = "clima" if any(not c.startswith("aij") for _, c, _ in self.fila) else "preparar"
         self.ids = []
         self.atual = None
         self.info = info or {"inicio": datetime.datetime.now().isoformat(timespec="seconds"),
@@ -318,7 +346,8 @@ class Rodada:
         self.atual = {"caso": nome, "parametros": p}
         self._limpar_jifto()
         self.m.rotulos = {}
-        modulo, tipo, opcoes = (self._montar_aij(p) if caso == "aij" else self._montar_sala(caso, p))
+        modulo, tipo, opcoes = (self._montar_aij(p) if caso == "aij" else self._montar_aij_caso(p)
+                                if caso == "aij_caso" else self._montar_sala(caso, p))
         self.atual.update({"modulo": modulo, "tipo": tipo, "opcoes": opcoes, "rotulos_por_receptor": self.m.rotulos})
         self.t0 = time.time()
         # sem tipo: o Jifto roda a análise que as opções escolheram (ex.: iluminância no lugar do DF)
@@ -359,7 +388,15 @@ class Rodada:
             return True
         r = json.loads(self.tarefa.Result)
         if r.get("ok") is False:
-            raise RuntimeError("exportar: %s" % r.get("error"))
+            erro = str(r.get("error"))
+            # o Jifto ainda publicando o job anterior ("Wait for ... to finish before exporting"): tenta de novo
+            if "finish before exporting" in erro and getattr(self, "tentativas_exp", 0) < 30:
+                self.tentativas_exp = getattr(self, "tentativas_exp", 0) + 1
+                time.sleep(2.0)
+                self.tarefa = self.j.acao_async("export.results", path=self.csv_jifto, format="csv")
+                return True
+            raise RuntimeError("exportar: %s" % erro)
+        self.tentativas_exp = 0
         self.job_exp = r.get("job_id")
         self.fase = "exportando_job"
         return True
@@ -453,6 +490,25 @@ class Rodada:
             # ligado, o Jifto faz a média da rapidez (maior na esteira)
             ("wind.toggle.average", MEDIA_DA_RAPIDEZ)])
         opcoes.update(self.j.ler(["wind.slider.amr-steps", "wind.state.domain"]))
+        return "wind", "velocity", opcoes
+
+    def _montar_aij_caso(self, p):
+        """Um caso B a E do AIJ (JSON de preparar_aij_casos.py): geometria já escalada e girada (vento de oeste)."""
+        with open(p["arquivo"], encoding="utf-8") as f:
+            d = json.load(f)
+        ids = self.m.criar([(v, f_, rot) for v, f_, rot in d["malhas"]])
+        self.ids += [i for lista in ids.values() for i in lista]
+        # a resolução ANTES do domínio: o Jifto confere a memória ao trocar o domínio, com a resolução que estiver
+        # valendo (a do caso anterior: um domínio grande com a célula pequena do caso anterior não cabe)
+        self.j.ajustar([("wind.toggle.uniform-adaptive", p["adaptativa"]), ("wind.slider.resolution", p["resolucao"])])
+        self._dominio(*d["dominio"])
+        opcoes = self.j.ajustar([
+            ("wind.toggle.velocity-speedup", False), ("wind.toggle.direction-comfort", False),
+            ("wind.slider.direction", d["direcao"]), ("wind.slider.velocity", VENTO_ENTRADA),
+            ("wind.toggle.uniform-adaptive", p["adaptativa"]), ("wind.slider.resolution", p["resolucao"]),
+            ("wind.slider.smoothing", SUAVIZACAO_VENTO), ("wind.toggle.average", MEDIA_DA_RAPIDEZ)])
+        opcoes.update(self.j.ler(["wind.slider.amr-steps", "wind.state.domain"]))
+        opcoes["arquivo_caso"] = p["arquivo"]
         return "wind", "velocity", opcoes
 
     def _montar_sala(self, variante, p):
@@ -663,7 +719,7 @@ def iniciar(lista=None, pasta=None, intervalo=INTERVALO):
 
 
 if __name__ == "__main__":
-    if REFAZER:
+    if REFAZER and not SO_CASOS_AIJ:
         iniciar([c for c in CASOS if c[0] in REFAZER], os.path.join(casos.RAIZ, "resultados", "jifto", REFAZER_PASTA))
     else:
-        iniciar()
+        iniciar(pasta=PASTA_RODADA)

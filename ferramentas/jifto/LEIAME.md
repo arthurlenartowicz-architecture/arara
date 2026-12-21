@@ -70,3 +70,16 @@ vento do EPW (sem o CFD); o do Jifto, o vento simulado no domínio.
   fração do ano. Vai só o resumo.
 - **Materiais do Jifto:** as refletâncias padrão dele não aparecem na API; o Arara usa as do
   Honeybee (`prototipos.RHO`). Por isso o DF sem reflexões é a comparação mais limpa.
+
+## Casos B a E do AIJ (vento)
+
+1. **Preparar** (no .venv, sem GPU): `$env:PYTHONPATH="motor"; .venv\Scripts\python.exe ferramentas\jifto\preparar_aij_casos.py`
+   grava um JSON por caso em `resultados/jifto/aij_casos/` (B, C-0D-0, C-1D-0, C-2D-0, C-0D-45, D-0, D-22.5, D-45,
+   E-ac-225, E-bc-225). Cada caso é escalado para os pontos do ensaio ficarem a 1,5 m, a altura em que o Jifto mede
+   (D ×3,75, E ×2,25, B ×1,2, C ×0,75), girado para o vento vir de oeste, com o domínio reduzido do Arara (3H antes,
+   6H depois, 3H dos lados, 4H de altura).
+2. **Jifto** (Rhino, arquivo novo): o mesmo comando do `rodar_jifto.py`. Com `SO_CASOS_AIJ = True` e os JSON na pasta,
+   a fila é só esses casos, cada um em duas resoluções: `rel16` (a b/16 do Arara na mesma escala) e `rel10`.
+3. **Comparar**: `$env:PYTHONPATH="motor"; .venv\Scripts\python.exe ferramentas\jifto\comparar_aij_casos.py --arara <pasta com os nucleo_aij_predio_*.json>`
+   escreve `comparacao_aij_casos/resumo.md` na pasta da rodada do Jifto: acerto, R e viés do Arara (b/10, b/16) e do
+   Jifto contra o ensaio, nos mesmos pontos. Velocidade do Jifto ÷ vento livre a barlavento × U(z)/U_ref do ensaio.
