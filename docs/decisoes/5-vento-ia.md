@@ -2182,6 +2182,8 @@ B (1), C (arranjos 0D/1D/2D × 0°/22,5°/45° = 9), D (0°/22,5°/45° = 3; a 0
   se, além disso, o C-0D-0 não cair mais de 5 pontos (76%) e o caso A mantiver as notas dentro do ruído.
 - **D-0 com `--fachada-toda` (b/10, GPU, 580ba5a):** |ū| nos termistores 0,124 → 0,157 (medido 0,400), R 0,37 → 0,78,
   acerto 12% → 6%. Não passa no critério (≥ 0,25): as paredes distorciam o padrão, mas não são o freio principal.
+- **C-0D-0 com `--fachada-toda`:** acerto 75,8% → 70,8% (exatamente no limite de 5 pontos; as metades da mesma rodada
+  diferem 6), R 0,949 → 0,953, viés −0,023 → −0,019. Custo: MLUPS 1041 → 851 (−18%).
 - **Por camada** (`ferramentas/diagnosticar_ruas_aij.py`): do 2º quarto do bairro em diante, U médio nas ruas ~0 a 0,1
   (k = 1 e 2) contra 0,4–0,55 logo acima dos telhados (k = 4); σu 0,03–0,07 e σw 0,02–0,03 dentro das ruas. O vento
   acima do bairro está certo e não desce. ν_t/(U_H·Δ) no topo das quadras 0,002–0,004; a conta l²|∂U/∂z| com l = κz
