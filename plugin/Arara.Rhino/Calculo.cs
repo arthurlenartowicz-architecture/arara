@@ -85,6 +85,7 @@ namespace Arara.Plugin
             "sol_luz" => "radiacao",
             "termico" => cena.Entradas.TryGetValue("entorno", out var l) && l.Count > 0 ? "utci_conforto" : null,
             "vento" => "velocidade_pedestre",
+            "vistas" => "ceu_visivel",
             _ => null,
         };
 

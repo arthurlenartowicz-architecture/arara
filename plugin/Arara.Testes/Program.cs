@@ -333,6 +333,14 @@ static class Programa
                 ["linhas_vento"] = Lista(volta.LinhasOpcoes("vento").ToArray()),
                 ["vento_texto"] = Opcoes.De(new[] { "fracao_operavel = 0,25", "setores = x", "terreno = Cidade", "instantaneo = talvez" }).Vento()?.DeepClone(),
                 ["vento_vazio"] = Opcoes.De(new[] { "porta = 1" }).Vento() == null,
+                // 6a/6b: opções das funções do Jifto (o teste em Python passa o resultado pelos validadores do servidor)
+                ["jifto_sol"] = Opcoes.De(new[] { "periodo = 12-21/03-19", "horas = 8-18", "ceu = Limpo", "hora_luz = 21/03 12",
+                                                  "ceu_luz = cie_encoberto", "e_horiz = 10000" }).Jifto("sol_luz").DeepClone(),
+                ["jifto_termico"] = Opcoes.De(new[] { "utci_hora = 09/12 12" }).Jifto("termico").DeepClone(),
+                ["jifto_vistas"] = Opcoes.De(new[] { "alvos = 0,30,5; 1,2,3", "distancia = 50" }).Jifto("vistas").DeepClone(),
+                ["jifto_vazio"] = Opcoes.De(new[] { "porta = 1", "periodo = 12-21" }).Jifto("termico").Count == 0,
+                ["hora_do_ano"] = new JsonArray(Opcoes.HoraDoAno("01/01 0"), Opcoes.HoraDoAno("09/12 12h"),
+                                                Opcoes.HoraDoAno("31/12 23"), Opcoes.HoraDoAno("8220"), Opcoes.HoraDoAno("30/02 1")),
                 ["importado"] = new JsonObject
                 {
                     ["usos"] = Lista(imp.Usos().Select(u => u.nome + "=" + u.area).ToArray()),

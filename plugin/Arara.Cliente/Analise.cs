@@ -107,6 +107,13 @@ namespace Arara.Cliente
             pedido["detalhes"] = new JsonArray("vento");
         }
 
+        /// <summary>Funções do Jifto (6a/6b): sol_luz, termico e vistas das opções do módulo (Opcoes.Jifto).
+        /// O mesmo no GH e no painel.</summary>
+        public static void CompletarJifto(JsonObject pedido, Opcoes op, string modulo)
+        {
+            foreach (var kv in op.Jifto(modulo)) pedido[kv.Key] = kv.Value!.DeepClone();
+        }
+
         /// <summary>"modulo.metrica = valor unidade" (com a unidade do catálogo), uma linha por métrica.</summary>
         public static List<string> Valores(JsonObject resposta, JsonObject? respostaMetricas)
         {

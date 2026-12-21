@@ -114,6 +114,60 @@ namespace Arara.Cliente
             return v.Count > 0 ? v : null;
         }
 
+        /// <summary>Funções do Jifto (6a/6b) por módulo, como objetos do pedido; vazio sem nenhuma chave.
+        /// sol_luz: periodo = 12-21 (ou 12-21/03-19), horas = 8-18, ceu = epw|limpo|difuso, hora_luz = 21/03 12
+        /// (ou 0–8759), ceu_luz = epw|cie_encoberto, e_horiz = 10000. termico: utci_hora = 15/01 15 (ou 0–8759).
+        /// vistas: alvos = x,y,z; x,y,z (metros), distancia = 100. O servidor valida os valores (e recusa o que não entende).</summary>
+        public JsonObject Jifto(string modulo)
+        {
+            var r = new JsonObject();
+            string? T(string k) => Tem(k) && Texto(k, "") != "" ? Texto(k, "").Trim() : null;
+            JsonNode NumOuTexto(string t) =>
+                double.TryParse(t.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var x) ? (JsonNode)x : (JsonNode)t;
+            if (modulo == "sol_luz")
+            {
+                var s = new JsonObject();
+                if (T("periodo") is string per) s["periodo"] = per;
+                if (T("horas") is string hs)
+                {
+                    var p = hs.Replace(';', '-').Split('-');
+                    s["horas"] = p.Length == 2 ? new JsonArray(NumOuTexto(p[0].Trim()), NumOuTexto(p[1].Trim())) : (JsonNode)hs;
+                }
+                if (T("ceu") is string c) s["ceu"] = c.ToLowerInvariant();
+                if (T("hora_luz") is string hl) s["hora"] = HoraDoAno(hl);
+                if (T("ceu_luz") is string cl) s["ceu_luz"] = cl.ToLowerInvariant();
+                if (T("e_horiz") is string e) s["e_horiz"] = NumOuTexto(e);
+                if (s.Count > 0) r["sol_luz"] = s;
+            }
+            if (modulo == "termico" && T("utci_hora") is string hu)
+                r["termico"] = new JsonObject { ["utci_hora"] = HoraDoAno(hu) };
+            if (modulo == "vistas")
+            {
+                var v = new JsonObject();
+                if (T("alvos") is string al)
+                    v["alvos"] = new JsonArray(al.Split(';').Where(x => x.Trim() != "")
+                        .Select(x => (JsonNode)new JsonArray(x.Split(',').Select(n => NumOuTexto(n.Trim())).ToArray())).ToArray());
+                if (T("distancia") is string di) v["distancia"] = NumOuTexto(di);
+                if (v.Count > 0) r["vistas"] = v;
+            }
+            return r;
+        }
+
+        /// <summary>"dd/mm hh" (hora local; hh = início da hora, ano de 365 dias) ou o número 0–8759 → hora do ano.
+        /// Ex.: "09/12 12" → 8220 (das 12h às 13h de 9 de dezembro). Texto que não entende segue como está.</summary>
+        public static JsonNode HoraDoAno(string t)
+        {
+            t = t.Trim();
+            if (int.TryParse(t, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n)) return (JsonNode)n;
+            var p = t.Replace('h', ' ').Split(new[] { ' ', '/' }, StringSplitOptions.RemoveEmptyEntries);
+            int[] dias = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
+            if (p.Length == 3 && int.TryParse(p[0], out var dia) && int.TryParse(p[1], out var mes) &&
+                int.TryParse(p[2], out var hora) && mes >= 1 && mes <= 12 && dia >= 1 && dia <= dias[mes - 1] &&
+                hora >= 0 && hora <= 23)
+                return (JsonNode)((dias.Take(mes - 1).Sum() + dia - 1) * 24 + hora);
+            return t;
+        }
+
         /// <summary>necessidades = caminho.json (programa de necessidades e lote, módulo programa) ou null.</summary>
         public string? Necessidades() =>
             Tem("necessidades") && Texto("necessidades", "") != "" ? Texto("necessidades", "") : null;

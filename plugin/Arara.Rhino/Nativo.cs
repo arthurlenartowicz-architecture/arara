@@ -104,6 +104,8 @@ namespace Arara.Plugin
             if (cc != null) pedido["carbono_custo"] = cc;
             var vento = cfg.Opcoes("vento").Vento();
             if (vento != null) pedido["vento"] = vento;
+            foreach (var m in new[] { "sol_luz", "termico", "vistas" })   // 6a/6b: período, céu, hora do UTCI, alvos
+                Analise.CompletarJifto(pedido, cfg.Opcoes(m), m);
             if (Config.Gerador == "predio")      // contexto e entorno marcados na aba Cena (o edifício marcado não entra)
             {
                 var e = estado.Cena.Entradas.ToDictionary(kv => kv.Key, kv => kv.Value.ToList());
