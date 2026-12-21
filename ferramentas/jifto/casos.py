@@ -207,6 +207,10 @@ ONDA1 = {
     "plantio": {"jifto": {"tipo": "plantio", "data": (12, 21)}, "campo": "sol_luz.plantio",
                 "opcoes": {"sol_luz": {"periodo": "12-21"}}, "rotulo": "classe de plantio em 21/12 (1–5)",
                 "classes": True},
+    # onda 2: temperatura da superfície do chão na mesma hora do UTCI (o Jifto guarda o calor desde o amanhecer)
+    "superficie": {"jifto": {"tipo": "utci", "data": UTCI_HORA, "superficie": True}, "campo": "termico.temp_superficie",
+                   "opcoes": {"termico": {"utci_hora": hora_do_ano(*UTCI_HORA)}},
+                   "rotulo": "temperatura do chão em 15/01 15h (°C)", "casar_xy": True},
     # onda 2: linha de visada do chão (a 1,5 m no Arara) até um alvo atrás do bloco da sala B
     "alvo": {"jifto": {"tipo": "vista_alvo", "alvo": None}, "campo": "vistas.alvo_visivel",
              "opcoes": {"vistas": {"alvos": None}}, "rotulo": "alvo visível do chão (%)", "casar_xy": True,

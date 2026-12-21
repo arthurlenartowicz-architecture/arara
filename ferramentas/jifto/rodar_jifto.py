@@ -562,7 +562,8 @@ class Rodada:
         if tipo == "utci":
             self._dominio(*DOMINIO_UTCI)
             mes, dia, hora = p.get("data") or (UTCI_DATA["mes"], UTCI_DATA["dia"], UTCI_DATA["hora"])
-            pares = [("microclimate.settings.design-year", UTCI_ANO), ("microclimate.dropdown.sky", 3)]
+            pares = [("microclimate.settings.design-year", UTCI_ANO), ("microclimate.dropdown.sky", 3),
+                     ("microclimate.temperature.view", bool(p.get("superficie")))]   # superfície × UTCI
             if not p.get("quente"):
                 pares += [("microclimate.slider.month", mes), ("microclimate.slider.day", dia),
                           ("microclimate.slider.hour", hora)]

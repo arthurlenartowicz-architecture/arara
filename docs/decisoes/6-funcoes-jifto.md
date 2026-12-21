@@ -63,6 +63,7 @@ referência mais tarde).
 |---|---|---|---|
 | classes de plantio | `sol_luz/motor_a.py` (`classes_plantio`, `ceu_visivel`, `visibilidade_sol`), `sol_luz/modulo.py` (grupo P) | `sol_luz.plantio_sol_pleno`, `plantio_sombra` (% da área do entorno) e campo `plantio` (classe 1–5, entorno e cobertura); dia = `sol_luz.periodo` se for um dia, senão o solstício de verão | regras à mão e plano aberto / sob laje, horas do dia pelo sol do Ladybug (`test_plantio`); comparação de classes com o Jifto (`casos.ONDA1["plantio"]`) |
 | vistas | `modulos/vistas/` (módulo novo) | `vistas.ceu_visivel` (SVF no entorno), `vista_externa` (faixa de ±30° pelos vidros, dos olhos), `alvo_visivel_entorno`, `alvo_visivel_interno`; campos `ceu_visivel`, `exposicao_ceu`, `vista_externa`, `alvo_visivel`; opções `vistas.alvos` e `vistas.distancia` | analítico (`test_vistas`): plano aberto 100%, parede sozinha 50%, cânion H/W 0,5 contra Oke (SVF 70,7%, exposição 50%), sala com uma parede de vidro 25%, alvo atrás de muro; linha de visada × Jifto (`casos.ONDA1["alvo"]`) |
+| temperatura de superfície | `termico/superficie.py`, `termico/modulo.py` | `termico.temp_superficie` (média no chão do entorno) e campo, na hora `termico.utci_hora` (padrão: a mais quente) | amplitude periódica contra Carslaw & Jaeger e balanço em regime permanente (`test_superficie`); chão ao sol × sob laje; × Jifto (`casos.ONDA1["superficie"]`). Falta: × EnergyPlus no PC |
 
 - **Plantio:** limiares da horticultura (RHS): sol pleno = 6 h ou mais de sol direto numa janela que contém o
   meio-dia solar; sol misto = 6 h ou mais em duas ou mais janelas; meia-sombra = 3 h ou mais (ou 6 h numa
@@ -75,3 +76,9 @@ referência mais tarde).
   Jifto ainda não foi comparado: a rodada 2 grava a ajuda das ações de vistas, ruído e chuva do Jifto
   (`acoes_views.json` etc.) para casar as definições depois. O SVF do `motor_a.ceu_visivel` passou a dividir pelo
   π do céu (parede vertical sem obstrução = 0,5); no chão, onde o plantio usa, não muda nada.
+- **Temperatura de superfície:** só o chão do entorno (fachadas e coberturas dependem do interior: ficam para o
+  RC). Balanço com sol direto (raios), céu difuso pelo SVF, reflexo das obstruções (ρ 0,2 × GH × (1 − SVF)), onda
+  longa do céu (IR do EPW) e das obstruções (à temperatura do ar), convecção de McAdams com o vento a 1 m, e
+  condução 1D até 2 m. Aquecimento de 7 dias antes da hora; o chão começa na média do ar desses dias. Material
+  padrão: concreto/solo compactado (k 1,3, ρc 1,9 MJ/m³K, α 0,75, ε 0,9); α e ε do acabamento (4g4) quando houver
+  (a biblioteca ainda não tem k e ρc dos acabamentos).

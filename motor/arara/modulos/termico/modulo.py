@@ -18,7 +18,7 @@ from arara.modulos.sol_luz import motor_a
 from arara.modulos.sol_luz.modulo import DESLOC_EXTERNO, NIVEIS, SOL_LUZ
 from arara.modulos.termico import conforto_externo as ce
 from arara.modulos.termico import conforto_interno as ci
-from arara.modulos.termico import rc, zona
+from arara.modulos.termico import rc, superficie, zona
 from arara.modulos.termico.envoltoria import ORIENTACOES, envoltoria, orientacao
 from arara.nucleo.cena import CenaLote, media_por_variante, soma_por_variante
 from arara.nucleo.ceu import criar_ceu
@@ -34,6 +34,7 @@ _UTCI_FAIXAS = {"utci_conforto", "utci_calor", "utci_frio"}
 _UTCI_HORAS = {"utci_hora", "utci_hora_quente", "utci_hora_fria"}   # onda 1 (Jifto): °C numa hora
 _UTCI = _UTCI_FAIXAS | _UTCI_HORAS
 _UTCI_LOCAL = {f"{m}_local" for m in _UTCI}       # 5a4: com o vento local do módulo vento
+_SUPERFICIE = {"temp_superficie"}                  # 6b (Jifto): temperatura do chão numa hora
 _RC_CLIM = {"carga_aquecimento", "carga_resfriamento", "carga_termica", "eui", "consumo",
             "balanco_zero", "ppd"}
 _RC_LIVRE = {"conforto_adaptativo", "graus_hora_calor", "graus_hora_frio"}
@@ -68,6 +69,8 @@ class Termico(Modulo):
         "utci_hora_local": Metrica("°C", "min", "como utci_hora, com o vento local (módulo vento, LBM)"),
         "utci_hora_quente_local": Metrica("°C", "min", "como utci_hora_quente, com o vento local"),
         "utci_hora_fria_local": Metrica("°C", "max", "como utci_hora_fria, com o vento local"),
+        "temp_superficie": Metrica("°C", "min", "temperatura média da superfície do chão do entorno na hora "
+                                   "termico.utci_hora (padrão: a mais quente), com o calor guardado nos 7 dias antes"),
         "carga_aquecimento": Metrica("kWh/m²·ano", "min", "carga térmica de aquecimento (ideal, sensível)"),
         "carga_resfriamento": Metrica("kWh/m²·ano", "min", "carga térmica de resfriamento (ideal, sensível)"),
         "carga_termica": Metrica("kWh/m²·ano", "min", "aquecimento + resfriamento"),
@@ -106,14 +109,24 @@ class Termico(Modulo):
         "utci_hora_local": CampoInfo("°C", "utci_hora com o vento local (módulo vento)"),
         "utci_hora_quente_local": CampoInfo("°C", "utci_hora_quente com o vento local"),
         "utci_hora_fria_local": CampoInfo("°C", "utci_hora_fria com o vento local"),
+        "temp_superficie": CampoInfo("°C", "temperatura da superfície do chão do entorno na hora termico.utci_hora"),
     }
 
     def campos(self, cena: CenaLote, cache, nomes: set[str], nivel: str = "padrao"):
         """UTCI por pessoa; o sub-triângulo é desenhado no chão (+ 0,1 m), não na altura da pessoa."""
         cfg = NIVEIS[nivel]
+        r = {}
+        if "temp_superficie" in nomes:
+            nomes = set(nomes) - {"temp_superficie"}
+            t, s = self._superficie(cena, cache, cfg, extras=True)
+            if s is None:
+                z = torch.zeros(0)
+                r["temp_superficie"] = Campo("°C", torch.zeros(0, 3, 3), z, z, z.long(), z.long())
+            else:
+                r["temp_superficie"] = Campo("°C", s[4].double().cpu(), t.double().cpu(), s[2].double().cpu(),
+                                             s[3].long().cpu(), s[5].long().cpu())
         ss = {loc: self._utci_sensores(cena, cache, cfg, extras=True, local=loc, nivel=nivel)
               for loc in {n.endswith("_local") for n in nomes}}
-        r = {}
         for nome in nomes:
             s = ss[nome.endswith("_local")]
             unid = self.campos_info[nome].unidade
@@ -146,6 +159,10 @@ class Termico(Modulo):
             r.update(self._utci(cena, cache, cfg))
         if metricas & _UTCI_LOCAL:
             r.update(self._utci(cena, cache, cfg, local=True, nivel=nivel))
+        if metricas & _SUPERFICIE:
+            t, s = self._superficie(cena, cache, cfg)
+            r["temp_superficie"] = (torch.full((cena.n,), float("nan"), dtype=torch.float64) if s is None
+                                    else media_por_variante(t.double().cpu(), s[3], cena.n, s[2].double()))
         if metricas & (_RC_CLIM | _RC_LIVRE):
             r.update(self._rc(cena, cache, cfg, metricas))
         if metricas & _CONSTR:
@@ -335,6 +352,65 @@ class Termico(Modulo):
                 r = tab[v.acabamento_face.cpu()]          # −1 → último = padrão
             out.append(r[fs.cpu()][s.face.cpu()][cima.cpu()])
         return torch.cat(out) if out else None
+
+    def _pele_chao(self, cena, rotulos_sensores):
+        """(α, ε) por sensor do chão: do acabamento da face (4g4) ou os padrões (α = 1 − ce.RHO_PISO)."""
+        bib = rc._biblioteca() if any(v.acabamento_face is not None for v in cena.variantes) else None
+        alfa, eps = [], []
+        for v, (fs, face) in rotulos_sensores:
+            a = torch.full((v.faces.shape[0],), 1 - ce.RHO_PISO, dtype=torch.float64)
+            e = torch.full((v.faces.shape[0],), superficie.EPS_PADRAO, dtype=torch.float64)
+            if v.acabamento_face is not None and bib is not None:
+                ac = [bib.acabamentos[i] for i in v.acabamentos_face]
+                ta = torch.tensor([1 - float(x.get("rho_solo", 1 - float(x["alfa"]))) for x in ac]
+                                  + [1 - ce.RHO_PISO], dtype=torch.float64)
+                te = torch.tensor([float(x.get("epsilon", superficie.EPS_PADRAO)) for x in ac]
+                                  + [superficie.EPS_PADRAO], dtype=torch.float64)
+                a, e = ta[v.acabamento_face.cpu()], te[v.acabamento_face.cpu()]
+            alfa.append(a[fs.cpu()][face.cpu()])
+            eps.append(e[fs.cpu()][face.cpu()])
+        return torch.cat(alfa), torch.cat(eps)
+
+    def _superficie(self, cena, cache, cfg, extras=False):
+        """((S,) °C da superfície do chão na hora termico.utci_hora, sensores (pontos, normais, áreas, variante
+        [, triângulos, rótulos])); (None, None) sem chão. Ver superficie.py."""
+        pts, nrm, area, var, tri, rot, quem = [], [], [], [], [], [], []
+        for i, v in enumerate(cena.variantes):
+            fs = cena.faces_com(i, "entorno")
+            if fs.numel() == 0:
+                continue
+            s = sensores_de_malha(v.vertices, v.faces[fs], cfg["grade_ext"], DESLOC_EXTERNO)
+            cima = s.normais[:, 2] > 0.5
+            if not bool(cima.any()):
+                continue
+            pts.append(s.pontos[cima])
+            nrm.append(s.normais[cima])
+            area.append(s.areas[cima])
+            var.append(torch.full((int(cima.sum()),), i))
+            quem.append((v, (fs, s.face[cima])))
+            if extras:
+                tri.append(triangulos_de_sensores(v.vertices, v.faces[fs], cfg["grade_ext"], DESLOC_EXTERNO)[cima])
+                rot.append(v.rotulos[fs][s.face][cima])
+        if not pts:
+            return None, None
+        p, n, a, va = torch.cat(pts), torch.cat(nrm), torch.cat(area), torch.cat(var)
+        alfa, eps = self._pele_chao(cena, quem)
+        c = cena.clima
+        sol, _ = SOL_LUZ._clima(cena, cache, 1)
+        ceu = cache.obter(("ceu", 1), lambda: criar_ceu(1))
+        h_alvo = horas_utci(c, getattr(cena, "opcoes", None))["hora"]
+        h0 = max(0, h_alvo - superficie.DIAS_AQUECIMENTO * 24)
+        horas = torch.arange(h0, h_alvo + 1)
+        raios = cena.raios()
+        vis = torch.zeros(p.shape[0], horas.numel(), dtype=torch.bool, device=raios.device)
+        dia = (sol.altitude[horas] > 0).nonzero().flatten()
+        if dia.numel():
+            vis[:, dia.to(raios.device)] = motor_a.visibilidade_sol(raios, p, n, sol.vetores[horas[dia]], variante=va)
+        svf = motor_a.ceu_visivel(raios, p, n, ceu, variante=va)
+        q, l_in, ta, hc = superficie.forcantes(c, sol.altitude, horas, vis, svf, alfa)
+        t = superficie.simular(q, l_in, ta, hc, eps)[:, -1]
+        s = (p, n, a, va) + ((torch.cat(tri), torch.cat(rot)) if extras else ())
+        return t, s
 
     def _utci(self, cena, cache, cfg, local=False, nivel="padrao"):
         n = cena.n
