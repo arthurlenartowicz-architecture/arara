@@ -2160,7 +2160,12 @@ B (1), C (arranjos 0D/1D/2D × 0°/22,5°/45° = 9), D (0°/22,5°/45° = 3; a 0
   H = 225 − 10 = 215 m, L = H/2 = 107,5 m. A malha b/10 equivale a 10,75 m reais por célula. Pontos abaixo
   de 5,375 m são amostrados na primeira camada, com contagem em `z_levantados`.
 - Campo (208 medições) e túnel (264 a 5, 9 e 20 m) ficam em conjuntos distintos na mesma direção. Quatro
-  direções só têm campo. As razões já vêm normalizadas por U a 500 m. O perfil de aproximação termina em
-  400 m e se mantém constante até 500 m (10 m/s, hipótese do interpolador, sem medição nessa altura).
+  direções só têm campo. A nota `escalar` usa apenas os termistores do túnel. Os anemômetros de campo têm
+  nota própria, `escalar_campo`, a única disponível nessas quatro direções.
+- O perfil de entrada também desce 10 m. Descartam-se alturas não positivas antes do ajuste logarítmico.
+  A primeira amostra válida passa a 10 m (4,5 m/s) e a última a 390 m. A referência publicada de 500 m
+  fica a 490 m acima do chão. O interpolador mantém 10 m/s de 390 a 490 m por hipótese.
 - CPU, b/10 reduzido, 16 direções entre 6.693.512 e 8.252.792 células. Interpolação finita nas 472 medições
-  com campo uniforme. A validação física depende de uma rodada de simulação.
+  com campo uniforme. Em Shinjuku, b/10 serve apenas para testar a montagem e o pós-processamento.
+  Ruas estreitas e edifícios baixos podem desaparecer nessa malha, e a primeira camada abrange boa parte
+  dos pontos de pedestre. Para validar a física, usar b/16 ou mais fina e conferir a sensibilidade à malha.

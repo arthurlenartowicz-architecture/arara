@@ -17,7 +17,7 @@ Cada combinação de caso, arranjo e direção do vento vira um `aij.CasoAIJ` co
   (|P − O| ≤ 25 % ou ≤ 0,08). O termistor mede a velocidade escalar média, que inclui a turbulência: |ū| tende a
   ficar abaixo dele nas esteiras [limitação conhecida; ver 5-vento-ia.md].
 - F (Shinjuku): uma geometria por direção, com campo e todos os planos de túnel disponíveis. O perfil medido
-  termina em 400 m. Como em Tunel.perfil, mantém-se U = 10 m/s até a referência de 500 m [hipótese].
+  termina em 390 m acima do chão. Tunel.perfil mantém U = 10 m/s até a referência de 490 m [hipótese].
 """
 from __future__ import annotations
 
@@ -36,6 +36,7 @@ from arara.caminhos import RESULTADOS
 from arara.modulos.vento import aij
 
 PASTA = aij.PASTA
+_ELEVACAO_F = 10.0
 SIGMA_V, SIGMA_W = 0.75, 0.5          # σv/σu, σw/σu onde a tabela não tem [hipótese, ver o topo]
 
 # por caso: altura de referência H (m, no sistema dos dados), arquivo de geometria por arranjo, altura da
@@ -46,14 +47,13 @@ CASOS_LIMPOS = {
     "D": {"H": 0.25},
     "E": {"H": 60.0, "z_ref": 15.9, "s_normalizado": True, "arranjos": {"ac": "geometry_ac_3dm.stl",
                                                                           "bc": "geometry_bc_3dm.stl"}},
-    "F": {"H": 215.0, "z_ref": 500.0, "s_normalizado": True},  # topo do STL (225 m) menos a elevação
+    "F": {"H": 225.0 - _ELEVACAO_F, "z_ref": 500.0 - _ELEVACAO_F, "s_normalizado": True},
 }
 
 # Eddy3D, CC BY 4.0. Origem e integridade em testes/referencias/aij/eddy3d/LEIAME.md.
 _URL_F = ("https://raw.githubusercontent.com/Eddy3D-Dev/AIJ-Data-Validation/"
           "c5f33b5bdb7da5000f20af3c481603b5149224b5/clean/cases/F/geometry.stl")
 _SHA_F = "743d5d159178c5e36a0c7d98d7c5a429375ba655ea727cddc2a37a2424178795"
-_ELEVACAO_F = 10.0
 
 
 def _arquivo_f() -> Path:
@@ -152,7 +152,12 @@ def _regioes_caixa(xmin, xmax, ymin, ymax, h):
 def _tabela(letra: str, L: float) -> dict[str, np.ndarray]:
     """Perfil de entrada como o CSV do A: z_b (em L), U, su, sv, sw (m/s)."""
     r = _ler_csv(PASTA / f"caso_{letra.lower()}" / "limpo" / "approach_flow.csv")
+    if letra == "F":
+        # Mesmo chão do STL e das sondas. A lei log só admite alturas positivas.
+        r = [d for d in r if _num(d["z"]) > _ELEVACAO_F]
     z = np.array([_num(d["z"]) for d in r])
+    if letra == "F":
+        z -= _ELEVACAO_F
     U = np.array([_num(d["U"]) for d in r])
     uu, vv, ww, k = (np.array([_num(d[c]) for d in r]) for c in ("uu", "vv", "ww", "k"))
     su = np.where(np.isfinite(uu), np.sqrt(np.abs(uu)),
@@ -233,20 +238,22 @@ def _montar(letra: str, arranjo: str, wd: str, nome: str) -> aij.CasoAIJ:
     simetrico = (letra != "F" and wd in ("0", "0.0") and np.allclose(np.sort(v_L[:, 1]), np.sort(-v_L[:, 1]), atol=1e-6))
     vetoriais = [k for k, c in conjuntos.items() if "U" in c]
     escalares = [k for k, c in conjuntos.items() if "S" in c]
+    campo = [k for k, ls in grupos.items() if ls[0]["campaign"] == "field"]
+    tunel = [k for k in escalares if k not in campo]
     return aij.CasoAIJ(
         nome=nome, descricao=f"AIJ caso {letra}, arranjo {arranjo}, direção {wd}° (dados limpos)",
         geometria=lambda b, v=v_L, f=faces: (v * b, f), entrada=lambda b, t=tab: _entrada(t, b),
         conjuntos={k: "" for k in conjuntos}, arquivo_entrada="", u_h_tunel=u_ref, z_ref_b=z_ref_b,
         verticais=tuple(k for k in vetoriais if len(set(np.round(conjuntos[k]["z_b"], 6))) > 1
                         and len(set(np.round(conjuntos[k]["y_b"], 6))) == 1),
-        pedestre=(escalares or vetoriais)[0], simetria_y=simetrico, caixa_b=caixa,
+        pedestre=(tunel or vetoriais or campo)[0], simetria_y=simetrico, caixa_b=caixa,
         regioes=_regioes_caixa(vmin[0], vmax[0], vmin[1], vmax[1], vmax[2]),
         pasta=PASTA / f"caso_{letra.lower()}" / "limpo",
         leitor_pontos=lambda cs=conjuntos: {k: dict(c) for k, c in cs.items()},
         leitor_tabela=lambda t=tab: dict(t), s_normalizado=cfg.get("s_normalizado", False),
         altura_dominio_b=2.0 if float(v_L[:, 2].max()) > 2.0 + 1e-6 else None,
         info={"letra": letra, "arranjo": arranjo, "direcao_graus": float(wd), "flow_dir": (fx, fy), "L_m": L,
-              "H_m": H, "escalares": escalares, "vetoriais": vetoriais})
+              "H_m": H, "escalares": escalares, "vetoriais": vetoriais, "campo": campo})
 
 
 def _combinacoes(letra):

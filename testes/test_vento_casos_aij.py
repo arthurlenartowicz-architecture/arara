@@ -183,7 +183,13 @@ def test_f_shinjuku_dados_e_escala():
     v, _ = c.geometria(L)
     np.testing.assert_allclose([v[:, 2].min(), v[:, 2].max()], [0, 215])
     assert np.ptp(v[:, 1]) == pytest.approx(1450)
-    assert c.z_ref_b * L == pytest.approx(500) and c.u_h_tunel == pytest.approx(10)
+    assert c.z_ref_b * L == pytest.approx(490) and c.u_h_tunel == pytest.approx(10)
+    e = c.entrada(L)
+    assert len(e["z"]) == 17 and np.all(e["z"] > 0)
+    np.testing.assert_allclose(e["z"][[0, -1]], [10, 390])
+    np.testing.assert_allclose(e["U"][[0, -1]], [4.5, 10])
+    assert e["su"][0] == pytest.approx(1.06) and np.isfinite(e["uw"]).all()
+    assert c.pedestre == "thermistor"
     p = c.pontos()["cup_anemometer"]
     np.testing.assert_allclose([p[k][0] * L for k in ("x_b", "y_b", "z_b")], [-364.1, 268.6, 9])
     assert p["S"][0] == pytest.approx(0.23)
@@ -214,6 +220,19 @@ def test_f_cabe_e_interpola_em_b10_reduzido(na_cpu, graus):
     for inst, p in c.pontos().items():
         np.testing.assert_array_equal(pontos[inst]["ref_s"], p["S"])
         np.testing.assert_allclose(pontos[inst]["total"][0], 1.0)
-    nota = tunel_warp.notas(pontos, caso=c)["escalar"]
-    assert nota["n"] == sum(len(p["S"]) for p in c.pontos().values())
-    assert np.isfinite(nota["vies"])
+    notas = tunel_warp.notas(pontos, caso=c)
+    assert notas["escalar_campo"]["n"] == 13 and np.isfinite(notas["escalar_campo"]["vies"])
+    if graus in (90, 112.5, 247.5, 270):
+        assert set(notas) == {"escalar_campo"}
+    else:
+        assert notas["escalar"]["n"] == sum(len(p["S"]) for k, p in c.pontos().items() if k.startswith("thermistor"))
+        assert np.isfinite(notas["escalar"]["vies"])
+
+
+def test_f_campo_nao_altera_nota_do_tunel():
+    c = aij.caso("F-0")
+    pontos = {"cup_anemometer": {"ref_s": [1.0], "total": [[0], [0], [0]]},
+              "thermistor": {"ref_s": [1.0], "total": [[1], [0], [0]]}}
+    notas = tunel_warp.notas(pontos, caso=c)
+    assert notas["escalar"]["acerto"] == 1.0
+    assert notas["escalar_campo"]["acerto"] == 0.0
