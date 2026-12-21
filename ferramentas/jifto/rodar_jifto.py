@@ -56,6 +56,8 @@ CASOS = [
 # esses casos, cada um nas resoluções de RESOLUCOES_CASOS_AIJ (rel16 = a b/16 do Arara na mesma escala).
 SO_CASOS_AIJ = True
 RESOLUCOES_CASOS_AIJ = ["rel16", "rel10"]
+FILTRO_CASOS_AIJ = None      # ex.: ["D-0", "E-ac-225"]: só esses (None = todos os JSON da pasta)
+PASTA_RODADA = None          # ex.: r"...\resultados\jifto\20261221-1240": refaz os casos dentro dessa rodada
 VENTO_ENTRADA = 5.0          # m/s (o resultado é normalizado; o valor só muda a escala)
 MEDIA_DA_RAPIDEZ = False     # wind.toggle.average (ver _montar_aij)
 SUAVIZACAO_VENTO = 0         # % (o padrão do Jifto é 25: média espacial só para a imagem ficar limpa)
@@ -75,7 +77,7 @@ def casos_aij_extra():
     fila = []
     if os.path.isdir(pasta):
         for arq in sorted(os.listdir(pasta)):
-            if not arq.endswith(".json"):
+            if not arq.endswith(".json") or (FILTRO_CASOS_AIJ and arq[:-5] not in FILTRO_CASOS_AIJ):
                 continue
             with open(os.path.join(pasta, arq), encoding="utf-8") as f:
                 res = json.load(f)["resolucoes"]
@@ -370,7 +372,15 @@ class Rodada:
             return True
         r = json.loads(self.tarefa.Result)
         if r.get("ok") is False:
-            raise RuntimeError("exportar: %s" % r.get("error"))
+            erro = str(r.get("error"))
+            # o Jifto ainda publicando o job anterior ("Wait for ... to finish before exporting"): tenta de novo
+            if "finish before exporting" in erro and getattr(self, "tentativas_exp", 0) < 30:
+                self.tentativas_exp = getattr(self, "tentativas_exp", 0) + 1
+                time.sleep(2.0)
+                self.tarefa = self.j.acao_async("export.results", path=self.csv_jifto, format="csv")
+                return True
+            raise RuntimeError("exportar: %s" % erro)
+        self.tentativas_exp = 0
         self.job_exp = r.get("job_id")
         self.fase = "exportando_job"
         return True
@@ -472,6 +482,9 @@ class Rodada:
             d = json.load(f)
         ids = self.m.criar([(v, f_, rot) for v, f_, rot in d["malhas"]])
         self.ids += [i for lista in ids.values() for i in lista]
+        # a resolução ANTES do domínio: o Jifto confere a memória ao trocar o domínio, com a resolução que estiver
+        # valendo (a do caso anterior: um domínio grande com a célula pequena do caso anterior não cabe)
+        self.j.ajustar([("wind.toggle.uniform-adaptive", p["adaptativa"]), ("wind.slider.resolution", p["resolucao"])])
         self._dominio(*d["dominio"])
         opcoes = self.j.ajustar([
             ("wind.toggle.velocity-speedup", False), ("wind.toggle.direction-comfort", False),
@@ -600,4 +613,4 @@ def iniciar(lista=None, pasta=None, intervalo=INTERVALO):
 
 
 if __name__ == "__main__":
-    iniciar()
+    iniciar(pasta=PASTA_RODADA)
