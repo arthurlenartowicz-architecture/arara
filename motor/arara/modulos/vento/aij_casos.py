@@ -171,8 +171,10 @@ def _montar(letra: str, arranjo: str, wd: str, nome: str) -> aij.CasoAIJ:
             Ur, Vr = _girar_xy(U, np.array([_num(d["V"]) for d in ls]), fx, fy)
             c.update(U=Ur, V=Vr, W=np.array([_num(d["W"]) for d in ls]))
         else:
-            col = "Vs" if all(d["Vs"] for d in ls) else "velocity_ratio"
+            col = "Vs" if any(d["Vs"] for d in ls) else "velocity_ratio"
             c["S"] = np.array([_num(d[col]) for d in ls])
+            ok = np.isfinite(c["S"])           # pontos sem medição (no D, os 12 dentro da planta da torre) saem
+            c = {k: v[ok] for k, v in c.items()}
         conjuntos[inst] = c
     tab = _tabela(letra, L)
     z_ref_b = cfg.get("z_ref", H) / L
@@ -197,6 +199,7 @@ def _montar(letra: str, arranjo: str, wd: str, nome: str) -> aij.CasoAIJ:
         leitor_pontos=lambda cs=conjuntos: {k: dict(c) for k, c in cs.items()},
         leitor_tabela=lambda t=tab: dict(t), s_normalizado=cfg.get("s_normalizado", False),
         altura_dominio_b=2.0 if float(v_L[:, 2].max()) > 2.0 + 1e-6 else None,
+        face_sotavento_b=float(vmax[0]) if letra == "B" else None,
         info={"letra": letra, "arranjo": arranjo, "direcao_graus": float(wd), "flow_dir": (fx, fy), "L_m": L,
               "H_m": H, "escalares": escalares, "vetoriais": vetoriais})
 

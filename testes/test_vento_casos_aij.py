@@ -139,10 +139,10 @@ def test_notas_escalares_e_mistas(na_cpu):
     u[..., 0] = float(t.perfil(c.z_ref_b * aij.B_PADRAO))
     r = tunel_warp.pos_predio(t, {"total": u}, cx, c)
     th = r["pontos"]["thermistor"]
-    assert "ref_s" in th and "ref" not in th and th["z_levantados"] == 78     # 0,02H < ½ passo em b/10
+    assert "ref_s" in th and "ref" not in th and th["z_levantados"] == 66     # 0,02H < ½ passo em b/10
     np.testing.assert_allclose(np.linalg.norm(th["total"], axis=0), 1.0, atol=1e-9)
     n = tunel_warp.notas(r["pontos"], "total", c)
-    assert set(n) == {"antigo", "gousseau", "vdi", "escalar"} and n["escalar"]["n"] == 78
+    assert set(n) == {"antigo", "gousseau", "vdi", "escalar"} and n["escalar"]["n"] == 66
 
 
 @pytest.mark.parametrize("nome", ["C-2D-45", "E-ac-112.5"])
@@ -153,3 +153,40 @@ def test_casos_grandes_cabem_e_pontos_no_ar(na_cpu, nome):
     for p in c.pontos().values():
         x = tunel_warp.xyz_pontos(p, t.passo)
         assert (aij.em_ar(t, x).mean()) > 0.8                     # a maioria com o estêncil todo no ar
+
+
+def test_termistor_do_d_sem_os_pontos_sem_medicao():
+    """No D, 12 dos 78 termistores ficam dentro da planta da torre e não têm Vs: saem (antes o leitor caía na coluna
+    velocity_ratio, vazia no D, e todas as referências viravam NaN; rodada de 20/12)."""
+    for nome in ("D-0", "D-22.5", "D-45"):
+        p = aij.caso(nome).pontos()["thermistor"]
+        assert len(p["S"]) == 66 and np.isfinite(p["S"]).all()
+        assert len(p["x_b"]) == len(p["id"]) == 66
+
+
+def test_recolamento_do_b_conta_da_face_do_prediozinho():
+    """B: a lâmina tem 0,25 L de espessura para cada lado; X_w mede da face de sotavento (x = 0,25), não de 0,5."""
+    assert aij.caso("B").face_sotavento_b == pytest.approx(0.25)
+    assert aij.caso("D-0").face_sotavento_b is None and aij.CASO_A.face_sotavento_b == 0.5
+    x = np.linspace(0, 3, 301)
+    u = np.where(x < 1.25, -0.1, 0.1)
+    assert tunel_warp.recolamento(x, u, 0.25) == pytest.approx(1.0, abs=0.02)
+    assert np.isnan(tunel_warp.recolamento(x, u, None))
+
+
+def test_velocidade_escalar_com_a_turbulencia(na_cpu):
+    """Com os momentos (u_i²), os termistores também comparam √(|ū|² + 2k): campo ū = (U_H, 0, 0) e u² = ū² + σ²
+    com σ² = 0,08·U_H² em cada componente dá k = 0,12·U_H² e Vs/U_H = √1,24."""
+    c = aij.caso("D-0")
+    t = tunel_warp.tunel_aij(predio=True, passo=1.0, caso=c)
+    cx = tunel_warp.caixa_medias(t, c)
+    i0, i1, j0, j1, k1 = cx
+    uh = float(t.perfil(c.z_ref_b * aij.B_PADRAO))
+    u = torch.zeros((k1, j1 - j0, i1 - i0, 3))
+    u[..., 0] = uh
+    u2 = u * u + 0.08 * uh * uh
+    r = tunel_warp.pos_predio(t, {"total": u}, cx, c, u2=u2)
+    th = r["pontos"]["thermistor"]
+    np.testing.assert_allclose(th["total_vs"], np.sqrt(1.24), rtol=1e-6)
+    n = tunel_warp.notas(r["pontos"], "total", c)["escalar"]
+    assert {"acerto_vs", "vies_vs", "R_vs"} <= set(n)
