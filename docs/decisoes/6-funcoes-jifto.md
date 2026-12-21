@@ -82,3 +82,33 @@ referência mais tarde).
   condução 1D até 2 m. Aquecimento de 7 dias antes da hora; o chão começa na média do ar desses dias. Material
   padrão: concreto/solo compactado (k 1,3, ρc 1,9 MJ/m³K, α 0,75, ε 0,9); α e ε do acabamento (4g4) quando houver
   (a biblioteca ainda não tem k e ρc dos acabamentos).
+
+## Rodada 2 Arara × Jifto (21/12/2026)
+Jifto 1.6.5, `resultados/jifto/20261221-1419` (19 casos; iluminância, UTCI e chão refeitos com `REFAZER`); Arara na
+RTX 5070, commit 170a9fc+. Média Jifto × Arara, erro médio absoluto (EMA) e correlação ponto a ponto:
+
+| Função | Jifto × Arara | EMA | Correlação |
+| --- | --- | --- | --- |
+| VSC (fachadas, janela) | 39,6 × 39,8 % (A); 32,0 × 31,6 % (B) | 0,2–1,1 pp | 0,95 |
+| Iluminância, CIE encoberto 10 klx | 465 × 476 lux (A); 287 × 317 (B) | 78–94 lux | 0,98–0,99 |
+| Iluminância, EPW 21/03 12h | 2404 × 2584 lux | 859 lux | 0,94 |
+| Horas de sol no verão | 1165 × 1164 h (cobertura) | 0–26 h | 0,90–0,96 |
+| Radiação anual, céu limpo | cobertura +4 %, fachadas −6 a −7 % (Arara) | 31–107 kWh/m² | 0,80–0,91 |
+| Plantio 21/12 | mesma classe 98–100 % | – | – |
+| Temperatura do chão 15/01 15h | 32,5 × 33,1 °C | 1,8 °C | 0,49 |
+| UTCI hora mais quente (09/12 12h) | 37,4 × 38,4 °C | 1,2 °C | 0,51 |
+| UTCI 15/01 15h | 23,1 × 23,6 °C | 1,7 °C | ~0 |
+| NEN 8100 | mesma classe 93 % | – | – |
+| Alvo visível do chão | 20,6 × 20,3 %; mesma resposta 99 % | 0,5 pp | 0,98 |
+| LDDC | mesma classe 29 % (Arara mais calmo) | – | – |
+
+Diferenças explicadas (não são erro do Arara):
+- **Horas de sol num dia:** o Jifto conta instantes nas horas cheias, o Arara as horas do EPW com o sol no meio da hora.
+  Curitiba 21/06: 10 × 11 instantes, dia real 10,4 h. No período inteiro os dois empatam.
+- **LDDC:** o Jifto parece aplicar o vento do EPW (10 m) como vento do pedestre; o Arara leva a 1,5 m (K ~0,5).
+  Com o EPW de Curitiba, P(V10 > 2,5) = 36 %, P(0,5·V10 > 2,5) = 2,6 %: isso basta para 1–2 classes de diferença.
+- **UTCI 15/01:** a variação no Jifto vem do vento local (CFD); o `termico.utci_hora` do Arara usa o vento do EPW
+  igual em todo lugar (o par justo seria `utci_hora_local`, com o LBM).
+- Cuidados com a API do Jifto 1.6.5: `jifto_run` sem kind roda o padrão (daylight = vsc); a iluminância é
+  `interior_illuminance` e a temperatura de superfície `surface_temperature`; as classes no CSV começam em 0; o
+  microclima usa o slider do vento (padrão 5 m/s), não o EPW, e o script agora põe o vento da hora.
