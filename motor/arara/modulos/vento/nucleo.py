@@ -815,13 +815,16 @@ class Simulacao:
     def __init__(self, forma, nu: float, solido=None, contornos: Contornos | None = None, cs: float = 0.10,
                  forca=(0.0, 0.0, 0.0), esponja=None, dispositivo: str = "cuda:0",
                  mistura: float | None = None, sem_eco: float = 0.0, sgs: str = "smagorinsky",
-                 cw: float = 0.325, fachada: bool | str = False, cs_quina: float | None = None):
+                 cw: float = 0.325, fachada: bool | str = False, cs_quina: float | None = None,
+                 mistura_ate: float | None = None):
         """`mistura`: λ (células) do comprimento de mistura de Blackadar junto ao chão,
         l(z) = max(C_s, κ(z + z₀)/(1 + κ(z + z₀)/λ)), z₀ do chão log (0 nos outros); None = Smagorinsky
         puro (5-vento-ia.md, 5a3 e diagnóstico rápido × padrão). `sem_eco` > 0: entrada sem eco
         (ver `_colidir`), com ε = sem_eco por passo no filtro de ρ_ref. `cs_quina`: C_s do Smagorinsky nas
         células de borda junto só ao prédio (faces, quinas e beirais; com WALE, o piso de estabilidade delas);
         None = o mesmo `cs` (como até 2026-12-17). Frente das quinas, 5-vento-ia.md.
+        `mistura_ate` (células, com `mistura`): o comprimento de mistura só vale até essa altura e cai linear até o
+        C_s no dobro dela (camada junto ao chão mal resolvida; o resto segue LES). None = em toda a altura.
         `fachada`: lei de parede nos prédios: False (bounce-back) | True ou "plana" (só onde os 9 vizinhos do lado da
         parede são sólido) | "toda" (todas as faces, com beirais, quinas e a fileira do chão; frente das ruas
         estreitas, 5-vento-ia.md)."""
@@ -906,6 +909,9 @@ class Simulacao:
             z0c = float(c.z0) if c.chao == "log" else 0.0
             kz = KAPPA * (np.arange(nz) - 0.5 + z0c)
             l2 = np.maximum(l2, (kz / (1.0 + kz / mistura)) ** 2)
+            if mistura_ate is not None:
+                peso = np.clip(2.0 - (np.arange(nz) - 0.5) / float(mistura_ate), 0.0, 1.0)
+                l2 = (cs + peso * (np.sqrt(l2) - cs)) ** 2
             l2[0] = cs * cs
         self.cs2c_z = wp.array((18.0 * math.sqrt(2.0) * l2).astype(np.float32), device=self.disp)
         self.g = wp.vec3(*(float(v) for v in forca))

@@ -2180,3 +2180,18 @@ B (1), C (arranjos 0D/1D/2D × 0°/22,5°/45° = 9), D (0°/22,5°/45° = 3; a 0
 - **Rodadas (fixado antes de rodar; b/10, domínio reduzido, 6 passagens, semente 0):** D-0 e C-0D-0 com
   `--fachada-toda` (rótulo `_ft`). Confirma se |ū| médio nos termistores do D-0 subir de 0,12 para ≥ 0,25. Só vira padrão
   se, além disso, o C-0D-0 não cair mais de 5 pontos (76%) e o caso A mantiver as notas dentro do ruído.
+- **D-0 com `--fachada-toda` (b/10, GPU, 580ba5a):** |ū| nos termistores 0,124 → 0,157 (medido 0,400), R 0,37 → 0,78,
+  acerto 12% → 6%. Não passa no critério (≥ 0,25): as paredes distorciam o padrão, mas não são o freio principal.
+- **Por camada** (`ferramentas/diagnosticar_ruas_aij.py`): do 2º quarto do bairro em diante, U médio nas ruas ~0 a 0,1
+  (k = 1 e 2) contra 0,4–0,55 logo acima dos telhados (k = 4); σu 0,03–0,07 e σw 0,02–0,03 dentro das ruas. O vento
+  acima do bairro está certo e não desce. ν_t/(U_H·Δ) no topo das quadras 0,002–0,004; a conta l²|∂U/∂z| com l = κz
+  daria ~5–10× mais. Leitura [hipótese]: com 2 a 3 células a LES não resolve os turbilhões que trocam ar com a rua, e o
+  Smagorinsky (C_s 0,10) não os substitui: falta mistura, não sobra dissipação (o contrário do relatório do Gemini).
+- **Bairro periódico na CPU (quadra de 2 células, lei em tudo; |ū|/U_topo a 0,2 h, rua ao longo / transversal):** C_s
+  0,05 a 0,4 não muda nada de útil (0,02–0,05); κz em toda a altura 0,14/0,09; κz só até 5 células 0,16/0,08; até 3
+  células 0,06/0,04; até 2, nada. A quadra de 4 células dá 0,11/0,07 (não é gabarito).
+- **Código (opcional):** `mistura_ate`, `tunel_warp.MISTURA_CHAO`, `--mistura-chao CELULAS`: comprimento de mistura κ(z + z0)
+  até essa altura, caindo ao C_s no dobro dela; o resto do túnel segue LES.
+- **Próximas rodadas (fixado antes de rodar; D-0 b/10, 6 passagens, com `--fachada-toda`):** `--mistura-chao 5` (_ftm5),
+  `--mistura-chao 3` (_ftm3) e `--cs 0.05` (_ftc05, a hipótese contrária). Mesmo critério de antes; a que passar vai ao
+  C-0D-0 e ao A.

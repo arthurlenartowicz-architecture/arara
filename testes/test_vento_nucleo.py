@@ -516,6 +516,18 @@ def test_fachada_toda_igual_a_plana_sem_quinas():
     assert r[0].max() > 0.03 and np.allclose(r[0], r[1], atol=1e-6)
 
 
+def test_mistura_so_junto_ao_chao():
+    """`mistura_ate`: κ(z + z0) até essa altura, C_s a partir do dobro dela; sem ele, em toda a altura."""
+    c = Contornos(chao="log", z0=0.01, u_estrela_ref=0.003)
+    z = np.arange(24) - 0.5
+    l = {ate: np.sqrt(Simulacao((4, 4, 24), 1e-4, contornos=c, cs=0.1, mistura=np.inf, mistura_ate=ate,
+                                dispositivo=_disp()).cs2c_z.numpy() / (18 * np.sqrt(2))) for ate in (None, 4.0)}
+    kz = np.maximum(0.1, 0.41 * (z + 0.01))
+    assert np.allclose(l[None][1:], kz[1:], rtol=1e-5)
+    assert np.allclose(l[4.0][1:5], kz[1:5], rtol=1e-5) and np.allclose(l[4.0][9:], 0.1, rtol=1e-5)
+    assert 0.1 < l[4.0][7] < kz[7]
+
+
 def test_zona_congelada_impulso_exato():
     """Zona congelada (G só em x_c ± 3σ, um d por coluna) com o mesmo d em todas as colunas: a quantidade de
     movimento injetada é a mesma da zona comum (5-vento-ia.md, "turbulência de entrada")."""

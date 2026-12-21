@@ -75,6 +75,8 @@ if __name__ == "__main__":
     ap.add_argument("--sem-fachada", action="store_true", help="bounce-back puro nas fachadas (como até a v3)")
     ap.add_argument("--fachada-toda", action="store_true",
                     help="lei de parede em todas as faces: beirais, quinas e a fileira do chão também (ruas estreitas)")
+    ap.add_argument("--mistura-chao", type=float, default=None, metavar="CELULAS",
+                    help="comprimento de mistura κz só até esta altura (células), caindo ao C_s no dobro dela")
     ap.add_argument("--escala-entrada", type=float, default=None, help="fator das escalas integrais da entrada (0.56 = semelhança com o protótipo 1:400)")
     ap.add_argument("--sgs", choices=["smagorinsky", "wale"], default=None, help="modelo de submalha do túnel")
     ap.add_argument("--filtro-entrada", choices=["gauss", "vk"], default=None,
@@ -123,6 +125,10 @@ if __name__ == "__main__":
         tunel_warp.CS_QUINA = a.cs_quina
     if a.amostra_chao is not None:
         tunel_warp.AMOSTRA_CHAO = a.amostra_chao
+    if a.mistura_chao is not None:
+        if a.sgs == "wale":
+            ap.error("--mistura-chao não combina com --sgs wale")
+        tunel_warp.MISTURA_CHAO = a.mistura_chao
     if a.margens is not None:
         dominio.MARGENS.update(zip(("antes", "depois", "lados", "altura"), a.margens))
     etapa = a.etapa
