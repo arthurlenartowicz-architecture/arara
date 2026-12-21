@@ -35,8 +35,8 @@ sys.path.insert(0, AQUI)
 import casos  # noqa: E402
 
 # ------------------------------------------------------------------ o que rodar
-# Comente as linhas que não quiser.
-CASOS = [
+# Rodada 1 (18/12): AIJ, horas de sol e radiação do ano, DF, DA, UTCI.
+CASOS_RODADA1 = [
     ("aij_r1.0_uniforme", "aij", {"resolucao": 1.0, "adaptativa": False}),
     ("aij_r0.625_uniforme", "aij", {"resolucao": 0.625, "adaptativa": False}),
     ("aij_r0.625_adaptativa", "aij", {"resolucao": 0.625, "adaptativa": True}),
@@ -52,6 +52,10 @@ CASOS = [
     ("sala_B_da", "sala_B", {"tipo": "da"}),
     ("sala_B_utci", "sala_B", {"tipo": "utci"}),
 ]
+# Rodada 2 (21/12): as funções da onda 1 (etapa 6a), definidas em casos.ONDA1 (as mesmas do rodar_arara.py)
+CASOS_ONDA1 = [(casos.nome_onda1(v, c), v, dict(casos.ONDA1[c]["jifto"])) for v, c in casos.CASOS_ONDA1]
+# O que roda: troque por CASOS_RODADA1 (ou some as duas listas) para refazer a rodada 1.
+CASOS = CASOS_ONDA1
 VENTO_ENTRADA = 5.0          # m/s (o resultado é normalizado; o valor só muda a escala)
 MEDIA_DA_RAPIDEZ = False     # wind.toggle.average (ver _montar_aij)
 SUAVIZACAO_VENTO = 0         # % (o padrão do Jifto é 25: média espacial só para a imagem ficar limpa)
@@ -306,7 +310,8 @@ class Rodada:
         modulo, tipo, opcoes = (self._montar_aij(p) if caso == "aij" else self._montar_sala(caso, p))
         self.atual.update({"modulo": modulo, "tipo": tipo, "opcoes": opcoes, "rotulos_por_receptor": self.m.rotulos})
         self.t0 = time.time()
-        r = self.j("jifto_run", module=modulo, kind=tipo)
+        # sem tipo: o Jifto roda a análise que as opções escolheram (ex.: iluminância no lugar do DF)
+        r = self.j("jifto_run", module=modulo, kind=tipo) if tipo else self.j("jifto_run", module=modulo)
         self.job = r["job_id"]
         self.fase = "rodando"
         return True
@@ -479,13 +484,69 @@ class Rodada:
             opcoes = self.j.ajustar(pares)
             opcoes.update(self.j.ler(["daylight.advanced.ground-reflectance"]))
             return "daylight", ("df" if tipo == "df" else "sda"), opcoes
+        if tipo == "vsc":
+            # VSC nas fachadas (BRE 209: só o céu CIE encoberto); o resto faz sombra
+            self.j.acao("daylight.selection.facade-analysis.add", objects=ids["fachada"])
+            self.j.acao("daylight.selection.context.add",
+                        objects=ids["cobertura"] + ids["piso"] + ids["entorno"] + contexto)
+            opcoes = self.j.ajustar([("daylight.scope", 0), ("daylight.facade.metric", 0),
+                                     ("daylight.advanced.resolution", casos.GRADE_EXTERNA),
+                                     ("daylight.advanced.vsc-direction-count", 4096),
+                                     ("daylight.advanced.sides", False)])
+            return "daylight", "vsc", opcoes
+        if tipo == "iluminancia":
+            plano = self.m.criar([casos.plano_trabalho()])["plano"]
+            self.ids += plano
+            self.j.acao("daylight.selection.interior-analysis.add", objects=plano)
+            self.j.acao("daylight.selection.context.add", objects=envoltoria + ids["entorno"] + contexto)
+            pares = [("daylight.scope", 1), ("daylight.interior.metric", 2),
+                     ("daylight.advanced.resolution", casos.GRADE_INTERNA),
+                     ("daylight.slider.interior-samples", 16384), ("daylight.settings.bounces", 12)]
+            if p["ceu"] == "cie":   # o mesmo céu do DF, 10 klx na horizontal, sem sol
+                pares += [("daylight.settings.illuminance-sky", 16), ("daylight.settings.illuminance-brightness", 0),
+                          ("daylight.settings.illuminance-diffuse", casos.E_HORIZ_CIE),
+                          ("daylight.settings.illuminance-direct-sun", False)]
+            else:                   # a hora do EPW (Perez + sol), sol no meio da hora
+                mes, dia, hora = p["data"]
+                pares += [("daylight.settings.illuminance-sky", 0), ("daylight.settings.illuminance-sun", 0),
+                          ("daylight.settings.illuminance-month", mes), ("daylight.settings.illuminance-day", dia),
+                          ("daylight.settings.illuminance-hour", hora)]
+            opcoes = self.j.ajustar(pares)
+            opcoes.update(self.j.ler(["daylight.advanced.ground-reflectance"]))
+            return "daylight", None, opcoes
+        if tipo in ("sol_dia", "sol_periodo", "energia"):
+            self.j.acao("sunlight.geometry.analysis-meshes.add", objects=ids["fachada"] + ids["cobertura"] + ids["entorno"])
+            if contexto:
+                self.j.acao("sunlight.geometry.context-meshes.add", objects=contexto)
+            pares = [("sunlight.mode.shadow-study", False), ("sunlight.mode.analysis", True),
+                     ("sunlight.mode.day-season", tipo != "sol_dia"), ("sunlight.mode.energy", tipo == "energia"),
+                     ("sunlight.datetime.hours", 0), ("sunlight.settings.end-hour", 23),
+                     ("sunlight.appearance.sky-condition", 0),   # Sunny: horas geométricas / céu limpo
+                     ("sunlight.advanced.resolution", casos.GRADE_EXTERNA),
+                     ("sunlight.advanced.temporal-resolution", 60), ("sunlight.advanced.sides", False)]
+            if tipo == "sol_dia":
+                pares += [("sunlight.datetime.month", p["data"][0]), ("sunlight.datetime.day", p["data"][1])]
+                kind = "sun_hours"
+            else:
+                (m0, d0), (m1, d1) = ((int(x) for x in t.split("-")) for t in p.get("periodo", ("01-01", "12-31")))
+                pares += [("sunlight.datetime.start-month", m0), ("sunlight.datetime.start-day", d0),
+                          ("sunlight.datetime.end-month", m1), ("sunlight.datetime.end-day", d1)]
+                kind = "season_energy" if tipo == "energia" else "season"
+            opcoes = self.j.ajustar(pares)
+            return "sunlight", kind, opcoes
         if tipo == "utci":
             self._dominio(*DOMINIO_UTCI)
-            pares = [("microclimate.settings.design-year", UTCI_ANO), ("microclimate.dropdown.sky", 3),
-                     ("microclimate.slider.month", UTCI_DATA["mes"]), ("microclimate.slider.day", UTCI_DATA["dia"]),
-                     ("microclimate.slider.hour", UTCI_DATA["hora"])]
+            mes, dia, hora = p.get("data") or (UTCI_DATA["mes"], UTCI_DATA["dia"], UTCI_DATA["hora"])
+            pares = [("microclimate.settings.design-year", UTCI_ANO), ("microclimate.dropdown.sky", 3)]
+            if not p.get("quente"):
+                pares += [("microclimate.slider.month", mes), ("microclimate.slider.day", dia),
+                          ("microclimate.slider.hour", hora)]
             self.j.ajustar(pares)
             opcoes = self.j.ajustar(pares)   # 2ª vez: a 1ª pode cair antes de o microclima ligar (o céu voltava a Sunny)
+            if p.get("quente"):   # a hora do maior UTCI do ano, escolhida pelo Jifto; a data é lida de volta abaixo
+                self.j.acao("microclimate.button-row.date.hottest")
+            opcoes.update(self.j.ler(["microclimate.slider.month", "microclimate.slider.day",
+                                      "microclimate.slider.hour"]))
             try:
                 self.j.acao("microclimate.slider.resolution", value=1.0)
             except ErroJifto as e:

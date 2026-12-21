@@ -163,3 +163,51 @@ def local_do_epw():
 
 
 CASOS_SALA = {"sala_A": False, "sala_B": True}
+
+
+# ------------------------------------------------------------------ rodada 2: onda 1 (etapa 6a)
+def hora_do_ano(mes: int, dia: int, hora: int) -> int:
+    """Índice 0–8759 da hora do EPW que vai de `hora` a `hora` + 1 (sol no meio da hora), como a hora
+    da iluminância do Jifto ("hora local, sol no meio da hora") e o sol_luz.hora do Arara."""
+    dias = (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
+    return (sum(dias[:mes - 1]) + dia - 1) * 24 + hora
+
+
+E_HORIZ_CIE = 10_000.0          # lux na horizontal externa do CIE encoberto (o padrão dos dois)
+ILUM_EPW = (3, 21, 12)          # 21/03, 12h–13h (o padrão do Arara)
+UTCI_HORA = (1, 15, 15)         # 15/01, 15h (a hora da rodada 1)
+VERAO_SUL = ("12-21", "03-19")  # verão astronômico de 2017 no hemisfério sul (= periodo "verao" do Arara)
+
+# Cada caso da rodada 2: o que o Jifto roda (rodar_jifto.py) e o campo + opções do Arara (rodar_arara.py).
+# "casar_xy": casa os pontos só em planta (UTCI: alturas diferentes nos dois).
+ONDA1 = {
+    "vsc": {"jifto": {"tipo": "vsc"}, "campo": "sol_luz.vsc", "opcoes": {}, "rotulo": "VSC (%)"},
+    "ilum_cie": {"jifto": {"tipo": "iluminancia", "ceu": "cie"}, "campo": "sol_luz.iluminancia",
+                 "opcoes": {"sol_luz": {"ceu_luz": "cie_encoberto", "e_horiz": E_HORIZ_CIE}},
+                 "rotulo": "iluminância, CIE encoberto 10 klx (lux)"},
+    "ilum_epw": {"jifto": {"tipo": "iluminancia", "ceu": "epw", "data": ILUM_EPW}, "campo": "sol_luz.iluminancia",
+                 "opcoes": {"sol_luz": {"ceu_luz": "epw", "hora": hora_do_ano(*ILUM_EPW)}},
+                 "rotulo": "iluminância, 21/03 12h do EPW (lux)"},
+    "sol_0621": {"jifto": {"tipo": "sol_dia", "data": (6, 21)}, "campo": "sol_luz.horas_sol",
+                 "opcoes": {"sol_luz": {"periodo": "06-21"}}, "rotulo": "horas de sol em 21/06 (h)"},
+    "sol_1221": {"jifto": {"tipo": "sol_dia", "data": (12, 21)}, "campo": "sol_luz.horas_sol",
+                 "opcoes": {"sol_luz": {"periodo": "12-21"}}, "rotulo": "horas de sol em 21/12 (h)"},
+    "sol_verao": {"jifto": {"tipo": "sol_periodo", "periodo": VERAO_SUL}, "campo": "sol_luz.horas_sol",
+                  "opcoes": {"sol_luz": {"periodo": "/".join(VERAO_SUL)}}, "rotulo": "horas de sol no verão (h)"},
+    "energia_limpo": {"jifto": {"tipo": "energia", "ceu": "limpo"}, "campo": "sol_luz.radiacao",
+                      "opcoes": {"sol_luz": {"ceu": "limpo"}}, "rotulo": "radiação no ano, céu limpo (kWh/m²)"},
+    "utci_hora": {"jifto": {"tipo": "utci", "data": UTCI_HORA}, "campo": "termico.utci_hora",
+                  "opcoes": {"termico": {"utci_hora": hora_do_ano(*UTCI_HORA)}}, "rotulo": "UTCI em 15/01 15h (°C)",
+                  "casar_xy": True},
+    # a hora mais quente do Jifto é a do maior UTCI; o rodar_arara.py lê de volta a data que o Jifto usou
+    "utci_quente": {"jifto": {"tipo": "utci", "quente": True}, "campo": "termico.utci_hora",
+                    "opcoes": {"termico": {}}, "rotulo": "UTCI na hora mais quente do Jifto (°C)",
+                    "casar_xy": True},
+}
+# (variante, caso): a sala B (com o bloco) é a que mais diferencia; a A fica nos de luz e de sol
+CASOS_ONDA1 = [(v, c) for c in ONDA1 for v in CASOS_SALA
+               if v == "sala_B" or c in ("vsc", "ilum_cie", "sol_0621", "energia_limpo")]
+
+
+def nome_onda1(variante: str, caso: str) -> str:
+    return f"{variante}_o1_{caso}"
