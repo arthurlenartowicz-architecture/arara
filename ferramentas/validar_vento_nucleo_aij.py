@@ -96,6 +96,7 @@ if __name__ == "__main__":
                     help="margens do domínio em H (padrão 5 15 5 6, a recomendação do COST/AIJ); para a curva acerto × tempo")
     ap.add_argument("--caso", default="A", help="caso do AIJ (A..G; padrão A). Casos prontos: aij.CASOS")
     ap.add_argument("--de-novo-das-medias", action="store_true", help="predio: só refaz o pós-processamento")
+    ap.add_argument("--device", default="cuda", help="--de-novo-das-medias: onde remontar o túnel (cpu dispensa a GPU)")
     a = ap.parse_args()
     if a.entrada_antiga:
         tunel_warp.entrada_antiga()
@@ -161,19 +162,29 @@ if __name__ == "__main__":
         arq = SAIDA / f"nucleo_aij_predio_medias{suf}.pt"
         if a.de_novo_das_medias:
             import torch
-            m = torch.load(arq)
+            m = torch.load(arq, map_location=a.device)
             u2 = m.pop("u2", None)                     # momentos (--momentos): não são campos médios de u
             m.pop("nut", None), m.pop("nu", None)
-            r = {"passos": m.pop("passos", None), "segundos": m.pop("segundos", None), "mlups": float("nan"),
+            # o JSON da rodada guarda o que só a simulação sabe (MLUPS, passo, forma, ganhos...): fica; só o
+            # pós-processamento (pontos, eixo, notas) é refeito por cima
+            arq_json = SAIDA / f"nucleo_aij_predio{suf}.json"
+            antigo = json.loads(arq_json.read_text(encoding="utf-8")) if arq_json.exists() else {}
+            r = {"mlups": float("nan"), **antigo,
+                 "passos": m.pop("passos", antigo.get("passos")), "segundos": m.pop("segundos", antigo.get("segundos")),
                  "rho_min": m.get("rho", (float("nan"),) * 2)[0], "rho_max": m.pop("rho", (float("nan"),) * 2)[1],
                  **tunel_warp.pos_predio(tunel_warp.tunel_aij(predio=True, passo=a.passo, correcao=_correcao(suf),
-                                                              caso=caso), m, m.pop("caixa", None), caso, u2=u2)}
+                                                              caso=caso, device=a.device),
+                                         m, m.pop("caixa", None), caso, u2=u2)}
+            if u2 is not None:
+                r["momentos"] = True
         else:
             extra = {} if a.passagens is None else {"passagens": a.passagens}
             if a.momentos:
                 extra["momentos"] = True
             r = tunel_warp.tunel_predio_aij(tuple(g), salvar=arq, passo=a.passo,
                                             correcao=_correcao(suf), semente=a.semente, caso=caso, **extra, **ck)
+            if a.momentos:
+                r["momentos"] = True
         _pausou(r)
         r["margens_H"] = dict(dominio.MARGENS)
         r["caso"] = caso.nome

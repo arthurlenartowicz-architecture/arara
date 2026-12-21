@@ -61,6 +61,11 @@ def conferir(d: dict, a) -> list[str]:
     m = d.get("margens_H") or {}
     if [m.get(k) for k in ("antes", "depois", "lados", "altura")] != list(REDUZIDO):
         erros.append(f"margens {m} (pedido {REDUZIDO})")
+    if getattr(a, "momentos", False) and not d.get("momentos") and "divergiu" not in d:
+        # JSON sem a marca (antes de 21/12): os momentos estão lá se os conjuntos escalares têm total_vs
+        sem = [k for k, p in d.get("pontos", {}).items() if "ref_s" in p and "total_vs" not in p]
+        if sem:
+            erros.append(f"sem os momentos pedidos ({', '.join(sem)})")
     return erros
 
 
@@ -187,7 +192,8 @@ def refazer(nomes: list[str], a) -> int:
         if not (VENTO / f"nucleo_aij_predio_medias{suf}.pt").exists():
             print(f"{nome}: sem médias salvas, pulei", flush=True)
             continue
-        cod, seg = _rodar(_args(nome, "predio", a) + ["--de-novo-das-medias"], SAIDA / "logs" / f"{nome}_refazer.log")
+        cod, seg = _rodar(_args(nome, "predio", a) + ["--de-novo-das-medias", "--device", a.device],
+                          SAIDA / "logs" / f"{nome}_refazer.log")
         print(f"{nome}: {'refeito' if cod == 0 else f'falhou ({cod})'} em {seg:.0f} s", flush=True)
         falhas += cod != 0
     return falhas
@@ -244,7 +250,7 @@ if __name__ == "__main__":
     ap.add_argument("--rotulo", default="", help="sufixo extra dos arquivos (depois do _p<passagens>)")
     ap.add_argument("--momentos", action="store_true",
                     help="grava u_i² e ν_t médios: os termistores também comparam √(|ū|² + 2k)")
-    ap.add_argument("--device", default="cuda", help="onde montar o túnel para a chave do domínio")
+    ap.add_argument("--device", default="cuda", help="onde montar o túnel para a chave do domínio e no `refazer` (cpu dispensa a GPU)")
     ap.add_argument("--espelho", type=Path,
                     help="pasta (do Drive, no Colab) que recebe os resultados pequenos a cada caso; retoma de lá")
     a = ap.parse_args()
