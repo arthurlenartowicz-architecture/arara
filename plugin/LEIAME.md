@@ -153,6 +153,8 @@ Visualização (5a6), de UMA direção: campos `setas` (a 1,5 m), `linhas_corren
 e `corte_vertical` (no sentido do vento), em m/s. Opções: `visual_direcao = graus` (de onde o vento vem;
 padrão: a mais frequente), `corte_z = 1.5` (m acima do chão), `instantaneo = sim` (cortes do último instante
 em vez da média), `linhas_espessura = 0.4` (m, diâmetro dos tubos; padrão 0,3 célula). No painel: seção **Visualização** da aba Vento. Pedem uma simulação a mais (cache próprio).
+**Limite conhecido do vento:** em bairro denso, com ruas estreitas entre quadras baixas, a velocidade a 1,5 m tende a sair
+baixa (no ensaio D do AIJ, 35 a 40% abaixo do medido). Ali, confie mais na comparação entre variantes do que no valor.
 
 Cores (modificador de cor): o componente **Cores** (aba Arara → Análise) escolhe a paleta da
 malha e da legenda. Botão direito → `Paleta` → grupo → paleta (cada uma com uma amostra): a do

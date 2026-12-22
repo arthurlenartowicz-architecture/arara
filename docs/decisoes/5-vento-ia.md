@@ -2232,6 +2232,36 @@ B (1), C (arranjos 0D/1D/2D × 0°/22,5°/45° = 9), D (0°/22,5°/45° = 3; a 0
   C (2,0), que vão bem, não. `ferramentas/diagnosticar_chao_aij.py` relê os sensores pela lei log da 2ª e da 3ª célula e
   divide pelo déficit do túnel vazio. A causa está no chão se isso levar o |ū| do D-0 (fibra, medido 0,298) a ≥ 0,25 em
   b/16 e b/20, com R ≥ 0,7. Senão, a frente é encerrada com a limitação registrada.
+- **Resultado (22/12, CPU, D-0 com `--fachada-toda`; |ū| da fibra, medido 0,298):**
+
+  | leitura | b/10 | b/16 | b/20 |
+  |---|---|---|---|
+  | atual | 0,157 | 0,198 | 0,180 |
+  | lei log da 2ª célula | 0,136 | 0,185 | 0,171 |
+  | lei log da 3ª célula | 0,270 | 0,222 | 0,198 |
+  | lei log da 3ª célula ÷ déficit do vazio | 0,363 | 0,290 | 0,251 |
+
+  - **A leitura na 1ª célula não é a causa:** a 2ª célula não sobe nada, e o ganho da 3ª encolhe com a malha (em b/10 ela já
+    está a 0,25b, acima dos telhados de 0,2b).
+  - **A regra não aponta causa clara.** Só a 3ª célula ÷ déficit passa de 0,25, e em b/20 por 0,001; com a 2ª, 0,241 e
+    0,216. Além disso, a regra tinha um erro: o déficit (0,77 a 0,79 na altura do sensor) vem do túnel vazio SEM a correção
+    da entrada, e as rodadas com prédios já usam a entrada corrigida (×1,26 a 1,34 ali). Dividir de novo pode contar a
+    correção duas vezes; vale como teto.
+  - **O vento chega fraco ao bairro:** antes da 1ª quadra, a 0,05b, U é 0,41 a 0,43 (tabela 0,59) nas três malhas, mesmo com
+    a entrada corrigida. Parte é o próprio bairro freando o ar; sem o vazio com a correção no D não dá para separar.
+  - **O que falta é a componente ao longo do vento:** |U| 0,12 a 0,13 contra 0,22 (R 0,92 em b/16 e b/20); |V| 0,09 a 0,11 contra 0,13.
+    O desenho do escoamento está certo e a intensidade não.
+  - Controle: o C-0D-0 (sensor na 2ª célula, 1,04 da tabela no vazio) dá 0,415 contra 0,437 medido, R 0,95.
+  - O E-ac-225 ficou fora: remontado na CPU, o túnel sai com ny 269 (267 na GPU) e origem 1 m fora em y, e os sensores são
+    lidos na célula errada (|ū| 0,174 contra 0,194 no JSON da rodada, que é o que vale). Suspeita: arredondamento da
+    voxelização na borda do modelo [não localizado]. `pos_predio` agora para com erro se a caixa das médias não for a do
+    túnel remontado (vale também para o `refazer --device cpu`). D-0, C-0D-0 e E-bc-225 saem iguais nos dois.
+- **Frente encerrada com a limitação registrada (escolha do Arthur: encerrar se não houvesse causa clara).** Em bairro denso
+  (quadras baixas, ruas da largura de poucas células), o vento do pedestre sai ~35 a 40% fraco no D-0, em qualquer malha até
+  b/20. O padrão relativo (onde venta mais ou menos, R ~0,8 com `--fachada-toda` em b/16) é mais confiável que o valor.
+  Prédio isolado (A, B) e quadras altas com ruas largas (C) não têm esse erro. Descartados: WALE, mistura junto ao chão, Cs
+  menor (diverge), malha até b/20 e leitura na 1ª célula. Se a frente voltar, o próximo teste é o D-0 vazio com a entrada
+  corrigida (GPU), para ver se o déficit junto ao chão some antes do bairro.
 - **Decisão técnica:** `--fachada-toda` e `--mistura-chao` ficam desligadas por padrão. A primeira melhora o padrão do
   vento no D (R ~0,8 nas duas malhas), mas não passou no critério, o C-0D-0 ficou no limite e o A não foi rodado.
 

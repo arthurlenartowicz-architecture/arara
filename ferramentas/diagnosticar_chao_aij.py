@@ -6,7 +6,8 @@ Uso (PowerShell): $env:PYTHONPATH="motor"; .venv\\Scripts\\python.exe ferramenta
 2. Com os prédios: U nas alturas da tabela (em b, iguais em todas as malhas), antes do bairro e nos quatro quartos dele.
 3. Nos sensores, |ū| médio, R e acerto com várias leituras: a atual; a lei log a partir da 2ª e da 3ª célula (a 1ª
    é a menos confiável num LES com lei de parede); a 2ª e a 3ª célula sem descer (teto: o vento acima do sensor);
-   e cada uma ÷ (U do vazio ÷ tabela) na altura do sensor (como se só o vento que chega estivesse errado).
+   e cada uma ÷ (U do vazio ÷ tabela) na altura do sensor (como se só o vento que chega estivesse errado). É um
+   teto: o vazio é o sem correção da entrada, e a rodada com prédios já usa a entrada corrigida.
 """
 import dataclasses
 import json
@@ -50,13 +51,13 @@ def main():
     dominio.MARGENS.update(MARGENS)
     caso = aij.caso(nome)
     b = aij.B_PADRAO
-    t = tunel_warp.tunel_aij(predio=True, passo=passo, caso=caso, device="cpu")
+    with open(arq_i, encoding="utf-8") as f:
+        v = json.load(f)
+    t = tunel_warp.tunel_aij(predio=True, passo=passo, caso=caso, correcao=v["correcao"], device="cpu")  # U_H da rodada
     tab, u_h_tab = caso.tabela_entrada(), caso.u_h_tunel
     z0_b = tunel_warp.ajuste_log(caso.entrada(b))[1] / b
     print(f"== {nome}, passo {passo} m; z0 = {z0_b:.1e} b = {z0_b * b / passo:.1e} células")
 
-    with open(arq_i, encoding="utf-8") as f:
-        v = json.load(f)
     zb, tot = np.asarray(v["z_b"]), v["total"]
     razao = np.asarray(tot["U"]) / np.asarray(v["U_ref"])
     print("1. túnel vazio ÷ tabela\n   z/b    célula  U     σu    σw    correção da entrada")
@@ -65,6 +66,7 @@ def main():
               f"{tot['sw'][i] / v['sw_ref'][i]:.2f}  {v['correcao'][i]:.2f}")
 
     m = torch.load(arq_m, map_location="cpu")
+    lt = leituras(t, m, caso, z0_b)                # primeiro: para se a malha da CPU não for a da rodada
     i0, i1, j0, j1, k1 = m["caixa"]
     ar = t.fluido.numpy()[i0:i1, j0:j1, :k1]
     sol = t.solido.numpy()[i0:i1, j0:j1, 1]
@@ -84,7 +86,6 @@ def main():
         print(f"   {f:12s} " + " ".join(f"{u:5.2f}" for u in np.interp(ALTURAS_B, zc, med)))
 
     pts = caso.pontos()
-    lt = leituras(t, m, caso, z0_b)
     for conj, p in pts.items():
         if conj in caso.verticais:              # vários z no conjunto: a leitura pela altura do sensor não se aplica
             continue

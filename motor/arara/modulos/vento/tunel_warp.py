@@ -507,6 +507,11 @@ def pos_predio(t: dominio.Tunel, medias: dict, caixa=None, caso=None, u2=None) -
     ar = t.fluido.cpu().numpy() if hasattr(t, "fluido") else None
     if caixa is not None:                                          # sub-grade com a mesma convenção de índices
         from types import SimpleNamespace
+        # a voxelização na CPU pode sair com outra forma e origem (E-ac-225: ny 269 × 267 na GPU), e os pontos
+        # seriam lidos uma célula fora do lugar
+        if tuple(caixa) != caixa_medias(t, caso):
+            raise ValueError(f"{caso.nome}: a caixa das médias {tuple(caixa)} não é a deste túnel {caixa_medias(t, caso)} "
+                             f"(forma {tuple(t.forma)}); monte o túnel no mesmo dispositivo (e margens) da rodada")
         i0, i1, j0, j1, k1 = caixa
         ar = ar[i0:i1, j0:j1, :k1] if ar is not None else None
         perfil = t.perfil
