@@ -2227,6 +2227,11 @@ B (1), C (arranjos 0D/1D/2D × 0°/22,5°/45° = 9), D (0°/22,5°/45° = 3; a 0
   no túnel todo indica o teto aproximado de uma caixa fina b/20. A diferença que resta (0,18 × 0,30 em |ū|) não parece vir
   da malha até b/20. Pista seguinte: o vento que chega junto ao chão (75% do perfil no túnel vazio) [hipótese]; mesmo
   corrigido em proporção, daria ~0,24, então explicaria só uma parte.
+- **Vento junto ao chão (diagnóstico sem GPU, regra fixada antes de ler os números):** o sensor do D (0,04b) cai na 1ª
+  célula em toda malha rodada (0,4 em b/10; 0,64 em b/16; 0,8 em b/20) e o do E também (0,67 em b/10); os do A (1,25) e do
+  C (2,0), que vão bem, não. `ferramentas/diagnosticar_chao_aij.py` relê os sensores pela lei log da 2ª e da 3ª célula e
+  divide pelo déficit do túnel vazio. A causa está no chão se isso levar o |ū| do D-0 (fibra, medido 0,298) a ≥ 0,25 em
+  b/16 e b/20, com R ≥ 0,7. Senão, a frente é encerrada com a limitação registrada.
 - **Decisão técnica:** `--fachada-toda` e `--mistura-chao` ficam desligadas por padrão. A primeira melhora o padrão do
   vento no D (R ~0,8 nas duas malhas), mas não passou no critério, o C-0D-0 ficou no limite e o A não foi rodado.
 
