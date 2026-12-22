@@ -2218,6 +2218,15 @@ B (1), C (arranjos 0D/1D/2D × 0°/22,5°/45° = 9), D (0°/22,5°/45° = 3; a 0
   O critério de 0,25 tinha sido fixado contra o 0,400 e fica registrado como não cumprido.
 - **Malha:** com a lei em tudo, 0,157 (b/10) e 0,198 (b/16); uma reta no tamanho da célula daria ~0,27 na malha infinita
   [só 2 pontos, e as metades da b/16 diferem 12%: indicação, não prova].
+- **D-0 em b/20 com `--fachada-toda` (GPU, fd17963; 49,3 M células, túnel vazio 88 min + prédios 68 min, pico de 11,5 dos
+  12,2 GB):** |ū| 0,180 (metades 0,178 e 0,182), R 0,76, acerto 6%; com a turbulência, 0,226. Contra b/16: ao longo 0,244
+  (era 0,259), transversais 0,148 (0,168), cruzamentos 0,201 (0,217). A queda de 0,018 é do tamanho do ruído da b/16
+  (metades a 0,022), então conta como "não melhorou". A extrapolação para ~0,27 acima não se confirmou. Ressalvas: uma
+  rodada por malha, e cada malha tem a própria correção do perfil de entrada.
+- **Refinamento local perto dos prédios: abandonado.** Regra fixada antes da rodada: abaixo de 0,205, não programar. A b/20
+  no túnel todo indica o teto aproximado de uma caixa fina b/20. A diferença que resta (0,18 × 0,30 em |ū|) não parece vir
+  da malha até b/20. Pista seguinte: o vento que chega junto ao chão (75% do perfil no túnel vazio) [hipótese]; mesmo
+  corrigido em proporção, daria ~0,24, então explicaria só uma parte.
 - **Decisão técnica:** `--fachada-toda` e `--mistura-chao` ficam desligadas por padrão. A primeira melhora o padrão do
   vento no D (R ~0,8 nas duas malhas), mas não passou no critério, o C-0D-0 ficou no limite e o A não foi rodado.
 
