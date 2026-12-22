@@ -15,6 +15,7 @@ pontos, |P − O| ≤ 25 % de |O| ou ≤ 0,08. Também guarda as notas de Gousse
 
 Uso (Colab ou PC; retoma de onde parou, pulando o que já tem resultado):
     PYTHONPATH=motor python ferramentas/curva_acerto_tempo.py rodar      # a grade toda, da mais barata à mais cara
+    PYTHONPATH=motor python ferramentas/curva_acerto_tempo.py rodar --caso D-0 --sementes 0 1
     PYTHONPATH=motor python ferramentas/curva_acerto_tempo.py resumir    # só refaz tabela e gráfico
 Saída em resultados/vento/curva/: curva.csv, curva.md, curva.png e logs/.
 `--espelho PASTA` (o notebook do Colab usa uma pasta do Google Drive): traz de lá o que já rodou antes de começar
@@ -47,10 +48,10 @@ CASO = "A"                            # caso do AIJ (--caso); `usar_caso` troca 
 # da mais barata à mais cara: se a sessão cair, o que já rodou serve
 GRADE = [
     {"id": "b10_red_p14", "passo": 1.0, "margens": REDUZIDO, "passagens": 14},
-    {"id": "b10_red_p6", "passo": 1.0, "margens": REDUZIDO, "passagens": 6, "incidente_de": "b10_red_p14"},
+    {"id": "b10_red_p6", "passo": 1.0, "margens": REDUZIDO, "passagens": 6},
     {"id": "b12_red_p14", "passo": 0.8333, "margens": REDUZIDO, "passagens": 14},
     {"id": "b16_red_p6", "passo": 0.625, "margens": REDUZIDO, "passagens": 6},
-    {"id": "b16_red_p14", "passo": 0.625, "margens": REDUZIDO, "passagens": 14, "incidente_de": "b16_red_p6"},
+    {"id": "b16_red_p14", "passo": 0.625, "margens": REDUZIDO, "passagens": 14},
     {"id": "b10_pad_p26", "passo": 1.0, "margens": PADRAO, "passagens": 26},
     {"id": "b12_pad_p14", "passo": 0.8333, "margens": PADRAO, "passagens": 14},
 ]
@@ -74,18 +75,26 @@ def usar_caso(nome: str) -> None:
     SAIDA = VENTO / f"curva{aij.caso(CASO).sufixo()}"
 
 
-def sufixo(item: dict) -> str:
+def _id(item: dict, semente: int) -> str:
+    return item["id"] if semente == 0 else f"{item['id']}_s{semente}"
+
+
+def sufixo(item: dict, semente: int = 0) -> str:
     """O mesmo sufixo que o validar_vento_nucleo_aij.py dá aos arquivos (malha, caso, rótulo)."""
-    return f"_b{round(10.0 / item['passo'])}{_caso().sufixo()}_curva_{item['id']}"
+    return f"_b{round(10.0 / item['passo'])}{_caso().sufixo()}_curva_{_id(item, semente)}"
 
 
-def _args(item: dict, etapa: str) -> list[str]:
+def _args(item: dict, etapa: str, semente: int = 0) -> list[str]:
+    if etapa == "incidente":
+        semente = 0
     a = [sys.executable, "-u", str(SCRIPT), etapa, "--passo", str(item["passo"]),
-         "--rotulo", f"_curva_{item['id']}", "--margens", *map(str, item["margens"])]
+         "--rotulo", f"_curva_{_id(item, semente)}", "--margens", *map(str, item["margens"])]
     if CASO != "A":
         a += ["--caso", CASO]
     if etapa == "predio":
         a += ["--passagens", str(item["passagens"])]
+        if semente:
+            a += ["--semente", str(semente)]
     return a
 
 
@@ -142,9 +151,15 @@ def espelhar(espelho: Path, volta: bool = False) -> None:
                 shutil.copy2(f, para / f.name)
 
 
-def rodar(so: list[str] | None = None, espelho: Path | None = None) -> int:
+def _incidente(item, semente=0):
+    return VENTO / f"nucleo_aij_vazio_incidente{sufixo(item, semente)}.json"
+
+
+def rodar(so: list[str] | None = None, espelho: Path | None = None, sementes=(0,)) -> int:
     """Roda o que falta da grade; devolve quantas rodadas falharam."""
     falhas = 0
+    sementes = list(dict.fromkeys(sementes))
+    SAIDA.mkdir(parents=True, exist_ok=True)
     if espelho is not None:
         espelhar(espelho, volta=True)               # retomada: o que já rodou numa sessão anterior
     tempos_arq = SAIDA / "tempos.json"
@@ -152,17 +167,17 @@ def rodar(so: list[str] | None = None, espelho: Path | None = None) -> int:
     for item in GRADE:
         if so and item["id"] not in so:
             continue
-        suf = sufixo(item)
-        predio = VENTO / f"nucleo_aij_predio{suf}.json"
-        if predio.exists():
+        pendentes = [s for s in sementes if not (VENTO / f"nucleo_aij_predio{sufixo(item, s)}.json").exists()]
+        if not pendentes:
             print(f"{item['id']}: já feito", flush=True)
             continue
-        inc = VENTO / f"nucleo_aij_vazio_incidente{suf}.json"
-        if not inc.exists() and item.get("incidente_de"):
-            origem = next(g for g in GRADE if g["id"] == item["incidente_de"])
-            arq = VENTO / f"nucleo_aij_vazio_incidente{sufixo(origem)}.json"
-            if arq.exists():
-                shutil.copyfile(arq, inc)             # mesmo túnel (malha e domínio): mesma correção
+        inc = _incidente(item)
+        # Também funciona se uma sessão anterior rodou só a grade de menos passagens.
+        if not inc.exists():
+            for outro in GRADE:
+                if (outro["passo"], outro["margens"]) == (item["passo"], item["margens"]) and _incidente(outro).exists():
+                    shutil.copyfile(_incidente(outro), inc)
+                    break
         if not inc.exists():
             print(f"{item['id']}: incidente...", flush=True)
             log = SAIDA / "logs" / f"{item['id']}_incidente.log"
@@ -179,21 +194,26 @@ def rodar(so: list[str] | None = None, espelho: Path | None = None) -> int:
                     print("falhou logo no começo: parece o ambiente, não a malha; parei a grade", flush=True)
                     return falhas
                 continue
-        print(f"{item['id']}: prédio ({item['passagens']} passagens)...", flush=True)
-        log = SAIDA / "logs" / f"{item['id']}_predio.log"
-        cod, seg = _rodar(_args(item, "predio"), log)
-        tempos.setdefault(item["id"], {})["predio_s"] = seg
-        tempos_arq.write_text(json.dumps(tempos, indent=1), encoding="utf-8")
-        print(f"{item['id']}: {'ok' if cod == 0 else f'falhou (código {cod})'} em {seg / 60:.1f} min", flush=True)
-        falhas += cod != 0
-        if cod != 0:
-            _mostrar_falha(log)
-        resumir()                                     # tabela parcial a cada rodada
-        if espelho is not None:
-            espelhar(espelho)
-        if cod != 0 and seg < FALHA_RAPIDA_S:
-            print("falhou logo no começo: parece o ambiente, não a malha; parei a grade", flush=True)
-            return falhas
+        for semente in pendentes:
+            rotulo = _id(item, semente)
+            if semente:
+                # O validador procura a correção pelo sufixo completo do prédio.
+                shutil.copyfile(inc, _incidente(item, semente))
+            print(f"{rotulo}: prédio ({item['passagens']} passagens)...", flush=True)
+            log = SAIDA / "logs" / f"{rotulo}_predio.log"
+            cod, seg = _rodar(_args(item, "predio", semente), log)
+            tempos.setdefault(rotulo, {})["predio_s"] = seg
+            tempos_arq.write_text(json.dumps(tempos, indent=1), encoding="utf-8")
+            print(f"{rotulo}: {'ok' if cod == 0 else f'falhou (código {cod})'} em {seg / 60:.1f} min", flush=True)
+            falhas += cod != 0
+            if cod != 0:
+                _mostrar_falha(log)
+            resumir(sementes)                         # tabela parcial a cada rodada
+            if espelho is not None:
+                espelhar(espelho)
+            if cod != 0 and seg < FALHA_RAPIDA_S:
+                print("falhou logo no começo: parece o ambiente, não a malha; parei a grade", flush=True)
+                return falhas
     return falhas
 
 
@@ -235,7 +255,10 @@ def linhas_de(rotulo: str, d: dict, extra: dict | None = None) -> list[dict]:
         ped = acerto_pedestre(d["pontos"], nome)
         g = d.get("notas", {}).get(nome, {}).get("gousseau", {})
         out.append({
-            "rodada": rotulo, "media": nome, "passo_m": d.get("passo_m") or extra.get("passo"),
+            "rodada": rotulo, "semente": extra.get("semente"), "media": nome,
+            "n_sementes": 0, "acerto_medio": None, "diferenca_pp": None,
+            "tempo_medio_s": None, "diferenca_s": None,
+            "passo_m": d.get("passo_m") or extra.get("passo"),
             "b_div": round(10.0 / float(d.get("passo_m") or extra.get("passo") or 1.0)), "dominio": dominio,
             "passagens_media": media, "segundos": seg * frac,
             "segundos_5070_est": seg * frac * mlups / MLUPS_5070 if np.isfinite(mlups) else float("nan"),
@@ -247,17 +270,40 @@ def linhas_de(rotulo: str, d: dict, extra: dict | None = None) -> list[dict]:
     return out
 
 
-def resumir() -> list[dict]:
+def _agrupar(linhas):
+    """Cada janela de média tem a sua própria comparação entre sementes."""
+    grupos = {}
+    for r in linhas:
+        if r["semente"] is not None:
+            grupos.setdefault((r["rodada"], r["media"]), []).append(r)
+    for grupo in grupos.values():
+        validas = [r for r in grupo if np.isfinite(r["acerto_pedestre"])]
+        notas = [r["acerto_pedestre"] for r in validas]
+        tempos = [r["segundos"] for r in validas if np.isfinite(r["segundos"])]
+        if not notas:
+            continue
+        for r in grupo:
+            r["n_sementes"] = len(notas)
+            r["acerto_medio"] = float(np.mean(notas))
+            r["diferenca_pp"] = 100 * (max(notas) - min(notas)) if len(notas) > 1 else None
+            r["tempo_medio_s"] = float(np.mean(tempos)) if tempos else None
+            r["diferenca_s"] = max(tempos) - min(tempos) if len(tempos) > 1 else None
+    return grupos
+
+
+def resumir(sementes=(0,)) -> list[dict]:
     SAIDA.mkdir(parents=True, exist_ok=True)
     tempos_arq = SAIDA / "tempos.json"
     tempos = json.loads(tempos_arq.read_text(encoding="utf-8")) if tempos_arq.exists() else {}
     linhas = []
     for item in GRADE:
-        arq = VENTO / f"nucleo_aij_predio{sufixo(item)}.json"
-        if arq.exists():
-            d = json.loads(arq.read_text(encoding="utf-8"))
-            if "divergiu" not in d:
-                linhas += linhas_de(item["id"], d, {**item, **tempos.get(item["id"], {})})
+        for semente in dict.fromkeys(sementes):
+            arq = VENTO / f"nucleo_aij_predio{sufixo(item, semente)}.json"
+            if arq.exists():
+                d = json.loads(arq.read_text(encoding="utf-8"))
+                if "divergiu" not in d:
+                    extra = {**item, **tempos.get(item["id"], {}), "semente": semente}
+                    linhas += linhas_de(item["id"], d, extra)
     for rot, nome in (REFERENCIAS if CASO == "A" else {}).items():
         arq = VENTO / nome
         if arq.exists():
@@ -266,6 +312,7 @@ def resumir() -> list[dict]:
     if not linhas:
         print("nenhum resultado ainda")
         return linhas
+    grupos = _agrupar(linhas)
     cols = list(linhas[0])
     with open(SAIDA / "curva.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=cols)
@@ -274,14 +321,26 @@ def resumir() -> list[dict]:
     pct = lambda v: "–" if v is None or not np.isfinite(v) else f"{100 * v:.0f}%"
     num = lambda v: "–" if v is None or not np.isfinite(v) else f"{v:.2f}"
     medida = "acerto 1,25 m" if CASO == "A" else "acerto do pedestre"
-    md = [f"| rodada | média | malha | domínio | passagens de média | tempo (min) | 5070 est. (min) | {medida} "
-          "| frente | lados | esteira | Gousseau U/V/W | X_w/b |", "|" + " --- |" * 13]
+    md = [f"| rodada | semente | janela | malha | domínio | passagens de média | tempo (min) | 5070 est. (min) | {medida} "
+          "| frente | lados | esteira | Gousseau U/V/W | X_w/b |", "|" + " --- |" * 14]
     for r in sorted(linhas, key=lambda r: r["segundos"]):
-        md.append(f"| {r['rodada']} | {r['media']} | b/{r['b_div']} | {r['dominio']} | {r['passagens_media']:.0f} "
+        semente = r["semente"] if r["semente"] is not None else "–"
+        md.append(f"| {r['rodada']} | {semente} | {r['media']} | b/{r['b_div']} | {r['dominio']} | {r['passagens_media']:.0f} "
                   f"| {r['segundos'] / 60:.1f} | {r['segundos_5070_est'] / 60:.1f} | {pct(r['acerto_pedestre'])} "
                   f"| {pct(r['frente'])} | {pct(r['lados'])} | {pct(r['esteira'])} "
                   f"| {pct(r['gousseau_U'])}/{pct(r['gousseau_V'])}/{pct(r['gousseau_W'])} "
                   f"| {num(r['X_w_b'])} |")
+    if grupos:
+        md += ["", "### Comparação entre sementes", "",
+               "| rodada | janela | n | acerto médio | diferença (p.p.) | tempo médio (s) | diferença (s) |",
+               "|" + " --- |" * 7]
+        for (rot, janela), grupo in grupos.items():
+            r = grupo[0]
+            md.append(f"| {rot} | {janela} | {r['n_sementes']} | {pct(r['acerto_medio'])} "
+                      f"| {num(r['diferenca_pp'])} | {num(r['tempo_medio_s'])} | {num(r['diferenca_s'])} |")
+    print("\n".join(md))
+    md += ["", "A diferença é o maior valor menos o menor na mesma rodada e janela. "
+           "A comparação exige pelo menos duas sementes válidas."]
     if CASO == "A":
         md += ["", "Jifto 1.6.3 no mesmo caso (18/12, na 5070): " +
                "; ".join(f"{n}: {100 * a:.0f}% em {s:.0f} s" for n, s, a in JIFTO)]
@@ -289,19 +348,39 @@ def resumir() -> list[dict]:
            "média daquela linha. 5070 est. = tempo × MLUPS da rodada ÷ 1028 (a 5070 no caso inteiro, b/16 de 17/12)."]
     (SAIDA / "curva.md").write_text("\n".join(md) + "\n", encoding="utf-8")
     try:
-        grafico(linhas)
+        grafico(linhas, grupos)
     except Exception as e:                            # o gráfico não pode derrubar a rodada
         print("gráfico falhou:", e)
-    print("\n".join(md[: len(linhas) + 2]))
     return linhas
 
 
-def grafico(linhas: list[dict]) -> None:
+def grafico(linhas: list[dict], grupos: dict) -> None:
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     cor = {"padrão": "#257de0", "reduzido": "#f47230", "Jifto": "#00b894"}   # slots 1–3 da paleta validada
-    fig, ax = plt.subplots(figsize=(8, 5), dpi=150)
+    fig, ax = plt.subplots(figsize=(9, 5), dpi=150)
+    def intervalo(valores):
+        media = valores.mean()
+        return [[max(0, media - valores.min())], [max(0, valores.max() - media)]]
+
+    # Um losango por combinação, com barras até os extremos das duas grandezas.
+    legenda = "Média e intervalo entre sementes"
+    for grupo in grupos.values():
+        validas = [r for r in grupo if np.isfinite(r["acerto_pedestre"]) and np.isfinite(r["segundos_5070_est"])]
+        if len(validas) < 2:
+            continue
+        x = np.array([r["segundos_5070_est"] for r in validas]) / 60
+        y = 100 * np.array([r["acerto_pedestre"] for r in validas])
+        ax.errorbar(x.mean(), y.mean(), xerr=intervalo(x), yerr=intervalo(y), fmt="D",
+                    color="#333333", capsize=5, markersize=4, zorder=4, label=legenda)
+        legenda = None
+    sementes = sorted({r["semente"] for r in linhas if r["semente"] is not None})
+    formas = "o^vP<>X"
+    marcas = {s: formas[i % len(formas)] for i, s in enumerate(sementes)}
+    if len(sementes) > 1:
+        for s, marca in marcas.items():
+            ax.scatter([], [], marker=marca, color="#555555", label=f"Semente {s}")
     for dom in ("padrão", "reduzido"):
         for media, cheio in (("total", True), ("metade1", False)):
             rs = [r for r in linhas if r["dominio"] == dom and r["media"] == media]
@@ -309,23 +388,31 @@ def grafico(linhas: list[dict]) -> None:
                 continue
             x = [r["segundos_5070_est"] / 60 for r in rs]
             y = [100 * r["acerto_pedestre"] for r in rs]
-            ax.scatter(x, y, s=64, marker="o", facecolors=cor[dom] if cheio else "white", edgecolors=cor[dom],
-                       linewidths=2, zorder=3,
-                       label=f"Arara, domínio {dom}" + ("" if cheio else " (metade da média)"))
+            label = f"Arara, domínio {dom}" + ("" if cheio else " (metade da média)")
+            for xi, yi, r in zip(x, y, rs):
+                ax.scatter(xi, yi, s=64, marker=marcas.get(r["semente"], "o"),
+                           facecolors=cor[dom] if cheio else "white", edgecolors=cor[dom],
+                           linewidths=2, zorder=3, label=label)
+                label = None
             if cheio:
                 postos = []                           # rótulo embaixo se colar num rótulo já posto em cima
+                rotulados = set()
                 for xi, yi, r in sorted(zip(x, y, rs), key=lambda t: t[0]):
+                    if r["rodada"] in rotulados:
+                        continue
+                    rotulados.add(r["rodada"])
                     perto = any(abs(yi - yj) < 1.5 and abs(np.log10(xi / xj)) < 0.6 and dj > 0
                                 for xj, yj, dj in postos)
-                    dy = -12 if perto else 4
-                    ax.annotate(f"b/{r['b_div']}, {r['passagens_media']:.0f} pass.", (xi, yi), xytext=(6, dy),
-                                textcoords="offset points", fontsize=8, color="#444444")
+                    dy = -15 if perto else 8
+                    ax.annotate(f"b/{r['b_div']}, {r['passagens_media']:.0f} pass.", (xi, yi), xytext=(0, dy),
+                                ha="center", textcoords="offset points", fontsize=8, color="#444444")
                     postos.append((xi, yi, dy))
     if CASO == "A":
         xs = [s / 60 for _, s, _ in JIFTO]
         ax.scatter(xs, [100 * a for _, _, a in JIFTO], s=64, marker="s", color=cor["Jifto"], zorder=3,
                    label="Jifto 1.6.3")
     ax.set_xscale("log")
+    ax.margins(x=0.14, y=0.1)
     from matplotlib.ticker import FuncFormatter
     ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}".replace(".", ",")))
     ax.set_xlabel("tempo por caso na RTX 5070 (min, estimado; escala log)")
@@ -334,7 +421,7 @@ def grafico(linhas: list[dict]) -> None:
     ax.grid(True, which="major", color="#e5e5e5", linewidth=0.8)
     for lado in ("top", "right"):
         ax.spines[lado].set_visible(False)
-    ax.legend(frameon=False, fontsize=8, loc="lower right")
+    ax.legend(frameon=False, fontsize=8, loc="upper left", bbox_to_anchor=(1, 1))
     fig.tight_layout()
     fig.savefig(SAIDA / "curva.png")
     plt.close(fig)
@@ -347,15 +434,16 @@ if __name__ == "__main__":
     ap.add_argument("--so", nargs="*", help="só estas rodadas (ids da GRADE)")
     ap.add_argument("--espelho", type=Path, help="pasta (ex.: no Google Drive) que guarda e devolve os resultados")
     ap.add_argument("--caso", default="A", help="caso do AIJ (A..G; padrão A)")
+    ap.add_argument("--sementes", nargs="+", type=int, default=[0], help="sementes dos prédios (padrão 0)")
     a = ap.parse_args()
     usar_caso(a.caso)
     SAIDA.mkdir(parents=True, exist_ok=True)
     falhas = 0
     if a.etapa == "rodar":
-        falhas = rodar(a.so, a.espelho)
+        falhas = rodar(a.so, a.espelho, a.sementes)
     elif a.espelho is not None:
         espelhar(a.espelho, volta=True)
-    resumir()
+    resumir(a.sementes)
     if a.espelho is not None:
         espelhar(a.espelho)
     if falhas:

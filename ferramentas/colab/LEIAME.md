@@ -6,9 +6,9 @@ tem L4 ou T4). Por isso cada notebook daqui grava tudo no Google Drive e retoma 
 
 ## Curva acerto × tempo do vento (`curva_acerto_tempo.ipynb`)
 
-Roda a grade de `ferramentas/curva_acerto_tempo.py` (AIJ caso A; malha b/10 a b/16, domínio padrão e
-reduzido, 6 a 26 passagens de média) e desenha o acerto a 1,25 m contra o tempo, com o Jifto no mesmo
-gráfico. Estimativa: ~1 h 15 numa A100, ~7 unidades (a velocidade da A100 neste núcleo ainda não foi medida).
+Roda a grade de `ferramentas/curva_acerto_tempo.py` (malha b/10 a b/16, domínio padrão e reduzido,
+6 a 26 passagens) e compara o acerto do pedestre com o tempo. No caso A, a curva inclui o Jifto a 1,25 m.
+Para A com uma semente, a estimativa é de 1 h 15 numa A100, cerca de 7 unidades.
 
 1. **No PC** (pasta principal; não usa a GPU nem troca de branch):
    ```
@@ -17,11 +17,23 @@ gráfico. Estimativa: ~1 h 15 numa A100, ~7 unidades (a velocidade da A100 neste
    Põe em `<Drive>\Arara\colab\` o `arara_codigo.zip` (código do `origin/main` via `git archive`; outra
    branch com `--ref origin/<branch>`), o notebook e a rodada b/16 do PC (17/12), que entra na curva sem rodar.
 2. **No navegador:** drive.google.com → `Arara/colab/curva_acerto_tempo.ipynb` → Abrir com →
-   Google Colaboratory.
+   Google Colaboratory. Na primeira célula, mantenha `CASO = "A"` e `SEMENTES = [0]` para repetir a grade
+   original. Para comparar duas entradas turbulentas no D a 22,5°, use `CASO = "D-22.5"` e `SEMENTES = [0, 1]`.
 3. **Ambiente de execução → Alterar o tipo → GPU A100**, depois **Executar tudo** e aceite o acesso ao Drive.
 4. Deixe a aba aberta. Se cair, "Executar tudo" de novo: o que já terminou não é refeito.
 5. No fim o notebook mostra a tabela e o gráfico e desliga a máquina. Os resultados ficam em
-   `Arara/colab/resultados/` no Drive (`curva/curva.md`, `curva/curva.png`, `curva/curva.csv`, JSON e logs).
+   `Arara/colab/resultados/` no Drive. A tabela, o gráfico, o CSV e os logs ficam na pasta `curva/` para A
+   e em `curva_casoD-22.5/` para D a 22,5°, por exemplo.
+
+A semente 0 conserva os nomes antigos. As demais acrescentam `_s1`, `_s2` etc. ao nome da rodada.
+Só o prédio se repete. Cada malha e domínio do caso usa uma única correção do túnel vazio.
+Na retomada, a fila verifica cada semente separadamente. Para refazer só o resumo, use
+`python ferramentas/curva_acerto_tempo.py resumir --caso D-22.5 --sementes 0 1` com `PYTHONPATH=motor`.
+
+O CSV e a tabela separam a média total da primeira metade. Em cada janela, a diferença é o máximo
+menos o mínimo entre as sementes disponíveis, em pontos percentuais para o acerto e segundos para o tempo
+medido. Com só uma semente válida a diferença fica em branco no CSV. No gráfico, cada símbolo representa
+uma semente e o losango marca a média, com barras do mínimo ao máximo para acerto e tempo estimado na 5070.
 
 O que o notebook faz: confere a GPU e o driver; instala torch 2.15 e Warp 1.20 (CUDA 13 se o driver for
 R580 ou mais novo, senão as versões para CUDA 12) e o XLB 0.3.2 sem dependências, com jax, nvtx, trimesh e
