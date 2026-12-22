@@ -590,6 +590,17 @@ def notas(pontos: dict, nome: str = "total", caso=None) -> dict:
     """As três notas do marco 4 (docs/decisoes/5-vento-ia.md): protocolo antigo, Gousseau 2013, VDI. Com outro
     caso do AIJ: as regiões e os conjuntos verticais (W de Gousseau) do `CasoAIJ`; o conjunto do pedestre dá U_0125."""
     caso = aij.caso(caso)
+    # As medições de campo do F têm condições diferentes do ensaio em túnel.
+    campo = set(caso.info.get("campo", ())).intersection(pontos)
+    tunel = {k: p for k, p in pontos.items() if k not in campo}
+    out = _notas_conjunto(tunel, nome, caso) if tunel else {}
+    if campo:
+        medidos = {k: pontos[k] for k in campo}
+        out["escalar_campo"] = _notas_conjunto(medidos, nome, caso)["escalar"]
+    return out
+
+
+def _notas_conjunto(pontos: dict, nome: str, caso: aij.CasoAIJ) -> dict:
     escalar = {}
     esc = [k for k, p in pontos.items() if "ref_s" in p]
     if esc:                                            # termistor / razões: |ū| contra o escalar medido
