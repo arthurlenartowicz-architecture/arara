@@ -1,0 +1,50 @@
+name: Testes de CPU
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PYTHONPATH: motor
+      JAX_PLATFORMS: cpu
+      MPLBACKEND: Agg
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            constraints.txt
+            requirements-lock.txt
+            .github/workflows/testes.yml
+
+      - name: Instalar o PyTorch de CPU e as dependências dos testes
+        run: |
+          # Só a cópia temporária troca a variante do torch. O PC continua com CUDA.
+          sed -E '/^torch==/s/\+cu[0-9]+/+cpu/' constraints.txt > "$RUNNER_TEMP/cpu.txt"
+          export PIP_CONSTRAINT="$RUNNER_TEMP/cpu.txt"
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch
+          python -c 'import torch; print(torch.__version__); assert torch.version.cuda is None'
+          python -m pip install pytest numpy scipy warp-lang pymoo matplotlib tifffile \
+            jax nvtx trimesh pyvista numpy-stl pydantic
+          python -m pip install --no-deps "$(grep '^xlb==' requirements-lock.txt)"
+
+      - name: Rodar a suíte e listar os motivos dos testes pulados
+        run: python -m pytest -q -ra --tb=short
