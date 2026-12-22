@@ -1,24 +1,11 @@
 /* Painel Arara no Rhino (4f4). Estilo tipográfico suíço: grade, alinhamento à esquerda,
    hierarquia por tamanho e peso, fios finos, sem sombras nem cantos arredondados.
-   Off-white de fundo, cinza bem escuro no lugar do preto, vermelho suíço só para destaque;
-   cada tema (módulo) tem a sua cor (--tema), usada no ícone, no fio do título e nos gráficos. */
+   Cada módulo tem a sua cor (--tema), usada no ícone, no fio do título e nos gráficos. */
+@import "tokens.css";
+
 :root {
-  --fundo: #3B3B3A;      /* cinza (fundo do painel) */
-  --papel: #464645;      /* campos e cartões */
-  --tinta: #F4F2EE;      /* off-white: texto e fios fortes */
-  --escuro: #1E1E1E;     /* cinza bem escuro (trilho, botões escuros) */
-  --cinza: #BDB9B2;      /* texto secundário */
-  --claro: #8E8B85;      /* texto apagado */
-  --fio: #595957;        /* linhas finas */
-  --realce: #4F4F4D;     /* fundo ao passar o mouse */
-  --vermelho: #E30613;   /* destaque: aba ativa, ação principal, seleção */
-  --tema: #1E1E1E;
-  --t-cena: #8C8A85; --t-sol_luz: #F0B400; --t-termico: #E0782F; --t-carbono_custo: #3E8E5E;
-  --t-programa: #2E5EAA; --t-estrutura: #6D5F8A; --t-otimizacao: #E30613; --t-vento: #5BA3B5;
-  --t-materiais: #A65E46;   /* 4g6: tijolo */
   /* Mundial (Adobe Fonts, ativada no Creative Cloud); sem ela, Helvetica/Arial */
   --fonte: "Mundial", "Helvetica Neue", Helvetica, Arial, sans-serif;
-  --trilho: 56px;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--fundo); color: var(--tinta);
@@ -63,7 +50,7 @@ details[open] > summary { margin-bottom: 10px; }
 
 .nota { color: var(--cinza); font-size: 12.5px; margin: 6px 0 0; max-width: 36em; }
 .nota b { color: var(--tinta); }
-.aviso { color: #FF4B55; font-size: 12.5px; margin: 6px 0 0; }
+.aviso { color: var(--aviso); font-size: 12.5px; margin: 6px 0 0; }
 .rotulo { font-size: 11px; color: var(--cinza); text-transform: uppercase; letter-spacing: .07em; margin-bottom: 4px; }
 
 /* grade de campos: rótulo à esquerda, controle à direita */
@@ -93,7 +80,7 @@ input[type=checkbox]:checked { background: var(--tinta); box-shadow: inset 0 0 0
 .btn:disabled { color: var(--claro); border-color: var(--fio); background: transparent; cursor: default; }
 .principal { display: block; width: 100%; border: 0; background: var(--vermelho); color: #fff; padding: 11px 12px;
   font-weight: 700; text-transform: uppercase; letter-spacing: .1em; cursor: pointer; text-align: left; font-size: 13.5px; }
-.principal:hover { background: #c00511; }
+.principal:hover { background: var(--vermelho-hover); }
 .principal.escuro { background: var(--escuro); }
 .principal.escuro:hover { background: #000; }
 .principal:disabled { background: var(--claro); cursor: default; }
@@ -130,7 +117,7 @@ tr.total td { border-bottom: 0; font-weight: 700; }
 .metricas .m { display: grid; grid-template-columns: 14px 1fr auto; gap: 7px; padding: 4px 0; border-bottom: 1px solid var(--fio); cursor: pointer; }
 .metricas .m .nome { overflow: hidden; text-overflow: ellipsis; }
 .metricas .m .un { color: var(--cinza); font-size: 12px; white-space: nowrap; }
-.metricas .m .tag { font-size: 10px; color: #FF4B55; text-transform: uppercase; letter-spacing: .06em; margin-left: 5px; }
+.metricas .m .tag { font-size: 10px; color: var(--aviso); text-transform: uppercase; letter-spacing: .06em; margin-left: 5px; }
 .metricas .m:hover .nome { color: var(--vermelho); }
 
 /* resultado: números grandes */
@@ -149,7 +136,7 @@ tr.total td { border-bottom: 0; font-weight: 700; }
 .indices .v { font-size: 27px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .indices .l { font-size: 11px; color: var(--cinza); text-transform: uppercase; letter-spacing: .07em; }
 .indices .lim { font-size: 11px; color: var(--cinza); }
-.indices .falha .v, .indices .falha .lim { color: #FF4B55; }
+.indices .falha .v, .indices .falha .lim { color: var(--aviso); }
 
 /* barras meta × real */
 .barras .b { display: grid; grid-template-columns: 84px 1fr 56px; gap: 6px; align-items: center; padding: 3px 0; }
@@ -211,4 +198,4 @@ tr.total td { border-bottom: 0; font-weight: 700; }
 
 /* ------------------------------------------------------------------ 4g6: aba Materiais */
 .btn.destaque { background: var(--vermelho); border-color: var(--vermelho); color: #fff; }
-.btn.destaque:hover { background: #c00511; }
+.btn.destaque:hover { background: var(--vermelho-hover); }
