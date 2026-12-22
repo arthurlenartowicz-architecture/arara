@@ -8,6 +8,7 @@ import pytest
 
 from arara.modulos.vento import casos
 from arara.modulos.vento.lbm import assinatura, nu_de, omega_de, rodar_isolado
+from testes.conftest import precisa_gpu
 from testes.referencias import PASTA, carregar
 
 # Critérios (velocidades ÷ tampa, n = 129, contra as tabelas I e II de Ghia): o medido na 5a1
@@ -35,6 +36,7 @@ def test_omega_e_viscosidade():
 
 
 @pytest.mark.parametrize("re", [100, 400, 1000])
+@precisa_gpu
 def test_cavidade_contra_ghia(cavidades, ghia, re, capsys):
     c = next(c for c in cavidades if int(c["re"]) == re and c["n"] == 129)
     e = casos.comparar_ghia(c, ghia)
@@ -45,6 +47,7 @@ def test_cavidade_contra_ghia(cavidades, ghia, re, capsys):
         assert e[k] < lim, (k, e[k], lim)
 
 
+@precisa_gpu
 def test_cavidade_converge_com_a_grade(cavidades, ghia):
     """Dobrar a resolução tem que reduzir o erro (cai ~à metade). Em Re 1000, onde o erro do LBM
     domina; em Re 100 o erro já chega perto da incerteza da própria tabela (grade 129 de Ghia)."""
@@ -54,6 +57,7 @@ def test_cavidade_converge_com_a_grade(cavidades, ghia):
         assert fina[k] < 0.65 * grossa[k], (k, fina[k], grossa[k])
 
 
+@precisa_gpu
 def test_poiseuille_viscosidade():
     p = rodar_isolado(casos.poiseuille)
     assert p["curvatura"] == pytest.approx(p["g_sobre_nu"], rel=0.015)   # medido: −0,9%
@@ -63,6 +67,7 @@ def test_poiseuille_viscosidade():
     assert -0.5 <= a <= 0.0                                               # parede fora da célula
 
 
+@precisa_gpu
 def test_xlb_configuracoes_isoladas():
     """O defeito de cache do XLB: tampas diferentes, cada uma no seu processo, dão velocidades
     proporcionais; e uma 2ª configuração no mesmo processo é recusada."""
@@ -83,6 +88,7 @@ def test_assinatura_com_contornos_reais_do_xlb():
         assert d["iguais"] and d["diferentes"], (nome, d)
 
 
+@precisa_gpu
 def test_entrada_regularizada_em_processos_isolados():
     """O contorno de entrada do túnel (5a2) com duas velocidades: a velocidade média no meio do
     canal é a da entrada (o kernel não é o da outra configuração)."""

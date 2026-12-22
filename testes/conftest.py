@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pytest
+import torch
 
 from arara.caminhos import EPW
 
@@ -43,3 +44,29 @@ def epw_sintetico(tmp_path):
 
 PASTA_EPW = EPW
 EPWS_REAIS = sorted(PASTA_EPW.glob("*.epw"))
+precisa_gpu = pytest.mark.skipif(not torch.cuda.is_available(), reason="precisa de GPU com CUDA")
+
+
+def epw_real():
+    """Procura o clima só no teste que o consome, sem impedir a coleta do arquivo."""
+    arquivos = sorted(PASTA_EPW.rglob("*.epw"))
+    if not arquivos:
+        pytest.skip("sem EPW real em dados/epw")
+    return arquivos[0]
+
+
+@pytest.fixture
+def piso_infinito():
+    """Piso de 4 km, centrado na origem. Triângulos de 4 km perdem precisão na interseção em FP32."""
+    from arara.nucleo.geometria import juntar, retangulo
+    faixa = range(-2000, 2000, 1000)
+    return juntar(*(retangulo(x, y, x + 1000, y + 1000) for x in faixa for y in faixa))
+
+
+@pytest.fixture
+def tunel_sem_simulacao(monkeypatch):
+    """Testes com campos simulados de antemão só precisam montar a geometria."""
+    if not torch.cuda.is_available():
+        from functools import partial
+        from arara.modulos.vento import dominio
+        monkeypatch.setattr(dominio, "montar_tunel", partial(dominio.montar_tunel, device="cpu"))

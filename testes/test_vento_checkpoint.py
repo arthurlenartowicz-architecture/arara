@@ -7,6 +7,9 @@ import torch
 
 from arara.modulos.vento import entrada, tunel_warp
 from arara.modulos.vento.nucleo import Contornos, Simulacao
+from testes.conftest import precisa_gpu
+
+pytestmark = precisa_gpu
 
 
 def _sim(semente: int = 0, sgs: str = "smagorinsky"):

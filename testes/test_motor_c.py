@@ -13,6 +13,7 @@ from arara.modulos.sol_luz.motor_c import (
 from arara.nucleo.ceu import criar_ceu
 from arara.nucleo.geometria import caixa, retangulo
 from arara.nucleo.raios import Cena
+from testes.conftest import precisa_gpu
 
 CEU = criar_ceu(1)
 
@@ -73,10 +74,10 @@ def test_vista_horizontal_ceu_uniforme():
     assert ev.item() == pytest.approx(math.pi * 1000 / 2, rel=0.01)
 
 
-def test_olhando_para_um_piso():
+def test_olhando_para_um_piso(piso_infinito):
     # olhando para baixo a 1 m de um piso ρ = 0,5 sob céu uniforme: Ev = π·ρ·L
-    cena = Cena([retangulo(-2000, -2000, 2000, 2000)])
-    v = coeficientes_vistas(cena, mat(2, rho=0.5), CEU, torch.tensor([[0, 0, 1.0]]),
+    cena = Cena([piso_infinito])
+    v = coeficientes_vistas(cena, mat(len(piso_infinito[1]), rho=0.5), CEU, torch.tensor([[0, 0, 1.0]]),
                             torch.tensor([[0, 0, -1.0]]), n=64, amostras=256)
     L = ceu_uniforme(1000.0)
     ev, _ = avaliar_imagem(luminancia_pixels(v, L, L), v)
@@ -100,6 +101,7 @@ def test_sol_na_vista_e_atras():
     assert OMEGA_SOL == pytest.approx(6.8e-5, rel=0.01)
 
 
+@precisa_gpu
 def test_imagem_e_benchmark(capsys):
     # sala com parede norte de vidro; 8 vistas (2 posições × 4 direções)
     sv, sf = caixa(0, 0, 0, 6, 8, 3)

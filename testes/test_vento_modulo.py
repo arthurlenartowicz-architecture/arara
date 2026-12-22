@@ -8,13 +8,11 @@ import torch
 
 from arara.modulos.vento import lawson, rosa
 from arara.nucleo.clima import ler_epw
-from testes.referencias import PASTA
-
-EPW = next((PASTA.parents[1] / "dados" / "epw").glob("*.epw"))
+from testes.conftest import epw_real, precisa_gpu
 
 
 def test_rosa_bate_com_a_contagem_do_epw():
-    c = ler_epw(EPW)
+    c = ler_epw(epw_real())
     d, v = c["vento_direcao"].numpy(), c["vento_velocidade"].numpy()
     for n in (4, 8, 16):
         r = rosa.rosa(c, n)
@@ -53,6 +51,7 @@ def test_lawson_contra_conta_a_mao():
 
 
 @pytest.mark.parametrize("terreno", ["campo", "cidade"])
+@precisa_gpu
 def test_k_sem_predio_segue_a_lei_log(terreno):
     """Terreno sem prédio, com o comprimento de mistura junto ao chão: K a 1,5 m = ln((1,5 + z0)/z0) / ln((10 + z0)/z0) do perfil de entrada,
     ±15% (o perfil se desenvolve junto ao chão; ver o AIJ vazio)."""
@@ -74,7 +73,7 @@ def test_k_sem_predio_segue_a_lei_log(terreno):
 def _cena_predio(altura=10.0, opcoes=None):
     from arara.nucleo.cena import CenaLote
     from arara.nucleo.prototipos import predio
-    return CenaLote([predio(10.0, 10.0, altura)], ler_epw(EPW), opcoes={"vento": opcoes or {}})
+    return CenaLote([predio(10.0, 10.0, altura)], ler_epw(epw_real()), opcoes={"vento": opcoes or {}})
 
 
 def test_modulo_registrado():
@@ -89,7 +88,7 @@ def test_modulo_registrado():
     assert m.depende_de == ()
 
 
-def test_metricas_com_k_constante_batem_com_a_conta_direta(monkeypatch):
+def test_metricas_com_k_constante_batem_com_a_conta_direta(monkeypatch, tunel_sem_simulacao):
     """K = 0,7 em todo ponto e setor: v(h) = 0,7·V10_local(h) fora da calmaria."""
     import torch as T
 
@@ -114,6 +113,7 @@ def test_metricas_com_k_constante_batem_com_a_conta_direta(monkeypatch):
     assert float(r["vento.lawson_inseguro"][0]) == (100.0 if p15 > 0.00025 else 0.0)
 
 
+@precisa_gpu
 def test_predio_isolado_no_nucleo():
     from arara.modulos.vento import modulo as mv
     from arara.nucleo import motor
@@ -146,10 +146,10 @@ JANELAS = {"N": 0.4, "L": 0.4, "S": 0.4, "O": 0.4}
 def _cena_cubo(opcoes=None):
     from arara.nucleo.cena import CenaLote
     from arara.nucleo.prototipos import predio
-    return CenaLote([predio(10.0, 10.0, 10.0, janelas=JANELAS)], ler_epw(EPW), opcoes={"vento": opcoes or {}})
+    return CenaLote([predio(10.0, 10.0, 10.0, janelas=JANELAS)], ler_epw(epw_real()), opcoes={"vento": opcoes or {}})
 
 
-def test_delta_cp_e_ventilacao_contra_o_orificio(monkeypatch):
+def test_delta_cp_e_ventilacao_contra_o_orificio(monkeypatch, tunel_sem_simulacao):
     """ΔCp = 0,5 em todo setor: Q = 0,6·A_ef·U_H·√0,5; cubo 10 m, janelas de 40% nas 4 faces, metade abre:
     20 m² de cada lado, A_ef = 20/√2; 1000 m³; média nas horas ocupadas, calmaria = 0."""
     import torch as T
@@ -174,6 +174,7 @@ def test_delta_cp_e_ventilacao_contra_o_orificio(monkeypatch):
     assert float(r["vento.ventilacao_cruzada"][0]) == pytest.approx(esperado, rel=1e-6)
 
 
+@precisa_gpu
 def test_cp_do_cubo_na_faixa_da_literatura():
     from arara.modulos.vento import dominio
     from arara.modulos.vento import modulo as mv
@@ -204,7 +205,7 @@ def _k_variavel(t, nivel):
     return {"K": k, "rho": np.ones(t.forma)}
 
 
-def test_campos_de_pedestre_tem_media_igual_a_metrica(monkeypatch):
+def test_campos_de_pedestre_tem_media_igual_a_metrica(monkeypatch, tunel_sem_simulacao):
     from arara.modulos.vento import modulo as mv
     from arara.nucleo import motor
     from arara.nucleo.cache import Cache
@@ -212,7 +213,7 @@ def test_campos_de_pedestre_tem_media_igual_a_metrica(monkeypatch):
     from arara.nucleo.prototipos import predio
 
     monkeypatch.setattr(mv, "_simular", _k_variavel)
-    cena = CenaLote([predio(10.0, 10.0, 10.0), predio(10.0, 20.0, 25.0)], ler_epw(EPW),
+    cena = CenaLote([predio(10.0, 10.0, 10.0), predio(10.0, 20.0, 25.0)], ler_epw(epw_real()),
                     opcoes={"vento": {"terreno": "campo"}})
     cache = Cache()
     chaves = ["vento." + k for k in _PEDESTRE]
@@ -232,7 +233,7 @@ def test_campos_de_pedestre_tem_media_igual_a_metrica(monkeypatch):
     assert torch.allclose(z, torch.full_like(z, 0.1))
 
 
-def test_campo_cp_pesa_os_setores_pela_frequencia(monkeypatch):
+def test_campo_cp_pesa_os_setores_pela_frequencia(monkeypatch, tunel_sem_simulacao):
     from arara.modulos.vento import modulo as mv
     from arara.nucleo import motor
     from arara.nucleo.cena import CODIGO
@@ -248,7 +249,7 @@ def test_campo_cp_pesa_os_setores_pela_frequencia(monkeypatch):
     assert bool((f.rotulos == CODIGO["vidro"]).all())
 
 
-def test_avaliar_e_campos_compartilham_a_simulacao(monkeypatch):
+def test_avaliar_e_campos_compartilham_a_simulacao(monkeypatch, tunel_sem_simulacao):
     from arara.modulos.vento import modulo as mv
     from arara.nucleo import motor
     from arara.nucleo.cache import Cache
