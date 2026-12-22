@@ -2150,6 +2150,121 @@ B (1), C (arranjos 0D/1D/2D × 0°/22,5°/45° = 9), D (0°/22,5°/45° = 3; a 0
 - Fora por enquanto: F (Shinjuku; a geometria de 10 MB não está no git e o ensaio é em escala real, com o modelo
   elevado 10 m) e G (faixa de árvores: precisa de um modelo de vegetação porosa, issue #25).
 
+## Ruas estreitas: vento fraco nos casos D e E (2026-12-21; pedido do usuário)
+- **Sintoma:** nos termistores do D e do E o Arara dá ~1/3 da velocidade medida (D-0: |ū|/U_ref 0,12 em b/10 e 0,17 em
+  b/16, contra 0,40; OpenFOAM 0,28), e o Jifto acerta 38–53% na mesma resolução relativa. No C (blocos de 20 células)
+  vai bem.
+- **Achado:** a lei de parede das fachadas (item 3) só vale onde os 9 vizinhos do lado da parede são sólido. A fileira do
+  chão e a do beiral ficam no bounce-back, então uma quadra de 2 células de altura não recebe a lei em célula nenhuma.
+  Células de fachada até 5 células do chão que recebem a lei (contagem na voxelização, domínio reduzido):
+
+  | caso | b/10 | b/16 |
+  |---|---|---|
+  | A | 64% | 70% |
+  | C-0D-0 | 72% | 75% |
+  | D-0 | 1% | 28% |
+  | D-22.5 | <1% | 12% |
+  | E-ac-225 | 4% | 11% |
+
+  As ruas do D ao longo do vento (0,025 m) têm 2 células em b/10: todo o ar delas encosta numa parede sem lei. Por isso
+  o teste `--sem-fachada` (D-0 12% → 9%) não descartava as paredes: no D a lei quase não existia.
+- **Sobre o relatório do Gemini** (`vento-aij/relatorio_gemini_lbm_les.md`, arquivos do projeto): a troca do BGK por uma
+  colisão regularizada já está no núcleo desde o começo (miolo regularizado recursivo; o BGK só nas células de borda).
+  A amostra do chão na 4ª célula já tinha sido testada, e a lei log abaixo do centro da 1ª célula diminui a velocidade.
+- **Código (opcional, padrão igual bit a bit):** `Simulacao(fachada="toda")`, `tunel_warp.FACHADA = "toda"`,
+  `--fachada-toda`. Cada célula encostada no prédio impõe τ (Reichardt) em cada face sólida, com os links que de fato
+  batem nela: correção = −6w(c − s/W)·u_w, M·u_w = F − τ (contas em `_corrigir_muro`). Não cria massa e a pressão não
+  entra na tensão. Os links que só tocam uma aresta deslizam ao longo dela (área zero); os cantos ficam no bounce-back.
+- **Testes (CPU):** com τ = 0, o vento uniforme numa rua de 1, 2 e 6 células entre quadras de 2 células não perde nada
+  (10⁻⁴), e com a lei só nas faces planas perde mais da metade; massa e repouso; igual à lei plana num canal sem quinas.
+- **Rodadas (fixado antes de rodar; b/10, domínio reduzido, 6 passagens, semente 0):** D-0 e C-0D-0 com
+  `--fachada-toda` (rótulo `_ft`). Confirma se |ū| médio nos termistores do D-0 subir de 0,12 para ≥ 0,25. Só vira padrão
+  se, além disso, o C-0D-0 não cair mais de 5 pontos (76%) e o caso A mantiver as notas dentro do ruído.
+- **D-0 com `--fachada-toda` (b/10, GPU, 580ba5a):** |ū| nos termistores 0,124 → 0,157 (medido 0,400), R 0,37 → 0,78,
+  acerto 12% → 6%. Não passa no critério (≥ 0,25): as paredes distorciam o padrão, mas não são o freio principal.
+- **C-0D-0 com `--fachada-toda`:** acerto 75,8% → 70,8% (exatamente no limite de 5 pontos; as metades da mesma rodada
+  diferem 6), R 0,949 → 0,953, viés −0,023 → −0,019. Custo: MLUPS 1041 → 851 (−18%).
+- **Por camada** (`ferramentas/diagnosticar_ruas_aij.py`): do 2º quarto do bairro em diante, U médio nas ruas ~0 a 0,1
+  (k = 1 e 2) contra 0,4–0,55 logo acima dos telhados (k = 4); σu 0,03–0,07 e σw 0,02–0,03 dentro das ruas. O vento
+  acima do bairro está certo e não desce. ν_t/(U_H·Δ) no topo das quadras 0,002–0,004; a conta l²|∂U/∂z| com l = κz
+  daria ~5–10× mais. Leitura [hipótese]: com 2 a 3 células a LES não resolve os turbilhões que trocam ar com a rua, e o
+  Smagorinsky (C_s 0,10) não os substitui: falta mistura, não sobra dissipação (o contrário do relatório do Gemini).
+- **Bairro periódico na CPU (quadra de 2 células, lei em tudo; |ū|/U_topo a 0,2 h, rua ao longo / transversal):** C_s
+  0,05 a 0,4 não muda nada de útil (0,02–0,05); κz em toda a altura 0,14/0,09; κz só até 5 células 0,16/0,08; até 3
+  células 0,06/0,04; até 2, nada. A quadra de 4 células dá 0,11/0,07 (não é gabarito).
+- **Código (opcional):** `mistura_ate`, `tunel_warp.MISTURA_CHAO`, `--mistura-chao CELULAS`: comprimento de mistura κ(z + z0)
+  até essa altura, caindo ao C_s no dobro dela; o resto do túnel segue LES.
+- **Próximas rodadas (fixado antes de rodar; D-0 b/10, 6 passagens, com `--fachada-toda`):** `--mistura-chao 5` (_ftm5),
+  `--mistura-chao 3` (_ftm3) e `--cs 0.05` (_ftc05, a hipótese contrária). Mesmo critério de antes; a que passar vai ao
+  C-0D-0 e ao A.
+- **Resultado das 3 rodadas (GPU, fd17963): a hipótese da mistura caiu.** |ū| nos termistores (sem → com):
+  0,157 (`_ft`) → 0,119 (`_ftm5`) e 0,128 (`_ftm3`), com R 0,78 → 0,71 e 0,70. A mistura extra freia o ar logo acima
+  dos telhados (3º quarto, k = 5: U 0,64 → 0,32 e 0,22) em vez de levar velocidade para baixo. O bairro periódico da CPU
+  apontava o contrário: ele é puxado por força e não tem a torre. `--cs 0.05` divergiu no passo 12 696, então a hipótese
+  da dissipação ficou sem teste no D. `--mistura-chao` fica desligada e não é recomendada.
+- **O que a geometria mostra:** os 66 termistores ficam a até 0,16 m da torre (0,0625 × 0,0625 × 0,25 m), na zona em que o
+  vento que desce pela torre alimenta as ruas [hipótese]. O "b" do código é H/2 = 0,125 m, então a torre tem só 5 células
+  de largura em b/10 e 8 em b/16; o prédio do A tem 10 em b/10. A malha do D equivalente à b/10 do A é a b/20.
+- **Ressalva na comparação com o Jifto:** a velocidade dele é dividida pelo vento livre dele mesmo na altura do sensor e
+  multiplicada pelo perfil do ensaio; a do Arara é dividida só por U_H. No túnel vazio, o Arara tem 75% do perfil nessa
+  altura, e esse erro só conta contra o Arara. "Mesma resolução, logo não é a malha" não está provado. A malha é a única
+  mudança, fora a lei em todas as faces, que aumentou a velocidade (b/10 → b/16: 0,12 → 0,17).
+- **D-0 em b/16 com `--fachada-toda` (GPU, fd17963, 1721 s):** |ū| nos termistores 0,173 → 0,198 (metades 0,187 e
+  0,209), R 0,59 → 0,80, acerto 12% → 9% (2 termistores). Não passa no critério (≥ 0,25). Ao longo do vento 0,195 →
+  0,260, cruzamentos 0,140 → 0,217, transversais iguais (0,17).
+- **O alvo de 0,400 não é o de |ū|:** nos 33 pontos do D-0 medidos com os dois instrumentos (contando o espelho em y), a
+  fibra dá |Ū| = 0,298 e √(|Ū|² + 2k) = 0,377, e o termistor, 0,400 (tudo ÷ U_H). O termistor inclui a turbulência. A
+  comparação certa da b/16 é 0,198 contra ~0,30 (|ū|) e ~0,24 contra 0,40 (com a turbulência): faltam ~35 a 40%, não 50%.
+  O critério de 0,25 tinha sido fixado contra o 0,400 e fica registrado como não cumprido.
+- **Malha:** com a lei em tudo, 0,157 (b/10) e 0,198 (b/16); uma reta no tamanho da célula daria ~0,27 na malha infinita
+  [só 2 pontos, e as metades da b/16 diferem 12%: indicação, não prova].
+- **D-0 em b/20 com `--fachada-toda` (GPU, fd17963; 49,3 M células, túnel vazio 88 min + prédios 68 min, pico de 11,5 dos
+  12,2 GB):** |ū| 0,180 (metades 0,178 e 0,182), R 0,76, acerto 6%; com a turbulência, 0,226. Contra b/16: ao longo 0,244
+  (era 0,259), transversais 0,148 (0,168), cruzamentos 0,201 (0,217). A queda de 0,018 é do tamanho do ruído da b/16
+  (metades a 0,022), então conta como "não melhorou". A extrapolação para ~0,27 acima não se confirmou. Ressalvas: uma
+  rodada por malha, e cada malha tem a própria correção do perfil de entrada.
+- **Refinamento local perto dos prédios: abandonado.** Regra fixada antes da rodada: abaixo de 0,205, não programar. A b/20
+  no túnel todo indica o teto aproximado de uma caixa fina b/20. A diferença que resta (0,18 × 0,30 em |ū|) não parece vir
+  da malha até b/20. Pista seguinte: o vento que chega junto ao chão (75% do perfil no túnel vazio) [hipótese]; mesmo
+  corrigido em proporção, daria ~0,24, então explicaria só uma parte.
+- **Vento junto ao chão (diagnóstico sem GPU, regra fixada antes de ler os números):** o sensor do D (0,04b) cai na 1ª
+  célula em toda malha rodada (0,4 em b/10; 0,64 em b/16; 0,8 em b/20) e o do E também (0,67 em b/10); os do A (1,25) e do
+  C (2,0), que vão bem, não. `ferramentas/diagnosticar_chao_aij.py` relê os sensores pela lei log da 2ª e da 3ª célula e
+  divide pelo déficit do túnel vazio. A causa está no chão se isso levar o |ū| do D-0 (fibra, medido 0,298) a ≥ 0,25 em
+  b/16 e b/20, com R ≥ 0,7. Senão, a frente é encerrada com a limitação registrada.
+- **Resultado (22/12, CPU, D-0 com `--fachada-toda`; |ū| da fibra, medido 0,298):**
+
+  | leitura | b/10 | b/16 | b/20 |
+  |---|---|---|---|
+  | atual | 0,157 | 0,198 | 0,180 |
+  | lei log da 2ª célula | 0,136 | 0,185 | 0,171 |
+  | lei log da 3ª célula | 0,270 | 0,222 | 0,198 |
+  | lei log da 3ª célula ÷ déficit do vazio | 0,363 | 0,290 | 0,251 |
+
+  - **A leitura na 1ª célula não é a causa:** a 2ª célula não sobe nada, e o ganho da 3ª encolhe com a malha (em b/10 ela já
+    está a 0,25b, acima dos telhados de 0,2b).
+  - **A regra não aponta causa clara.** Só a 3ª célula ÷ déficit passa de 0,25, e em b/20 por 0,001; com a 2ª, 0,241 e
+    0,216. Além disso, a regra tinha um erro: o déficit (0,77 a 0,79 na altura do sensor) vem do túnel vazio SEM a correção
+    da entrada, e as rodadas com prédios já usam a entrada corrigida (×1,26 a 1,34 ali). Dividir de novo pode contar a
+    correção duas vezes; vale como teto.
+  - **O vento chega fraco ao bairro:** antes da 1ª quadra, a 0,05b, U é 0,41 a 0,43 (tabela 0,59) nas três malhas, mesmo com
+    a entrada corrigida. Parte é o próprio bairro freando o ar; sem o vazio com a correção no D não dá para separar.
+  - **O que falta é a componente ao longo do vento:** |U| 0,12 a 0,13 contra 0,22 (R 0,92 em b/16 e b/20); |V| 0,09 a 0,11 contra 0,13.
+    O desenho do escoamento está certo e a intensidade não.
+  - Controle: o C-0D-0 (sensor na 2ª célula, 1,04 da tabela no vazio) dá 0,415 contra 0,437 medido, R 0,95.
+  - O E-ac-225 ficou fora: remontado na CPU, o túnel sai com ny 269 (267 na GPU) e origem 1 m fora em y, e os sensores são
+    lidos na célula errada (|ū| 0,174 contra 0,194 no JSON da rodada, que é o que vale). Suspeita: arredondamento da
+    voxelização na borda do modelo [não localizado]. `pos_predio` agora para com erro se a caixa das médias não for a do
+    túnel remontado (vale também para o `refazer --device cpu`). D-0, C-0D-0 e E-bc-225 saem iguais nos dois.
+- **Frente encerrada com a limitação registrada (escolha do Arthur: encerrar se não houvesse causa clara).** Em bairro denso
+  (quadras baixas, ruas da largura de poucas células), o vento do pedestre sai ~35 a 40% fraco no D-0, em qualquer malha até
+  b/20. O padrão relativo (onde venta mais ou menos, R ~0,8 com `--fachada-toda` em b/16) é mais confiável que o valor.
+  Prédio isolado (A, B) e quadras altas com ruas largas (C) não têm esse erro. Descartados: WALE, mistura junto ao chão, Cs
+  menor (diverge), malha até b/20 e leitura na 1ª célula. Se a frente voltar, o próximo teste é o D-0 vazio com a entrada
+  corrigida (GPU), para ver se o déficit junto ao chão some antes do bairro.
+- **Decisão técnica:** `--fachada-toda` e `--mistura-chao` ficam desligadas por padrão. A primeira melhora o padrão do
+  vento no D (R ~0,8 nas duas malhas), mas não passou no critério, o C-0D-0 ficou no limite e o A não foi rodado.
+
 ## Caso F do AIJ no túnel (Shinjuku, #33)
 
 - `aij_casos.nomes("F")` lista 16 direções, de `F-0` a `F-337.5`. A fila aceita `rodar F`. A primeira montagem

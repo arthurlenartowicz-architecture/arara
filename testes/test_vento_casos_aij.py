@@ -273,3 +273,19 @@ def test_velocidade_escalar_com_a_turbulencia(na_cpu):
     np.testing.assert_allclose(th["total_vs"], np.sqrt(1.24), rtol=1e-6)
     n = tunel_warp.notas(r["pontos"], "total", c)["escalar"]
     assert {"acerto_vs", "vies_vs", "R_vs"} <= set(n)
+
+
+def test_pos_predio_recusa_medias_de_outra_malha():
+    """O túnel remontado com origem 1 célula fora em y (E-ac-225 na CPU × GPU, 22/12) para em vez de ler os
+    sensores na célula errada."""
+    from types import SimpleNamespace
+    c = aij.caso("D-0")
+    t = tunel_warp.tunel_aij(predio=False, passo=2.0, caso=c, device="cpu")
+    cx = tunel_warp.caixa_medias(t, c)
+    i0, i1, j0, j1, k1 = cx
+    u = torch.ones((k1, j1 - j0, i1 - i0, 3))
+    tunel_warp.pos_predio(t, {"total": u}, cx, c)
+    fora = SimpleNamespace(forma=(t.forma[0], t.forma[1] + 2, t.forma[2]), passo=t.passo, perfil=t.perfil,
+                           origem=(t.origem[0], t.origem[1] - t.passo, t.origem[2]))
+    with pytest.raises(ValueError, match="caixa das médias"):
+        tunel_warp.pos_predio(fora, {"total": u}, cx, c)

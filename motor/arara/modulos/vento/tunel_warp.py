@@ -28,6 +28,10 @@ CS_QUINA: float | None = None
 # camada de amostra do chão log (iMEM) no túnel do AIJ: 2 = a 2ª célula (como até 2026-12-18); 3+ amostra mais
 # alto, contra o descasamento da camada log (Kawai & Larsson 2012). Frente do chão, 5-vento-ia.md.
 AMOSTRA_CHAO = 2
+# comprimento de mistura κ(z + z0) só junto ao chão no túnel do AIJ: até MISTURA_CHAO células, caindo ao C_s no dobro
+# dessa altura (ruas de 2 a 3 células, onde a LES não resolve a mistura; 5-vento-ia.md, "Ruas estreitas").
+# None = desligado.
+MISTURA_CHAO: float | None = None
 ZONA_SIGMA_H, ZONA_SIGMA_MIN = 0.3, 2.0   # σ da zona de força: 0,3H, no mínimo 2 células; centro em 4σ
                                           # (antes 2 células fixas; mais larga = menos ruído de ρ) [sem fonte]
 ESPONJA_H = 3.0                       # comprimento da esponja, em H [sem fonte]
@@ -59,7 +63,8 @@ ZONA_CONGELADA = True
 # etapa `calibrar` mede σv e σw como antes (marco 3).
 GANHOS_ENTRADA_AIJ = (1.1740, 1.5508, 1.9893)
 FACHADA = True                        # lei de parede de Reichardt nas fachadas e no teto (item 3; padrão
-                                      # desde 2026-12-10, escolha do usuário)
+                                      # desde 2026-12-10, escolha do usuário). True = só faces planas; "toda" =
+                                      # também beirais, quinas e a fileira do chão (ruas estreitas, 5-vento-ia.md)
 MAX_CELULAS = int(os.environ.get("ARARA_MAX_CELULAS", 60_000_000))
                                       # núcleo: 110 B/célula + médias (12 GB na RTX 5070); o kernel do
                                       # Kaggle sobe para 90 M (T4 de 15 GiB: b/20 = 84 M células)
@@ -208,9 +213,11 @@ def preparar(t: dominio.Tunel, ganhos=(1.0, 1.0, 1.0), semente: int = 0, re_h: f
                      amostra_chao=AMOSTRA_CHAO if mistura is None else 2,       # só no túnel do AIJ
                      topo="tensao", tau_topo=tau_topo)
     L = ESPONJA_H * t.altura / t.passo
+    chao_rans = mistura is None and MISTURA_CHAO is not None               # só no túnel do AIJ
     sim = Simulacao(t.forma, nu, solido=t.solido.cpu().numpy(), contornos=cont, cs=cs,
-                    esponja=(nx - L, L), mistura=mistura, sgs="smagorinsky" if mistura is not None else SGS,
-                    fachada=FACHADA and mistura is None,       # só no túnel do AIJ; o módulo fica como antes
+                    esponja=(nx - L, L), mistura=math.inf if chao_rans else mistura,
+                    mistura_ate=MISTURA_CHAO if chao_rans else None, sgs="smagorinsky" if mistura is not None else SGS,
+                    fachada=FACHADA if mistura is None else False,       # só no túnel do AIJ; o módulo fica como antes
                     sem_eco=SEM_ECO if sem_eco is None else sem_eco,
                     cs_quina=CS_QUINA if mistura is None else None)
     perfil = np.zeros((3, nz), dtype=np.float32)
@@ -500,6 +507,11 @@ def pos_predio(t: dominio.Tunel, medias: dict, caixa=None, caso=None, u2=None) -
     ar = t.fluido.cpu().numpy() if hasattr(t, "fluido") else None
     if caixa is not None:                                          # sub-grade com a mesma convenção de índices
         from types import SimpleNamespace
+        # a voxelização na CPU pode sair com outra forma e origem (E-ac-225: ny 269 × 267 na GPU), e os pontos
+        # seriam lidos uma célula fora do lugar
+        if tuple(caixa) != caixa_medias(t, caso):
+            raise ValueError(f"{caso.nome}: a caixa das médias {tuple(caixa)} não é a deste túnel {caixa_medias(t, caso)} "
+                             f"(forma {tuple(t.forma)}); monte o túnel no mesmo dispositivo (e margens) da rodada")
         i0, i1, j0, j1, k1 = caixa
         ar = ar[i0:i1, j0:j1, :k1] if ar is not None else None
         perfil = t.perfil

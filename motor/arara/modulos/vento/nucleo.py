@@ -46,6 +46,18 @@ _CZ = wp.constant(V27i(*C[:, 2].tolist()))
 _OP = wp.constant(V27i(*OPOSTO.tolist()))
 _W = wp.constant(V27(*W.tolist()))
 
+
+def _indice_link(c) -> int:
+    return int(np.flatnonzero((C == np.asarray(c)).all(1))[0])
+
+
+# por link i e eixo a: o link com c_a de sinal trocado e o link com c_a = 0
+V81i = wp.types.vector(length=81, dtype=wp.int32)
+_ESPELHO = wp.constant(V81i(*[_indice_link([-v if e == a else v for e, v in enumerate(c)])
+                              for c in C.tolist() for a in range(3)]))
+_MEIO = wp.constant(V81i(*[_indice_link([0 if e == a else v for e, v in enumerate(c)])
+                           for c in C.tolist() for a in range(3)]))
+
 AR, SOLIDO, ENTRADA, SAIDA = 0, 1, 2, 3
 _FORA_X, _CHAO, _TOPO, _MURO = -1, -2, -3, -4
 _TIPOS_CHAO = {"parede": 0, "tensao": 1, "log": 2}
@@ -313,6 +325,112 @@ def _uc(i: int, u: wp.vec3) -> float:
     return 6.0 * _W[i] * (float(_CX[i]) * u[0] + float(_CY[i]) * u[1] + float(_CZ[i]) * u[2])
 
 
+@wp.func
+def _dono_muro(flag: wp.array(dtype=wp.uint8), faces: int, x: int, y: int, z: int, nx: int, ny: int, nz: int,
+               periodico_x: int) -> V27i:
+    """Lei em todas as faces: a face (1 a 6, `_dir_fachada`) que responde por cada link que sai da célula e bate
+    no sólido; 0 = o link não bate; 7 = bate só numa aresta ou num canto (nenhuma face da célula nesse lado).
+    `faces` = máscara de bits (o bit 6 só marca que a célula tem algum link para o sólido)."""
+    r = V27i()
+    for i in range(27):
+        o = int(0)
+        if i > 0 and _vizinho(flag, x, y, z, _CX[i], _CY[i], _CZ[i], nx, ny, nz, periodico_x) == -4:
+            if _CX[i] == -1 and (faces & 1) != 0:
+                o = 1
+            elif _CX[i] == 1 and (faces & 2) != 0:
+                o = 2
+            elif _CY[i] == -1 and (faces & 4) != 0:
+                o = 3
+            elif _CY[i] == 1 and (faces & 8) != 0:
+                o = 4
+            elif _CZ[i] == -1 and (faces & 16) != 0:
+                o = 5
+            elif _CZ[i] == 1 and (faces & 32) != 0:
+                o = 6
+            else:
+                o = 7
+        r[i] = o
+    return r
+
+
+@wp.func
+def _corrigir_muro(h: V27, dono: V27i, faces: int, tauf: wp.array(dtype=wp.vec3), base: int) -> V27:
+    """Correção (por link que sai) a somar ao bounce-back para cada face impor a sua tensão τ, também nas quinas,
+    beirais e na fileira do chão, onde só parte dos 9 links da face bate no sólido. Com s = Σ w c e W = Σ w nos
+    links da face: correção = −6 w (c − s/W)·u_w e M u_w = F − τ, com F = Σ 2 h (c − s/W) e M = 6 Σ w c (c − s/W)
+    (só as componentes tangenciais). A soma das correções é zero (não cria massa) e a pressão não entra em F; na
+    face plana inteira M = 1/3 e volta u_w = 3(F − τ), a conta da lei só nas faces planas. Os links que batem só numa
+    aresta (área zero) deslizam ao longo dela: o par simétrico no eixo da aresta troca de lugar (reflexão especular)."""
+    r = V27()
+    k = int(1)
+    while k <= 6:
+        if (faces & (1 << (k - 1))) != 0:
+            e1 = wp.vec3(0.0, 1.0, 0.0)
+            e2 = wp.vec3(0.0, 0.0, 1.0)
+            if k == 3 or k == 4:
+                e1 = wp.vec3(1.0, 0.0, 0.0)
+            elif k >= 5:
+                e1 = wp.vec3(1.0, 0.0, 0.0)
+                e2 = wp.vec3(0.0, 1.0, 0.0)
+            sw = float(0.0)
+            s1 = float(0.0)
+            s2 = float(0.0)
+            for i in range(27):
+                if dono[i] == k:
+                    sw += _W[i]
+                    s1 += _W[i] * _cd(i, e1)
+                    s2 += _W[i] * _cd(i, e2)
+            s1 = s1 / sw                               # o link da normal é sempre desta face ou de outra já dona
+            s2 = s2 / sw
+            f1 = float(0.0)
+            f2 = float(0.0)
+            m11 = float(0.0)
+            m12 = float(0.0)
+            m22 = float(0.0)
+            for i in range(27):
+                if dono[i] == k:
+                    a = _cd(i, e1) - s1
+                    b = _cd(i, e2) - s2
+                    f1 += 2.0 * h[i] * a
+                    f2 += 2.0 * h[i] * b
+                    m11 += 6.0 * _W[i] * a * a
+                    m12 += 6.0 * _W[i] * a * b
+                    m22 += 6.0 * _W[i] * b * b
+            t = tauf[base + k - 1]
+            f1 -= wp.dot(t, e1)
+            f2 -= wp.dot(t, e2)
+            det = m11 * m22 - m12 * m12
+            u1 = float(0.0)
+            u2 = float(0.0)
+            if det > 1.0e-4:
+                u1 = (m22 * f1 - m12 * f2) / det
+                u2 = (m11 * f2 - m12 * f1) / det
+            else:                                      # links demais faltando: só o eixo que ainda se resolve
+                if m11 > 1.0e-2:
+                    u1 = f1 / m11
+                elif m22 > 1.0e-2:
+                    u2 = f2 / m22
+            for i in range(27):
+                if dono[i] == k:
+                    r[i] = -6.0 * _W[i] * ((_cd(i, e1) - s1) * u1 + (_cd(i, e2) - s2) * u2)
+        k += 1
+    par = V27i()                                       # o par na aresta; 0 = nenhum, ou mais de um eixo (canto)
+    for i in range(1, 27):
+        if dono[i] == 7:
+            n = int(0)
+            for eixo in range(3):
+                p = _ESPELHO[3 * i + eixo]
+                if p != i and dono[p] == 7 and dono[_MEIO[3 * i + eixo]] == 7:
+                    n += 1
+                    par[i] = p
+            if n != 1:
+                par[i] = 0
+    for i in range(1, 27):
+        if par[i] > 0 and par[par[i]] == i:            # troca só se os dois concordam: não cria massa
+            r[i] = h[par[i]] - h[i]
+    return r
+
+
 @wp.kernel
 def _passo(A: wp.array2d(dtype=wp.float32), flag: wp.array(dtype=wp.uint8), nx: int, ny: int, nz: int,
            impar: int, periodico_x: int, tau0_x: wp.array(dtype=wp.float32), cs2c_z: wp.array(dtype=wp.float32),
@@ -361,7 +479,20 @@ def _passo(A: wp.array2d(dtype=wp.float32), flag: wp.array(dtype=wp.uint8), nx: 
         dfa = wp.vec3(0.0)
         uwf = wp.vec3(0.0)
         tw = wp.vec3(0.0)
-        if fachada != 0:
+        faces = int(0)
+        base = int(0)
+        dono = V27i()
+        corr = V27()
+        if fachada == 2:                              # lei em todas as faces (quinas e pé inclusive)
+            faces = int(fcod[n])
+            if faces != 0:
+                base = 6 * _achar(flista, n)
+                dono = _dono_muro(flag, faces, x, y, z, nx, ny, nz, periodico_x)
+                h = V27()
+                for i in range(27):
+                    h[i] = _ler(A, _OP[i], n)
+                corr = _corrigir_muro(h, dono, faces, tauf, base)
+        elif fachada != 0:
             cod = int(fcod[n])
             if cod != 0:                              # lei de parede na fachada: parede móvel que impõe τ
                 tw = tauf[_achar(flista, n)]
@@ -383,7 +514,7 @@ def _passo(A: wp.array2d(dtype=wp.float32), flag: wp.array(dtype=wp.uint8), nx: 
             elif m == -4 and cod != 0 and _cd(i, dfa) == -1.0:
                 ft[i] = _ler(A, i, n) + _uc(i, uwf)
             else:
-                ft[i] = _ler(A, i, n)
+                ft[i] = _ler(A, i, n) + corr[_OP[i]]
 
     uin = wp.vec3(0.0)
     if tipo == 2:
@@ -436,6 +567,8 @@ def _passo(A: wp.array2d(dtype=wp.float32), flag: wp.array(dtype=wp.uint8), nx: 
                     F += 2.0 * fs[i] * wp.vec3(float(_CX[i]), float(_CY[i]), float(_CZ[i]))
             F = F - wp.dot(F, dfa) * dfa
             uwf = 3.0 * (F - tw)
+        if faces != 0:
+            corr = _corrigir_muro(fs, dono, faces, tauf, base)
         for i in range(27):
             m = _vizinho(flag, x, y, z, _CX[i], _CY[i], _CZ[i], nx, ny, nz, periodico_x)
             if m >= 0:
@@ -448,7 +581,7 @@ def _passo(A: wp.array2d(dtype=wp.float32), flag: wp.array(dtype=wp.uint8), nx: 
                 if cod != 0 and _cd(i, dfa) == 1.0:
                     _gravar(A, _OP[i], n, fs[i] - _uc(i, uwf))
                 else:
-                    _gravar(A, _OP[i], n, fs[i])
+                    _gravar(A, _OP[i], n, fs[i] + corr[i])
 
 
 @wp.kernel
@@ -605,6 +738,43 @@ def _fachada_lei(A: wp.array2d(dtype=wp.float32), flag: wp.array(dtype=wp.uint8)
 
 
 @wp.kernel
+def _fachada_lei_toda(A: wp.array2d(dtype=wp.float32), flag: wp.array(dtype=wp.uint8), nx: int, ny: int,
+                      g: wp.vec3, u_in: wp.array(dtype=wp.vec3), nu: float, fcod: wp.array(dtype=wp.uint8),
+                      flista: wp.array(dtype=wp.int32), tauf: wp.array(dtype=wp.vec3)):
+    """Como `_fachada_lei`, para cada face sólida da célula (tauf[6j + face − 1])."""
+    j = wp.tid()
+    n = flista[j]
+    faces = int(fcod[n])
+    yz = (n / nx) % ny + ny * (n / (nx * ny))
+    m1 = _macro_no(A, n, int(flag[n]), u_in[yz], g)
+    ua = wp.vec3(m1[1], m1[2], m1[3])
+    k = int(1)
+    while k <= 6:
+        t = wp.vec3(0.0)
+        if (faces & (1 << (k - 1))) != 0:
+            d = _dir_fachada(k)
+            u1 = ua - wp.dot(ua, d) * d
+            us = u1
+            ys = float(0.5)
+            ns = n - (int(d[0]) + nx * (int(d[1]) + ny * int(d[2])))
+            oposta = k + 1                             # parede dos dois lados (rua de 1 célula): amostra a própria
+            if k % 2 == 0:
+                oposta = k - 1
+            if ns >= nx * ny and ns < flag.shape[0] and (faces & (1 << (oposta - 1))) == 0 and int(flag[ns]) == 0:
+                ms = _macro_no(A, ns, 0, u_in[yz], g)
+                us = wp.vec3(ms[1], ms[2], ms[3])
+                us = us - wp.dot(us, d) * d
+                ys = 1.5
+            l1 = wp.length(u1)
+            ls = wp.length(us)
+            if l1 > 0.0 and ls > 0.0:
+                ut = _reichardt_utau(ls, ys, nu)
+                t = (ut * ut / l1) * u1
+        tauf[6 * j + k - 1] = t
+        k += 1
+
+
+@wp.kernel
 def _iniciar(A: wp.array2d(dtype=wp.float32), flag: wp.array(dtype=wp.uint8), nxy: int,
              u_z: wp.array(dtype=wp.vec3), drho: float):
     n = wp.tid()
@@ -645,13 +815,21 @@ class Simulacao:
     def __init__(self, forma, nu: float, solido=None, contornos: Contornos | None = None, cs: float = 0.10,
                  forca=(0.0, 0.0, 0.0), esponja=None, dispositivo: str = "cuda:0",
                  mistura: float | None = None, sem_eco: float = 0.0, sgs: str = "smagorinsky",
-                 cw: float = 0.325, fachada: bool = False, cs_quina: float | None = None):
+                 cw: float = 0.325, fachada: bool | str = False, cs_quina: float | None = None,
+                 mistura_ate: float | None = None):
         """`mistura`: λ (células) do comprimento de mistura de Blackadar junto ao chão,
         l(z) = max(C_s, κ(z + z₀)/(1 + κ(z + z₀)/λ)), z₀ do chão log (0 nos outros); None = Smagorinsky
         puro (5-vento-ia.md, 5a3 e diagnóstico rápido × padrão). `sem_eco` > 0: entrada sem eco
         (ver `_colidir`), com ε = sem_eco por passo no filtro de ρ_ref. `cs_quina`: C_s do Smagorinsky nas
         células de borda junto só ao prédio (faces, quinas e beirais; com WALE, o piso de estabilidade delas);
-        None = o mesmo `cs` (como até 2026-12-17). Frente das quinas, 5-vento-ia.md."""
+        None = o mesmo `cs` (como até 2026-12-17). Frente das quinas, 5-vento-ia.md.
+        `mistura_ate` (células, com `mistura`): o comprimento de mistura só vale até essa altura e cai linear até o
+        C_s no dobro dela (camada junto ao chão mal resolvida; o resto segue LES). None = em toda a altura.
+        `fachada`: lei de parede nos prédios: False (bounce-back) | True ou "plana" (só onde os 9 vizinhos do lado da
+        parede são sólido) | "toda" (todas as faces, com beirais, quinas e a fileira do chão; frente das ruas
+        estreitas, 5-vento-ia.md)."""
+        if fachada not in (False, True, "plana", "toda"):
+            raise ValueError(f"fachada: {fachada}")
         self.sem_eco = float(sem_eco)
         # modelo de submalha: "smagorinsky" (C_s, ou o comprimento de mistura) | "wale" (C_w; C_w² ≈ 10,6·C_s²,
         # 0,325 para C_s = 0,10). O WALE pede o gradiente inteiro da velocidade: dois campos a mais (24 B/célula)
@@ -677,7 +855,7 @@ class Simulacao:
         self._bandeira = bandeira
         # lei de parede nas fachadas (item 3): só nas células cujos 9 vizinhos do lado da parede são sólido
         # (a face plana); quinas, beirais e a fileira junto ao chão ficam com o bounce-back de sempre
-        self.fachada = bool(fachada)
+        self.fachada = {False: 0, True: 1, "plana": 1, "toda": 2}[fachada]
         self.nu = float(nu)
         cod = np.zeros((nx, ny, nz), dtype=np.uint8)
         if self.fachada:
@@ -686,6 +864,9 @@ class Simulacao:
             flu = bandeira == 0
             for k, (eixo, s_) in enumerate(((0, -1), (0, 1), (1, -1), (1, 1), (2, -1), (2, 1)), start=1):
                 viz = np.roll(sol, -s_, axis=eixo)  # sólido na célula vizinha na direção s_
+                if self.fachada == 2:               # máscara de bits das faces sólidas
+                    cod[flu & viz] |= np.uint8(1 << (k - 1))
+                    continue
                 plano = np.ones_like(sol)
                 outros = [e for e in (0, 1, 2) if e != eixo]
                 for a_ in (-1, 0, 1):
@@ -694,14 +875,21 @@ class Simulacao:
                 cod[flu & plano & (cod == 0)] = k
             if c.x == "tunel":
                 cod[0], cod[-1] = 0, 0
+        if self.fachada == 2:                       # bit 6: qualquer link para o sólido (arestas e cantos)
+            perto = np.zeros_like(sol)
+            for dx, dy, dz in C[1:]:
+                perto |= np.roll(sol, (dx, dy, dz), axis=(0, 1, 2))
+            cod[flu & perto] |= np.uint8(64)
+            if c.x == "tunel":
+                cod[0], cod[-1] = 0, 0
         cod_n = cod.ravel(order="F")
         lista = np.flatnonzero(cod_n).astype(np.int32)                # ordenada: busca binária no kernel
         self.n_fachada = len(lista)
         if not self.fachada or self.n_fachada == 0:
-            self.fachada, cod_n, lista = False, np.zeros(1, np.uint8), np.zeros(1, np.int32)
+            self.fachada, cod_n, lista = 0, np.zeros(1, np.uint8), np.zeros(1, np.int32)
         self.fcod = wp.array(cod_n, dtype=wp.uint8, device=self.disp)
         self.flista = wp.array(lista, dtype=wp.int32, device=self.disp)
-        self.tauf = wp.zeros(len(lista), dtype=wp.vec3, device=self.disp)    # τ só nas células de fachada
+        self.tauf = wp.zeros(len(lista) * (6 if self.fachada == 2 else 1), dtype=wp.vec3, device=self.disp)    # τ só nas células de fachada
         self.flag = wp.array(bandeira.ravel(order="F"), dtype=wp.uint8, device=self.disp)
         self.borda = wp.zeros(self.celulas, dtype=wp.uint8, device=self.disp)
         wp.launch(_marcar_borda, dim=self.celulas, inputs=[self.flag, nx, ny, nz, int(c.x == "periodico"), self.borda],
@@ -721,6 +909,9 @@ class Simulacao:
             z0c = float(c.z0) if c.chao == "log" else 0.0
             kz = KAPPA * (np.arange(nz) - 0.5 + z0c)
             l2 = np.maximum(l2, (kz / (1.0 + kz / mistura)) ** 2)
+            if mistura_ate is not None:
+                peso = np.clip(2.0 - (np.arange(nz) - 0.5) / float(mistura_ate), 0.0, 1.0)
+                l2 = (cs + peso * (np.sqrt(l2) - cs)) ** 2
             l2[0] = cs * cs
         self.cs2c_z = wp.array((18.0 * math.sqrt(2.0) * l2).astype(np.float32), device=self.disp)
         self.g = wp.vec3(*(float(v) for v in forca))
@@ -768,7 +959,7 @@ class Simulacao:
 
     def _fachada_lei(self):
         nx, ny, _ = self.forma
-        wp.launch(_fachada_lei, dim=self.n_fachada, inputs=[self.A, self.flag, nx, ny, self.g, self.u_in,
+        wp.launch(_fachada_lei_toda if self.fachada == 2 else _fachada_lei, dim=self.n_fachada, inputs=[self.A, self.flag, nx, ny, self.g, self.u_in,
                                                            self.nu, self.fcod, self.flista, self.tauf],
                   device=self.disp)
 

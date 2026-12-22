@@ -77,6 +77,7 @@ PhysicsNeMo (IA) · pymoo (otimização) · C# / RhinoCommon / Eto.Forms + WebVi
   - [x] 5a4 UTCI com vento local (`termico.utci_*_local`), validado contra o ladybug_comfort
   - [x] 5a6 visualização do vento: setas, linhas de corrente (espessura ajustável), cortes; conferido no Rhino
   - [x] 5a7 entrada do túnel do AIJ com espectro de von Kármán e zona congelada (padrão desde 17/12; b/16: Gousseau 78/61/53, X_w/b 1,68)
+  - Limite conhecido: vento do pedestre 35 a 40% fraco em bairro denso (AIJ D; causa não achada, frente encerrada em 22/12)
   - [ ] validação b/16 com `ESCALA_ENTRADA_AIJ = 0,56` (pendente, o Arthur roda depois; ver o fim de `5-vento-ia.md`)
 - [ ] 6. Funções do Jifto (plano aprovado em 19/12; `6-funcoes-jifto.md`): [ ] 6a onda 1 (motor pronto, falta o C# e rodar no PC) · [ ] 6b onda 2 · [ ] 6c onda 3
 
