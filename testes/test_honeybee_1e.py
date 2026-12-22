@@ -15,7 +15,7 @@ from arara.nucleo.ceu import criar_ceu
 from arara.nucleo.clima import ler_epw
 from arara.nucleo.matriz_ceu import eficacia_luminosa, matriz_ceu
 from arara.nucleo.sol import posicao_solar_clima
-from testes.conftest import PASTA_EPW
+from testes.conftest import epw_real
 from testes.referencias import carregar, casos_com
 from testes.test_honeybee_1c import carregar_sala
 
@@ -25,7 +25,7 @@ pytestmark = pytest.mark.skipif(not CASOS, reason="vistas do Honeybee não expor
 
 def calcular(caso, correcao_baixa_luz=True):
     cena, mat, olho, frente, _ = carregar_sala(caso, "sala_hb_ofusc.json")
-    clima = ler_epw(sorted(PASTA_EPW.rglob("*.epw"))[0])
+    clima = ler_epw(epw_real())
     sol = posicao_solar_clima(clima)
     ceu = criar_ceu(2)
     m = matriz_ceu(clima, ceu, sol, luz=True)
@@ -71,7 +71,7 @@ def test_dgp_hora_a_hora(caso):
     ref = torch.tensor([[float(x) for x in l.split()] for l in arq[nome_dgp].strip().splitlines()],
                        dtype=torch.float64)
     cena, mat, olho, frente, _ = carregar_sala(caso, "sala_hb_ofusc.json")
-    clima = ler_epw(sorted(PASTA_EPW.rglob("*.epw"))[0])
+    clima = ler_epw(epw_real())
     sol = posicao_solar_clima(clima)
     ceu = criar_ceu(2)
     m = matriz_ceu(clima, ceu, sol, luz=True)

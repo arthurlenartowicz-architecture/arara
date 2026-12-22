@@ -1,0 +1,32 @@
+/* Gerado de divulgacao/marca/tokens.json por ferramentas/marca/gerar_tokens.py. */
+:root {
+  --fundo: #3B3B3A;
+  --papel: #464645;
+  --tinta: #F4F2EE;
+  --escuro: #1E1E1E;
+  --cinza: #BDB9B2;
+  --claro: #8E8B85;
+  --fio: #595957;
+  --realce: #4F4F4D;
+  --vermelho: #E30613;
+  --vermelho-hover: #C00511;
+  --aviso: #FF4B55;
+  --tema: #1E1E1E;
+  --arara-azul: #043366;
+  --arara-amarelo: #F79E00;
+  --arara-verde: #2A6000;
+  --arara-vermelho: #CC0000;
+  --t-cena: #8C8A85;
+  --t-materiais: #A65E46;
+  --t-sol_luz: #F0B400;
+  --t-termico: #E0782F;
+  --t-vento: #5BA3B5;
+  --t-carbono_custo: #3E8E5E;
+  --t-programa: #2E5EAA;
+  --t-estrutura: #6D5F8A;
+  --t-otimizacao: #E30613;
+  --g-1: #043366;
+  --g-2: #F79E00;
+  --g-3: #2A6000;
+  --trilho: 56px;
+}

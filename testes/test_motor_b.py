@@ -15,7 +15,7 @@ from arara.nucleo.geometria import caixa, juntar, retangulo, sensores_de_malha
 from arara.nucleo.matriz_ceu import eficacia_luminosa, matriz_ceu
 from arara.nucleo.raios import Cena
 from arara.nucleo.sol import posicao_solar_clima
-from testes.conftest import EPWS_REAIS
+from testes.conftest import EPWS_REAIS, precisa_gpu
 
 CEU = criar_ceu(1)
 CIMA = torch.tensor([[0, 0, 1.0]])
@@ -65,9 +65,9 @@ def test_olhando_para_baixo_ve_o_solo():
     assert c.direto[0, -1].item() == pytest.approx(math.pi, rel=3e-3)
 
 
-def test_reflexao_de_um_piso_infinito():
+def test_reflexao_de_um_piso_infinito(piso_infinito):
     # sensor olhando para baixo a 1 m de um piso ρ = 0,5: E = π·ρ·L sob céu uniforme
-    v, f = retangulo(-2000, -2000, 2000, 2000)
+    v, f = piso_infinito
     cena, mat = Cena([(v, f)]), materiais(f.shape[0], rho=0.5)
     c = coeficientes_luz(cena, mat, CEU, torch.tensor([[0, 0, 1.0]]), BAIXO, n_raios=200_000)
     assert c.refletido[0, :-1].sum().item() == pytest.approx(0.5 * math.pi, rel=0.01)
@@ -154,6 +154,7 @@ def test_iluminancia_anual_ceu_livre():
     assert occ.sum() == 3650
 
 
+@precisa_gpu
 def test_benchmark_sala(capsys):
     # sala 6 x 8 x 3 m, janela de vidro na fachada norte, 192 sensores a 0,8 m
     sala_v, sala_f = caixa(0, 0, 0, 6, 8, 3)

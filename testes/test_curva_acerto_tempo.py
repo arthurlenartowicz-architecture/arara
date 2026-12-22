@@ -38,6 +38,27 @@ def test_acerto_pedestre_bate_com_o_criterio():
     assert curva.acerto_pedestre(_predio_falso(erro=0.5)["pontos"])["total"] < 1.0
 
 
+@pytest.mark.parametrize("caso", ["C-0D-0", "D-0", "E-ac-225"])
+def test_pedestre_escalar_usa_modulo_3d_e_apenas_medicoes(caso, monkeypatch):
+    monkeypatch.setattr(curva, "CASO", caso)
+    # W sozinho, limite relativo, limite absoluto, erro e leitura ausente.
+    p = {"xyz_b": [[-1, 0, 0.5, 1, 2], [0] * 5, [0.1] * 5],
+         "ref_s": [1, 1, 0, 1, None],
+         "total": [[0, 1.25, 0.08, 0, 1], [0] * 5, [-1, 0, 0, 0, 0]],
+         "metade1": [[0] * 5] * 3}
+    pontos = {"thermistor": p}
+    assert curva.acerto_pedestre(pontos) == {"total": 0.75, "frente": 1, "lados": 1, "esteira": 0}
+    total, metade = curva.linhas_de("teste", {"pontos": pontos})
+    assert total["acerto_pedestre"] == 0.75 and metade["acerto_pedestre"] == 0.25
+
+
+def test_pedestre_sem_medicoes_fica_sem_nota(monkeypatch):
+    monkeypatch.setattr(curva, "CASO", "D-0")
+    p = {"xyz_b": [[-1, 1], [0, 0], [0.04, 0.04]], "ref_s": [None, np.nan], "total": [[0, 0]] * 3}
+    nota = curva.acerto_pedestre({"thermistor": p})
+    assert set(nota) == {"total"} and np.isnan(nota["total"])
+
+
 def test_linhas_tempo_por_media_e_estimativa_na_5070():
     linhas = curva.linhas_de("b10_red_p14", _predio_falso(), {"passo": 1.0})
     tot, met = linhas
@@ -66,6 +87,90 @@ def test_argumentos_levam_malha_margens_e_passagens():
     assert a[a.index("--margens") + 1: a.index("--margens") + 5] == [str(m) for m in item["margens"]]
     assert a[a.index("--passagens") + 1] == str(item["passagens"])
     assert "--passagens" not in curva._args(item, "incidente")
+
+
+def test_semente_zero_preserva_comandos_e_nomes(monkeypatch, tmp_path):
+    import sys
+
+    item = curva.GRADE[0]
+    comum = ["--passo", "1.0", "--rotulo", "_curva_b10_red_p14", "--margens", "3.0", "8.0", "3.0", "4.0"]
+    inicio = [sys.executable, "-u", str(curva.SCRIPT)]
+    assert curva._args(item, "incidente") == inicio + ["incidente"] + comum
+    assert curva._args(item, "predio") == inicio + ["predio"] + comum + ["--passagens", "14"]
+    assert curva.sufixo(item, 0) == "_b10_curva_b10_red_p14"
+    monkeypatch.setattr(curva, "VENTO", tmp_path)
+    monkeypatch.setattr(curva, "CASO", "A")
+    monkeypatch.setattr(curva, "SAIDA", tmp_path / "curva")
+    curva.usar_caso("D-22.5")
+    assert curva.SAIDA == tmp_path / "curva_casoD-22.5"
+    assert curva.sufixo(item, 3) == "_b10_casoD-22.5_curva_b10_red_p14_s3"
+    args = curva._args(item, "predio", 3)
+    assert args[args.index("--rotulo") + 1] == "_curva_b10_red_p14_s3"
+    assert args[-6:] == ["--caso", "D-22.5", "--passagens", "14", "--semente", "3"]
+    assert curva._args(item, "incidente", 3) == curva._args(item, "incidente")
+
+
+def test_retomada_por_semente_e_incidente_compartilhado(tmp_path, monkeypatch):
+    local, drive = tmp_path / "local", tmp_path / "drive"
+    monkeypatch.setattr(curva, "VENTO", local)
+    monkeypatch.setattr(curva, "SAIDA", local / "curva")
+    monkeypatch.setattr(curva, "grafico", lambda *args: None)
+    longa, curta = curva.GRADE[:2]
+    chamadas = []
+
+    def falso(args, log):
+        rotulo = args[args.index("--rotulo") + 1]
+        chamadas.append((args[3], rotulo))
+        incidente = local / f"nucleo_aij_vazio_incidente_b10{rotulo}.json"
+        if args[3] == "incidente":
+            incidente.write_text('{"ganho": 1}', encoding="utf-8")
+        else:
+            assert json.loads(incidente.read_text()) == {"ganho": 1}
+            arq = local / f"nucleo_aij_predio_b10{rotulo}.json"
+            arq.write_text(json.dumps(_predio_falso()), encoding="utf-8")
+        return 0, 10
+
+    monkeypatch.setattr(curva, "_rodar", falso)
+    assert curva.rodar([curta["id"]], drive) == 0
+    assert curva.rodar([longa["id"], curta["id"]], drive, [0, 1, 1]) == 0
+    assert chamadas == [("incidente", "_curva_b10_red_p6"), ("predio", "_curva_b10_red_p6"),
+                        ("predio", "_curva_b10_red_p14"), ("predio", "_curva_b10_red_p14_s1"),
+                        ("predio", "_curva_b10_red_p6_s1")]
+    chamadas.clear()
+    assert curva.rodar([longa["id"], curta["id"]], drive, [0, 1]) == 0
+    assert not chamadas
+    tempos = json.loads((drive / "curva/tempos.json").read_text())
+    assert len(tempos) == 4 and sum("incidente_s" in t for t in tempos.values()) == 1
+
+
+def test_media_e_diferenca_por_janela(tmp_path, monkeypatch):
+    import csv
+
+    monkeypatch.setattr(curva, "VENTO", tmp_path)
+    monkeypatch.setattr(curva, "SAIDA", tmp_path / "curva")
+    item = curva.GRADE[0]
+    for semente in [0, 1]:
+        d = _predio_falso()
+        if semente:
+            d["pontos"]["z0125"]["total"] = [[0] * 20] * 3
+            d["segundos"] = 740
+        arq = tmp_path / f"nucleo_aij_predio{curva.sufixo(item, semente)}.json"
+        arq.write_text(json.dumps(d), encoding="utf-8")
+    linhas = curva.resumir([0, 1])
+    assert len(linhas) == 4 and {r["semente"] for r in linhas} == {0, 1}
+    for r in linhas:
+        assert r["n_sementes"] == 2
+        assert r["acerto_medio"] == (0.5 if r["media"] == "total" else 1.0)
+        assert r["diferenca_pp"] == (100 if r["media"] == "total" else 0)
+        fracao = 1 if r["media"] == "total" else 8 / 14
+        assert r["tempo_medio_s"] == pytest.approx(670 * fracao)
+        assert r["diferenca_s"] == pytest.approx(140 * fracao)
+    with (curva.SAIDA / "curva.csv").open(encoding="utf-8") as f:
+        assert {r["acerto_medio"] for r in csv.DictReader(f)} == {"0.5", "1.0"}
+    assert "50%" in (curva.SAIDA / "curva.md").read_text(encoding="utf-8")
+    pytest.importorskip("matplotlib")
+    assert (curva.SAIDA / "curva.png").stat().st_size > 1000
+    assert all(r["diferenca_pp"] is None for r in curva.resumir([1]))
 
 
 def test_rodar_espelha_no_drive_e_retoma_de_la(tmp_path, monkeypatch):

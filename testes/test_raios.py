@@ -8,6 +8,7 @@ import torch
 from arara.nucleo.ceu import criar_ceu
 from arara.nucleo.geometria import caixa, retangulo, sensores_de_malha
 from arara.nucleo.raios import Cena, dispositivo_padrao
+from testes.conftest import precisa_gpu
 
 DEV = dispositivo_padrao()
 
@@ -20,6 +21,7 @@ def direcoes_aleatorias(n, seed=0, hemisferio=True):
     return torch.stack([r * torch.cos(phi), r * torch.sin(phi), z], dim=1)
 
 
+@precisa_gpu
 def test_usa_gpu():
     assert DEV.startswith("cuda"), "Warp não achou a GPU"
 
@@ -85,6 +87,7 @@ def test_direcoes_atras_da_superficie():
     assert vis.tolist() == [[True, False]]
 
 
+@precisa_gpu
 def test_benchmark(capsys):
     # 64 variantes de uma quadra com 25 blocos, sensores no chão × 577 patches
     variantes, sensores, var_s = [], [], []

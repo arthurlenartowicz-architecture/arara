@@ -20,9 +20,9 @@ CEU = criar_ceu(1)
 BAIXO = torch.tensor([[0, 0, -1.0]])
 
 
-def test_piso_colorido_reflete_menos_no_canal_melanopico():
+def test_piso_colorido_reflete_menos_no_canal_melanopico(piso_infinito):
     # piso ρ_v = 0,5 e ρ_mel = 0,3 (ex.: piso de madeira, reflete pouco azul)
-    v, f = retangulo(-2000, -2000, 2000, 2000)
+    v, f = piso_infinito
     n = f.shape[0]
     mat = Materiais(torch.full((n,), 0.5), torch.zeros(n), torch.tensor([0], dtype=torch.int32),
                     refletancia_mel=torch.full((n,), 0.3))
