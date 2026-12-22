@@ -120,6 +120,7 @@ PhysicsNeMo (IA) · pymoo (otimização) · C# / RhinoCommon / Eto.Forms + WebVi
 - Pasta no PC: `C:\Users\PC\Documents\Arara\arara` (antes `Documents\arara_framework`).
 - Testes: `.venv\Scripts\python.exe -m pytest` (config no `pyproject.toml`; ~460 s, 353 testes). Scripts e
   servidor rodam com `PYTHONPATH=motor`; caminhos de pastas no Python ficam em `arara.caminhos`.
+- O GitHub testa na CPU a cada PR e push no `main`. Os testes que exigem GPU ou EPW real rodam no PC.
 - Convenções: azimute a partir do norte, horário; vetor solar do ponto para o sol; eixos do Rhino
   (x leste, y norte, z cima); geometria em metros no motor (o protocolo leva a `escala`).
 - Clima de referência: Curitiba (`dados/epw/`); ano fixo 2017; sol no meio da hora.

@@ -18,7 +18,7 @@ from arara.nucleo.clima import ler_epw
 from arara.nucleo.matriz_ceu import eficacia_luminosa, matriz_ceu
 from arara.nucleo.raios import Cena
 from arara.nucleo.sol import posicao_solar_clima
-from testes.conftest import PASTA_EPW
+from testes.conftest import epw_real
 from testes.referencias import carregar, casos_com
 
 CASOS = casos_com("sala_hb.json")
@@ -84,7 +84,7 @@ def test_metricas_anuais(caso):
     if not (caso / "resultado_hb_da.json").is_file():
         pytest.skip("sem resultado_hb_da.json")
     cena, mat, pos, nrm, _ = carregar_sala(caso)
-    clima = ler_epw(sorted(PASTA_EPW.rglob("*.epw"))[0])
+    clima = ler_epw(epw_real())
     sol = posicao_solar_clima(clima)
     ceu = criar_ceu(2)
     m = matriz_ceu(clima, ceu, sol, luz=True)

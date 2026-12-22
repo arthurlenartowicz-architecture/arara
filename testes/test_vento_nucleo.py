@@ -9,6 +9,7 @@ import pytest
 
 from arara.modulos.vento import casos
 from arara.modulos.vento.nucleo import Contornos, Simulacao
+from testes.conftest import precisa_gpu
 from testes.referencias import PASTA, carregar
 from testes.test_vento_lbm import CRITERIOS
 
@@ -39,6 +40,7 @@ def _parabola(u: np.ndarray, miolo: slice):
     return float(-2 * c[0]), float(rms)
 
 
+@precisa_gpu
 def test_repouso_fica_em_repouso():
     sim = Simulacao((8, 4, 8), 0.05, contornos=Contornos(), cs=0.10)
     sim.iniciar()
@@ -47,6 +49,7 @@ def test_repouso_fica_em_repouso():
     assert np.abs(sim.densidade()[:, :, 1:] - 1).max() < 1e-6
 
 
+@precisa_gpu
 def test_poiseuille_viscosidade():
     g, tau = 1e-6, 0.8
     u = _canal("parede", "parede", g, tau=tau)
@@ -55,6 +58,7 @@ def test_poiseuille_viscosidade():
     assert rms < 1e-3
 
 
+@precisa_gpu
 def test_wale_repouso_e_cisalhamento_puro():
     """WALE (Nicoud & Ducros 1999): ν_t = 0 em repouso e em cisalhamento puro (o tensor Sd some). Logo o
     Poiseuille com WALE dá a viscosidade molecular, com a mesma tolerância do teste sem modelo."""
@@ -72,12 +76,14 @@ def test_wale_repouso_e_cisalhamento_puro():
     assert rms < 1e-3
 
 
+@precisa_gpu
 def test_paredes_por_mascara_iguais_as_do_dominio():
     a = _canal("parede", "parede", 1e-6, nz=33, passos=4000)
     b = _canal("parede", "parede", 1e-6, nz=34, passos=4000, solido_topo=True)
     assert np.abs(a[1:33] - b[1:33]).max() < 1e-6 * np.abs(a).max()
 
 
+@precisa_gpu
 def test_chao_deslizante_e_metade_do_canal():
     """Tensão nula no chão = plano de simetria: u = g/(2ν)·(H² − z²), z a partir da face do chão."""
     g, tau = 1e-6, 0.8
@@ -88,6 +94,7 @@ def test_chao_deslizante_e_metade_do_canal():
     assert np.abs(u[1:] - analitico[1:]).max() < 0.02 * analitico[1]
 
 
+@precisa_gpu
 def test_couette_por_tensao_no_topo():
     t, tau = 1e-6, 0.8
     sim = Simulacao((4, 1, 33), _nu(tau), contornos=Contornos(chao="parede", topo="tensao", tau_topo=(t, 0.0)),
@@ -100,6 +107,7 @@ def test_couette_por_tensao_no_topo():
     assert inclinacao == pytest.approx(t / _nu(tau), rel=0.01)
 
 
+@precisa_gpu
 def test_fluxo_de_quantidade_de_movimento_exato():
     """Chão e topo com tensão imposta: a quantidade de movimento total muda exatamente
     (τ_topo − τ_chão)·A por passo, e a massa não muda."""
@@ -118,6 +126,7 @@ def test_fluxo_de_quantidade_de_movimento_exato():
     assert rho.sum() == pytest.approx(m0, rel=1e-6)
 
 
+@precisa_gpu
 def test_tunel_laminar_entrada_e_saida():
     """Entrada com velocidade dada, saída com ρ = 1, chão e topo deslizantes: o escoamento uniforme
     atravessa o túnel sem mudar."""
@@ -135,6 +144,7 @@ def test_tunel_laminar_entrada_e_saida():
     assert fluxo[-2] / fluxo[1] == pytest.approx(1.0, abs=1e-3)
 
 
+@precisa_gpu
 def test_memoria_por_celula():
     assert Simulacao((32, 32, 32), 0.01).bytes_por_celula() <= 112
 
@@ -171,6 +181,7 @@ def cavidades():
 
 
 @pytest.mark.parametrize("re", [100, 400, 1000])
+@precisa_gpu
 def test_cavidade_contra_ghia(cavidades, ghia, re, capsys):
     c = next(c for c in cavidades if c["re"] == re and c["n"] == 129)
     e = casos.comparar_ghia(c, ghia)
@@ -181,6 +192,7 @@ def test_cavidade_contra_ghia(cavidades, ghia, re, capsys):
         assert e[k] < lim, (k, e[k], lim)
 
 
+@precisa_gpu
 def test_cavidade_converge_com_a_grade(cavidades, capsys):
     """Contra a solução espectral de Botella & Peyret 1998 (Re 1000), e não contra Ghia: com o núcleo
     novo, o erro em n 129 já chega perto do da própria tabela de Ghia junto à parede de jusante."""
@@ -208,6 +220,7 @@ def _canal_log(tau_topo, z0: float, solido=None, forma=(4, 4, 33), passos: int =
 
 
 @pytest.mark.parametrize("amostra", [2, 3])
+@precisa_gpu
 def test_chao_log_equilibra_a_tensao_do_topo(amostra):
     """Regime permanente: a tensão do chão = a do topo, e a amostra (camada 2, ou 3 com `amostra_chao`) segue
     a lei log. Parte do perfil permanente (lei log na amostra + parte linear τ/ν) e roda ~3 tempos de relaxação
@@ -228,6 +241,7 @@ def test_chao_log_equilibra_a_tensao_do_topo(amostra):
     assert abs(angulo) < 1.0
 
 
+@precisa_gpu
 def test_chao_log_sob_beiral_usa_a_camada_1():
     tau, z0 = np.array([1e-6, 0.0]), 0.05
     forma = (8, 4, 33)
@@ -242,6 +256,7 @@ def test_chao_log_sob_beiral_usa_a_camada_1():
     assert sim.tensao_chao()[2, :, 0] == pytest.approx(esperado, rel=1e-4, abs=0)
 
 
+@precisa_gpu
 def test_esponja_perfil_de_viscosidade():
     nu, x_s, L = 0.01, 40, 20
     sim = Simulacao((64, 2, 6), nu, esponja=(x_s, L))
@@ -250,6 +265,7 @@ def test_esponja_perfil_de_viscosidade():
     assert sim.tau0_x.numpy() == pytest.approx(0.5 + 3 * (nu + nu_s), rel=1e-6)
 
 
+@precisa_gpu
 def test_esponja_nao_perturba_escoamento_uniforme():
     forma, U = (64, 4, 18), 0.05
     sim = Simulacao(forma, _nu(0.6), contornos=Contornos(x="tunel", chao="tensao", topo="tensao"), cs=0.10,
@@ -265,6 +281,7 @@ def test_esponja_nao_perturba_escoamento_uniforme():
 
 # ---------- marco 3: zona de força gaussiana ----------
 
+@precisa_gpu
 def test_zona_gaussiana_soma_um_e_centrada():
     sim = Simulacao((40, 2, 6), 0.01)
     sim.zona_forca(x_c=8.0, sigma=2.0)
@@ -273,6 +290,7 @@ def test_zona_gaussiana_soma_um_e_centrada():
     assert (g * np.arange(40)).sum() == pytest.approx(8.0, abs=1e-3)
 
 
+@precisa_gpu
 def test_zona_impulso_exato():
     """d constante na zona, domínio periódico, chão e topo deslizantes: Σρu cresce d·(ny·nz_ar) por passo."""
     forma = (32, 6, 10)
@@ -296,6 +314,7 @@ def test_zona_impulso_exato():
 
 # ---------- estabilidade com τ0 → 0,5 (colisão híbrida: RR3 no miolo, BGK nas bordas) ----------
 
+@precisa_gpu
 def test_perturbacao_decai_sem_fonte_com_tau_perto_de_meio():
     """Ruído injetado por 200 passos e desligado, ν = 1e-5 (τ0 = 0,50003), chão e topo deslizantes:
     sem fonte, a energia das flutuações não pode crescer. O BGK cresce (0,003 → 0,02, ρ até 5%)."""
@@ -348,6 +367,7 @@ def test_notas_perfeitas_e_regras_de_cada_protocolo():
     assert n["vdi"]["V"] < 1.0 and n["vdi"]["W"] < 1.0
 
 
+@precisa_gpu
 def test_wale_formula_contra_numpy():
     """ν_t do kernel num campo linear u = G·x (diferença central exata) contra a fórmula de Nicoud & Ducros
     (1999) escrita em numpy, para gradientes sorteados."""
@@ -382,6 +402,7 @@ def _reichardt(yp: float) -> float:
     return math.log(1 + 0.41 * yp) / 0.41 + 7.8 * (1 - math.exp(-yp / 11) - yp / 11 * math.exp(-yp / 3))
 
 
+@precisa_gpu
 def test_fachada_canal_com_piso_mascara_segue_a_lei():
     """Lei de parede nas fachadas (item 3): canal entre piso e teto-máscara (faces normais a z), puxado por g.
     No regime permanente a tensão em cada parede é g·L/2 (balanço exato) e a velocidade da 2ª célula tem de
@@ -403,6 +424,7 @@ def test_fachada_canal_com_piso_mascara_segue_a_lei():
 
 
 @pytest.mark.parametrize("eixo", ["x", "y"])
+@precisa_gpu
 def test_fachada_vertical_tensao_pela_lei_e_simetria(eixo):
     """Faces normais a x e a y: a tensão imposta numa célula do meio é a da lei de Reichardt com a velocidade
     tangencial da 2ª célula e vai no sentido do escoamento; x e y dão o mesmo (só gira)."""
@@ -438,6 +460,7 @@ def test_fachada_vertical_tensao_pela_lei_e_simetria(eixo):
         assert r["x"] == pytest.approx(r["y"], rel=1e-4)
 
 
+@precisa_gpu
 def test_fachada_desligada_nao_muda_nada():
     """Sem `fachada` o passo é o de antes: um prédio no túnel dá o mesmo campo com e sem os campos novos."""
     forma = (24, 12, 12)
@@ -457,6 +480,7 @@ def test_fachada_desligada_nao_muda_nada():
     assert np.array_equal(sim.velocidade(), r[0])
 
 
+@precisa_gpu
 def test_zona_congelada_impulso_exato():
     """Zona congelada (G só em x_c ± 3σ, um d por coluna) com o mesmo d em todas as colunas: a quantidade de
     movimento injetada é a mesma da zona comum (5-vento-ia.md, "turbulência de entrada")."""
@@ -479,6 +503,7 @@ def test_zona_congelada_impulso_exato():
     assert qdm[0] == pytest.approx((n + 0.5) * 1e-5 * forma[1] * (forma[2] - 1), rel=1e-3)
 
 
+@precisa_gpu
 def test_cs_quina_marca_as_bordas_do_predio_e_padrao_igual():
     """Frente das quinas: células de borda junto só ao prédio = 2 (C_s próprio); junto ao chão = 1. Sem
     `cs_quina` (ou com o mesmo C_s) o campo é o de antes, bit a bit; com C_s menor nelas, muda e segue finito."""
@@ -500,6 +525,7 @@ def test_cs_quina_marca_as_bordas_do_predio_e_padrao_igual():
     assert np.isfinite(r[0.05]).all() and not np.array_equal(r[None], r[0.05])
 
 
+@precisa_gpu
 def test_momentos_nut_igual_a_conta_em_numpy():
     """Diagnóstico das quinas (`tunel_warp.Momentos`): ν_t do Smagorinsky pela Π_neq das populações, com C_s
     próprio nas bordas do prédio, igual à mesma conta feita em numpy célula a célula."""
@@ -536,6 +562,7 @@ def test_momentos_nut_igual_a_conta_em_numpy():
     assert isinstance(r["u2"], torch.Tensor)
 
 
+@precisa_gpu
 def test_chao_log_amostra_alta_sob_beiral_para_no_solido():
     """Com `amostra_chao` = 4 e um beiral na camada 3, a amostra é a camada 2 (a mais alta com ar livre desde o
     chão); fora do beiral, a camada 4."""

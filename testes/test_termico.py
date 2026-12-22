@@ -149,6 +149,7 @@ def test_utci_campo_aberto_no_modulo(clima, ref, capsys):
     assert r["termico.utci_frio"].item() == pytest.approx(lb["frio_pct"], abs=0.3)
 
 
+@pytest.mark.skipif(not EPW.is_file(), reason="sem EPW de Curitiba em dados/epw")
 def test_exposicao_muro_longo(clima):
     """Pessoa a d = 4 m ao sul de um muro de 1 km × 10 m (face ao longo de x): céu e sol
     vistos conferidos pela conta analítica com as mesmas direções."""

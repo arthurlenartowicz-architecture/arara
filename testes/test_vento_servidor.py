@@ -12,7 +12,7 @@ from arara.nucleo.motor import avaliar, campos
 from arara.nucleo.prototipos import predio
 from arara.servidor import protocolo as pr
 from arara.servidor.servico import Servico
-from testes.conftest import EPWS_REAIS
+from testes.conftest import epw_real
 
 JANELAS = {"N": 0.4, "L": 0.2, "S": 0.4, "O": 0.2}
 OPCOES = {"terreno": "campo", "setores": 4, "fracao_operavel": 0.4}
@@ -46,7 +46,8 @@ def test_catalogo_tem_o_vento():
     assert c == sorted(mv.VENTO.campos_info)
 
 
-def test_vento_pelo_protocolo_igual_ao_motor(monkeypatch):
+def test_vento_pelo_protocolo_igual_ao_motor(monkeypatch, tunel_sem_simulacao):
+    epw = epw_real()
     monkeypatch.setattr(mv, "_simular", _k_fixo)
     projeto = predio(10.0, 14.0, 12.0, janelas=JANELAS)
     chaves = ["vento." + k for k in mv.VENTO.metricas]
@@ -54,10 +55,10 @@ def test_vento_pelo_protocolo_igual_ao_motor(monkeypatch):
     sv = Servico()
     try:
         via = sv.avaliar(dict(geometrias=[_em_mm(projeto)], metricas=chaves, nivel="rapido", escala=0.001,
-                              epw=str(EPWS_REAIS[0]), vento=OPCOES, campos=nomes_c, detalhes=["vento"]))
+                              epw=str(epw), vento=OPCOES, campos=nomes_c, detalhes=["vento"]))
     finally:
         sv.encerrar()
-    clima = ler_epw(EPWS_REAIS[0])
+    clima = ler_epw(epw)
     cena = CenaLote([projeto], clima, opcoes={"vento": OPCOES})
     ref = avaliar(cena, chaves, "rapido")
     for k in chaves:
@@ -88,21 +89,21 @@ def test_vento_pelo_protocolo_igual_ao_motor(monkeypatch):
 
 @pytest.mark.parametrize("ruim", [{"terreno": "praia"}, {"setores": 0}, {"setores": 40}, {"setores": "x"},
                                   {"fracao_operavel": 0}, {"fracao_operavel": 1.5}, {"outra": 1}])
-def test_opcoes_de_vento_invalidas(ruim):
+def test_opcoes_de_vento_invalidas(ruim, epw_sintetico):
     sv = Servico()
     try:
         with pytest.raises(pr.ErroProtocolo):
             sv.avaliar(dict(geometrias=[_em_mm(predio(10.0, 10.0, 10.0))], metricas=["vento.razao_velocidade"],
-                            nivel="rapido", escala=0.001, epw=str(EPWS_REAIS[0]), vento=ruim))
+                            nivel="rapido", escala=0.001, epw=str(epw_sintetico), vento=ruim))
     finally:
         sv.encerrar()
 
 
-def test_detalhes_desconhecidos_listam_o_vento():
+def test_detalhes_desconhecidos_listam_o_vento(epw_sintetico):
     sv = Servico()
     try:
         with pytest.raises(pr.ErroProtocolo, match="vento"):
             sv.avaliar(dict(geometrias=[_em_mm(predio(10.0, 10.0, 10.0))], metricas=["termico.volume"],
-                            nivel="rapido", escala=0.001, detalhes=["chuva"]))
+                            nivel="rapido", escala=0.001, epw=str(epw_sintetico), detalhes=["chuva"]))
     finally:
         sv.encerrar()

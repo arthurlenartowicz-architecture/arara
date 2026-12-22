@@ -46,6 +46,8 @@ def test_utci_com_vento_fixo_hora_a_hora_contra_o_ladybug(i):
 
 def _cena(opcoes=None):
     """Prédio 10 × 10 × 10 m no meio de uma praça de 50 × 50 m (entorno)."""
+    if not EPW.is_file():
+        pytest.skip("sem EPW de Curitiba em dados/epw")
     v, f = juntar(caixa(-5, -5, 0, 5, 5, 10), retangulo(-25, -25, 25, 25))
     n_caixa = caixa(-5, -5, 0, 5, 5, 10)[1].shape[0]
     rot = torch.tensor([CODIGO["fachada"]] * n_caixa + [CODIGO["entorno"]] * (f.shape[0] - n_caixa))

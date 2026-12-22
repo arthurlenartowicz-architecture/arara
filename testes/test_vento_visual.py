@@ -84,9 +84,9 @@ def predio():
     from arara.nucleo.prototipos import predio as proto
     from arara.nucleo.cena import CenaLote
     from arara.nucleo.clima import ler_epw
-    from testes.referencias import PASTA
+    from testes.conftest import epw_real
 
-    epw = next((PASTA.parents[1] / "dados" / "epw").glob("*.epw"))
+    epw = epw_real()
     v = CenaLote([proto(10.0, 10.0, 10.0)], ler_epw(epw)).variantes[0]
     vert, faces = mv._envoltoria(v)
     t = dominio.montar_tunel(vert, faces, 270.0, "rapido", terreno="campo")
@@ -203,7 +203,7 @@ def test_modulo_entrega_os_campos_visuais_em_m_s(monkeypatch):
     from arara.nucleo.cena import CenaLote
     from arara.nucleo.clima import ler_epw
     from arara.nucleo.prototipos import predio as proto
-    from testes.referencias import PASTA
+    from testes.conftest import epw_real
 
     chamadas = []
 
@@ -217,7 +217,7 @@ def test_modulo_entrega_os_campos_visuais_em_m_s(monkeypatch):
                 "u_inst": torch.as_tensor(2 * u)}
 
     monkeypatch.setattr(mv, "simular_media", falso)
-    epw = next((PASTA.parents[1] / "dados" / "epw").glob("*.epw"))
+    epw = epw_real()
     cena = CenaLote([proto(10.0, 10.0, 10.0)], ler_epw(epw), opcoes={"vento": {"terreno": "campo", "setores": 4}})
     r = mv.VENTO.campos(cena, Cache(), {"corte_horizontal", "corte_vertical"}, "rapido")
     assert chamadas == [(float(rosa.rosa(cena.clima, 4).centros[visual.setor(rosa.rosa(cena.clima, 4), {})]), True)]

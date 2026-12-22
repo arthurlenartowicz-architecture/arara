@@ -13,7 +13,7 @@ from arara.nucleo.geometria import juntar, ler_malha_json, sensores_encostados
 from arara.nucleo.matriz_ceu import matriz_ceu
 from arara.nucleo.raios import Cena
 from arara.nucleo.sol import posicao_solar
-from testes.conftest import PASTA_EPW
+from testes.conftest import epw_real
 from testes.referencias import carregar, casos_com
 
 NECESSARIOS = ["geometria.json", "contexto.json", "sensores_lb.json"]
@@ -90,7 +90,7 @@ def test_radiacao_completa_sem_solo(caso):
     if not (caso / "resultado_radiacao_sem_solo.json").is_file():
         pytest.skip("sem resultado_radiacao_sem_solo.json")
     cena, p, n, validos = preparar(caso)
-    clima = ler_epw(sorted(PASTA_EPW.rglob("*.epw"))[0])
+    clima = ler_epw(epw_real())
     ceu = ceu_direcional(matriz_ceu(clima, criar_ceu(1)), refletancia_solo=0.0)
     nos = radiacao_incidente(cena, p, n, ceu).double().cpu()
     rel = resumo(nos, lb_valores(caso, "radiacao_sem_solo"), "motor A sem solo", validos)
@@ -103,7 +103,7 @@ def test_radiacao_completa_com_solo(caso):
     if not (caso / "resultado_radiacao.json").is_file():
         pytest.skip("sem resultado_radiacao.json")
     cena, p, n, validos = preparar(caso)
-    clima = ler_epw(sorted(PASTA_EPW.rglob("*.epw"))[0])
+    clima = ler_epw(epw_real())
     ceu = ceu_direcional(matriz_ceu(clima, criar_ceu(1)), refletancia_solo=0.2, modelo_solo="ladybug")
     nos = radiacao_incidente(cena, p, n, ceu).double().cpu()
     rel = resumo(nos, lb_valores(caso, "radiacao"), "motor A com solo 0,2 (modelo LB)", validos)

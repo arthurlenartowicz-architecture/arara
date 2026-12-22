@@ -12,7 +12,7 @@ from arara.nucleo.contrato import Metrica, Modulo, modulo, registrar, registrado
 from arara.nucleo.geometria import caixa, retangulo
 from arara.nucleo.motor import Problema, avaliar, avaliar_problema, ordem_de_execucao, separar
 from arara.nucleo.prototipos import predio
-from testes.conftest import EPWS_REAIS
+from testes.conftest import EPWS_REAIS, precisa_gpu
 
 precisa_epw = pytest.mark.skipif(not EPWS_REAIS, reason="nenhum EPW real em dados/epw")
 
@@ -120,6 +120,7 @@ def test_so_calcula_o_necessario(clima):
 
 @precisa_epw
 @pytest.mark.parametrize("nivel", ["rapido", "padrao"])
+@precisa_gpu
 def test_benchmark_variantes_por_segundo(clima, nivel, capsys):
     torre = caixa(-10, 14, 0, 16, 24, 30)
     g = torch.Generator().manual_seed(0)
