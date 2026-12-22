@@ -1,10 +1,15 @@
 """Testes na CPU, sem ler resultados de simulação."""
+import importlib.util
 import json
 
 import numpy as np
 import pytest
 
-import mapa_erro as mapa
+from arara.caminhos import FERRAMENTAS
+
+_spec = importlib.util.spec_from_file_location("mapa_erro", FERRAMENTAS / "aij" / "mapa_erro.py")
+mapa = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(mapa)
 
 
 def test_grupos_e_giro():

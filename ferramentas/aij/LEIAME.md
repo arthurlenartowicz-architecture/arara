@@ -44,4 +44,4 @@ removendo as arestas internas. A torre nova é identificada pelo contorno do top
    A categoria alinhada designa por convenção o eixo x original, sem preferência física.
 
 Os grupos são exclusivos nessa ordem. Uma linha sem pontos fica sem média. Para testar sem os resultados
-locais, rode `python -m pytest -q ferramentas/aij/test_mapa_erro.py`.
+locais, rode `python -m pytest -q testes/test_mapa_erro.py`.
