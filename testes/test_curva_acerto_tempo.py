@@ -52,18 +52,11 @@ def test_pedestre_escalar_usa_modulo_3d_e_apenas_medicoes(caso, monkeypatch):
     assert total["acerto_pedestre"] == 0.75 and metade["acerto_pedestre"] == 0.25
 
 
-def test_d_recupera_termistores_do_json_antigo(monkeypatch):
+def test_pedestre_sem_medicoes_fica_sem_nota(monkeypatch):
     monkeypatch.setattr(curva, "CASO", "D-0")
-    caso = curva._caso()
-    t = caso.pontos()["thermistor"]
-    xyz = [t[k].tolist() for k in ("x_b", "y_b", "z_b")]
-    # Só o primeiro ponto acerta. O denominador exclui as 12 posições sem medição.
-    u = [1.296 / caso.u_h_tunel] + [10] * 77
-    p = {"xyz_b": xyz, "ref_s": [float("nan")] * 78, "total": [u, [0] * 78, [0] * 78]}
-    assert curva.acerto_pedestre({"thermistor": p})["total"] == pytest.approx(1 / 66)
-    xyz[0][0] += 1
-    with pytest.raises(ValueError, match="gabarito"):
-        curva.acerto_pedestre({"thermistor": p})
+    p = {"xyz_b": [[-1, 1], [0, 0], [0.04, 0.04]], "ref_s": [None, np.nan], "total": [[0, 0]] * 3}
+    nota = curva.acerto_pedestre({"thermistor": p})
+    assert set(nota) == {"total"} and np.isnan(nota["total"])
 
 
 def test_linhas_tempo_por_media_e_estimativa_na_5070():

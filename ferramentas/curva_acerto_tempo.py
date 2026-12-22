@@ -197,33 +197,15 @@ def rodar(so: list[str] | None = None, espelho: Path | None = None) -> int:
     return falhas
 
 
-def _referencias_d(caso, xyz_b):
-    """Nos JSON antigos do D, 12 leituras ausentes deixaram todo o ref_s como NaN.
-    Só recupera Vs quando o conjunto e a ordem das coordenadas conferem com o gabarito."""
-    pontos = caso.pontos()[caso.pedestre]
-    esperado = np.stack([pontos[k] for k in ("x_b", "y_b", "z_b")])
-    if xyz_b.shape != esperado.shape or not np.allclose(xyz_b, esperado, rtol=0, atol=1e-8):
-        raise ValueError("Caso D sem ref_s válido e com pontos diferentes do gabarito")
-    with (caso.pasta / "points.csv").open(encoding="utf-8") as f:
-        vs = {r["point_id"]: float(r["Vs"]) for r in csv.DictReader(f)
-              if r["instrument"] == caso.pedestre and float(r["wind_direction_deg"]) == caso.info["direcao_graus"]
-              and r["Vs"]}
-    return np.array([vs.get(i, np.nan) for i in pontos["id"]]) / caso.u_h_tunel
-
-
 def acerto_pedestre(pontos: dict, nome: str = "total") -> dict:
     """Acerto total e por região. Usa |U,V| para vetores e |ū| 3D para termistores e razões."""
     from arara.modulos.vento import aij
-    caso = _caso()
-    p = pontos[caso.pedestre]
+    p = pontos[_caso().pedestre]
     P = np.asarray(p[nome], dtype=float)
-    xyz_b = np.asarray(p["xyz_b"])
-    x_b = xyz_b[0]
+    x_b = np.asarray(p["xyz_b"])[0]
     if "ref_s" in p:
         mp = np.linalg.norm(P, axis=0)
         mo = np.asarray(p["ref_s"], dtype=float)
-        if not np.isfinite(mo).any() and caso.nome.startswith("D-"):
-            mo = _referencias_d(caso, xyz_b)
         medidos = np.isfinite(mo)
         if not medidos.any():
             return {"total": float("nan")}
