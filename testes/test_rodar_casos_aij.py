@@ -45,7 +45,8 @@ def test_passagens_diferentes_nao_contam_como_feito(pasta):
 
 def test_letra_indisponivel_e_recusada():
     with pytest.raises(SystemExit):
-        fila._nomes(["F"])
+        fila._nomes(["G"])
+    assert len(fila._nomes(["F"])) == 16
     assert fila._nomes(["B"]) == ["B"]
 
 

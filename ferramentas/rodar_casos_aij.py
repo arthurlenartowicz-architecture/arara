@@ -1,4 +1,4 @@
-"""Fila dos casos B a E do AIJ no núcleo (b/10, domínio reduzido): roda o que falta e resume.
+"""Fila dos casos B a F do AIJ no núcleo (b/10, domínio reduzido): roda o que falta e resume.
 
 O `incidente` (túnel vazio: correção do perfil de entrada, medida em x = 0; depende da malha, do domínio e do perfil
 medido) roda uma vez por domínio: arranjos/direções da mesma letra com o túnel vazio de mesma forma e mesma origem
@@ -237,7 +237,7 @@ def resumir(nomes: list[str], a) -> list[dict]:
                   f"{pct(r['W'])} | {pct(r['gU'])} | {pct(r['esc'])} | {num(r['R'])} | {num(r['vies'])} | "
                   f"{r['n'] if r['n'] is not None else '–'} |")
     md += ["", f"b/{round(10.0 / a.passo)}, domínio reduzido {REDUZIDO} H, {a.passagens} passagens. Escalar = |ū| ÷ U_ref "
-           "contra o termistor (C, D) ou a razão de velocidade (E): |P − O| ≤ 25 % ou ≤ 0,08. Viés = média de P − O."]
+           "contra o termistor (C, D) ou a razão de velocidade (E, F): |P − O| ≤ 25 % ou ≤ 0,08. Viés = média de P − O."]
     SAIDA.mkdir(parents=True, exist_ok=True)
     if linhas:                                        # sem resultado não apaga um resumo que já existe
         (SAIDA / f"resumo{rotulo(a)}.md").write_text("\n".join(md) + "\n", encoding="utf-8")

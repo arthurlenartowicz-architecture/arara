@@ -2118,7 +2118,7 @@ tudo era o caso A fixo no código; agora cada caso é um `aij.CasoAIJ` e o túne
 4. **Rodar** (GPU, com o ok do Arthur, ou no Colab): `validar_vento_nucleo_aij.py incidente --caso X --passo 1
    --margens 3 8 3 4` e depois `predio` com os mesmos argumentos (b/10 reduzido, ~2 min na 5070); a malha b/16
    reduzida para o número que vale. Ou `curva_acerto_tempo.py rodar --caso X`.
-5. **PR** com `Fecha #<n>`, os números (acerto a 1,25 m, Gousseau U/V/W, tempo) e a comparação com o que a
+5. **PR** com `Closes #<n>`, os números (acerto a 1,25 m, Gousseau U/V/W, tempo) e a comparação com o que a
    literatura tem para o caso (`docs/pesquisa/`).
 
 ## Casos B a E do AIJ no túnel (2026-12-20; pedido do usuário: "rodar os casos de B a G")
@@ -2209,3 +2209,23 @@ B (1), C (arranjos 0D/1D/2D × 0°/22,5°/45° = 9), D (0°/22,5°/45° = 3; a 0
   multiplicada pelo perfil do ensaio; a do Arara é dividida só por U_H. No túnel vazio, o Arara tem 75% do perfil nessa
   altura, e esse erro só conta contra o Arara. "Mesma resolução, logo não é a malha" não está provado. A malha é a única
   mudança, fora a lei em todas as faces, que aumentou a velocidade (b/10 → b/16: 0,12 → 0,17).
+
+## Caso F do AIJ no túnel (Shinjuku, #33)
+
+- `aij_casos.nomes("F")` lista 16 direções, de `F-0` a `F-337.5`. A fila aceita `rodar F`. A primeira montagem
+  baixa o STL da revisão Eddy3D indicada em `testes/referencias/aij/eddy3d/LEIAME.md`, confere o SHA256 e guarda
+  em `resultados/vento/aij/F/geometry.stl`. A listagem e os outros casos dispensam o download.
+- O STL e os pontos limpos já estão em escala real (modelo 1:800). Subtrai-se 10 m de ambos. Para o chão plano
+  do túnel, os vértices subterrâneos ficam em z = 0 e as faces inteiramente no chão saem antes do espelhamento.
+  H = 225 − 10 = 215 m, L = H/2 = 107,5 m. A malha b/10 equivale a 10,75 m reais por célula. Pontos abaixo
+  de 5,375 m são amostrados na primeira camada, com contagem em `z_levantados`.
+- Campo (208 medições) e túnel (264 a 5, 9 e 20 m) ficam em conjuntos distintos na mesma direção. Quatro
+  direções só têm campo. A nota `escalar` usa apenas os termistores do túnel. Os anemômetros de campo têm
+  nota própria, `escalar_campo`, a única disponível nessas quatro direções.
+- O perfil de entrada também desce 10 m. Descartam-se alturas não positivas antes do ajuste logarítmico.
+  A primeira amostra válida passa a 10 m (4,5 m/s) e a última a 390 m. A referência publicada de 500 m
+  fica a 490 m acima do chão. O interpolador mantém 10 m/s de 390 a 490 m por hipótese.
+- CPU, b/10 reduzido, 16 direções entre 6.693.512 e 8.252.792 células. Interpolação finita nas 472 medições
+  com campo uniforme. Em Shinjuku, b/10 serve apenas para testar a montagem e o pós-processamento.
+  Ruas estreitas e edifícios baixos podem desaparecer nessa malha, e a primeira camada abrange boa parte
+  dos pontos de pedestre. Para validar a física, usar b/16 ou mais fina e conferir a sensibilidade à malha.
