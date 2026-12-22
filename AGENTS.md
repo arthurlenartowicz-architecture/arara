@@ -83,7 +83,7 @@ PhysicsNeMo (IA) · pymoo (otimização) · C# / RhinoCommon / Eto.Forms + WebVi
 ## Várias IAs ao mesmo tempo
 - Cada tarefa é uma issue do GitHub com critério de pronto e uma etiqueta da IA responsável (`claude`, `codex`,
   `gemini`, `antigravity`; `arthur` = só ele faz) e uma da frente (`vento`, `marca`, `site`). Pegue só issues
-  da sua etiqueta; ao abrir o PR, escreva `Fecha #<n>`.
+  da sua etiqueta; ao abrir o PR, escreva `Closes #<n>` (o GitHub só fecha a issue sozinho com a palavra em inglês).
 - Uma branch por tarefa com o nome da IA na frente (`codex/aij-caso-b`, `antigravity/site-v1`, `claude/...`);
   nada direto no `main` e ninguém mexe na branch de outra IA. Tudo entra por PR; o Claude revisa a física e o
   Arthur mescla (ou manda mesclar).
