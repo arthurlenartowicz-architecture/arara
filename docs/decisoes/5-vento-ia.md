@@ -2209,6 +2209,17 @@ B (1), C (arranjos 0D/1D/2D × 0°/22,5°/45° = 9), D (0°/22,5°/45° = 3; a 0
   multiplicada pelo perfil do ensaio; a do Arara é dividida só por U_H. No túnel vazio, o Arara tem 75% do perfil nessa
   altura, e esse erro só conta contra o Arara. "Mesma resolução, logo não é a malha" não está provado. A malha é a única
   mudança, fora a lei em todas as faces, que aumentou a velocidade (b/10 → b/16: 0,12 → 0,17).
+- **D-0 em b/16 com `--fachada-toda` (GPU, fd17963, 1721 s):** |ū| nos termistores 0,173 → 0,198 (metades 0,187 e
+  0,209), R 0,59 → 0,80, acerto 12% → 9% (2 termistores). Não passa no critério (≥ 0,25). Ao longo do vento 0,195 →
+  0,260, cruzamentos 0,140 → 0,217, transversais iguais (0,17).
+- **O alvo de 0,400 não é o de |ū|:** nos 33 pontos do D-0 medidos com os dois instrumentos (contando o espelho em y), a
+  fibra dá |Ū| = 0,298 e √(|Ū|² + 2k) = 0,377, e o termistor, 0,400 (tudo ÷ U_H). O termistor inclui a turbulência. A
+  comparação certa da b/16 é 0,198 contra ~0,30 (|ū|) e ~0,24 contra 0,40 (com a turbulência): faltam ~35 a 40%, não 50%.
+  O critério de 0,25 tinha sido fixado contra o 0,400 e fica registrado como não cumprido.
+- **Malha:** com a lei em tudo, 0,157 (b/10) e 0,198 (b/16); uma reta no tamanho da célula daria ~0,27 na malha infinita
+  [só 2 pontos, e as metades da b/16 diferem 12%: indicação, não prova].
+- **Decisão técnica:** `--fachada-toda` e `--mistura-chao` ficam desligadas por padrão. A primeira melhora o padrão do
+  vento no D (R ~0,8 nas duas malhas), mas não passou no critério, o C-0D-0 ficou no limite e o A não foi rodado.
 
 ## Caso F do AIJ no túnel (Shinjuku, #33)
 
