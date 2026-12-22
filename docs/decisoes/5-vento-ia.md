@@ -2118,7 +2118,7 @@ tudo era o caso A fixo no código; agora cada caso é um `aij.CasoAIJ` e o túne
 4. **Rodar** (GPU, com o ok do Arthur, ou no Colab): `validar_vento_nucleo_aij.py incidente --caso X --passo 1
    --margens 3 8 3 4` e depois `predio` com os mesmos argumentos (b/10 reduzido, ~2 min na 5070); a malha b/16
    reduzida para o número que vale. Ou `curva_acerto_tempo.py rodar --caso X`.
-5. **PR** com `Fecha #<n>`, os números (acerto a 1,25 m, Gousseau U/V/W, tempo) e a comparação com o que a
+5. **PR** com `Closes #<n>`, os números (acerto a 1,25 m, Gousseau U/V/W, tempo) e a comparação com o que a
    literatura tem para o caso (`docs/pesquisa/`).
 
 ## Casos B a E do AIJ no túnel (2026-12-20; pedido do usuário: "rodar os casos de B a G")
