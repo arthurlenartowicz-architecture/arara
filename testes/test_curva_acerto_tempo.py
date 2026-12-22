@@ -38,6 +38,27 @@ def test_acerto_pedestre_bate_com_o_criterio():
     assert curva.acerto_pedestre(_predio_falso(erro=0.5)["pontos"])["total"] < 1.0
 
 
+@pytest.mark.parametrize("caso", ["C-0D-0", "D-0", "E-ac-225"])
+def test_pedestre_escalar_usa_modulo_3d_e_apenas_medicoes(caso, monkeypatch):
+    monkeypatch.setattr(curva, "CASO", caso)
+    # W sozinho, limite relativo, limite absoluto, erro e leitura ausente.
+    p = {"xyz_b": [[-1, 0, 0.5, 1, 2], [0] * 5, [0.1] * 5],
+         "ref_s": [1, 1, 0, 1, None],
+         "total": [[0, 1.25, 0.08, 0, 1], [0] * 5, [-1, 0, 0, 0, 0]],
+         "metade1": [[0] * 5] * 3}
+    pontos = {"thermistor": p}
+    assert curva.acerto_pedestre(pontos) == {"total": 0.75, "frente": 1, "lados": 1, "esteira": 0}
+    total, metade = curva.linhas_de("teste", {"pontos": pontos})
+    assert total["acerto_pedestre"] == 0.75 and metade["acerto_pedestre"] == 0.25
+
+
+def test_pedestre_sem_medicoes_fica_sem_nota(monkeypatch):
+    monkeypatch.setattr(curva, "CASO", "D-0")
+    p = {"xyz_b": [[-1, 1], [0, 0], [0.04, 0.04]], "ref_s": [None, np.nan], "total": [[0, 0]] * 3}
+    nota = curva.acerto_pedestre({"thermistor": p})
+    assert set(nota) == {"total"} and np.isnan(nota["total"])
+
+
 def test_linhas_tempo_por_media_e_estimativa_na_5070():
     linhas = curva.linhas_de("b10_red_p14", _predio_falso(), {"passo": 1.0})
     tot, met = linhas
