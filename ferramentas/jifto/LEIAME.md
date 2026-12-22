@@ -28,6 +28,26 @@ sairia errado). Rode um programa de cada vez.
 3. **Comparar.** `.venv\Scripts\python.exe ferramentas\jifto\comparar.py`. Saída:
    `resultados/jifto/<data-hora>/comparacao/resumo.md`, mais CSV e gráficos.
 
+## Rodada 2 (21/12): funções da onda 1
+
+Os casos ficam em `casos.ONDA1` (o que o Jifto roda e o campo + opções do Arara) e `casos.CASOS_ONDA1`
+(19 casos nas salas A e B): VSC nas fachadas, iluminância numa hora no plano de trabalho (CIE encoberto
+10 klx e 21/03 12h do EPW), horas de sol em 21/06, 21/12 e no verão (21/12 a 19/03), radiação do ano com
+céu limpo, UTCI em 15/01 15h e na hora mais quente que o Jifto escolher. Da onda 2 (6b): classes de plantio,
+temperatura do chão na hora do UTCI e linha de visada até um alvo atrás do bloco. Vento: classes LDDC e NEN 8100
+com a rosa do EPW (no Arara, nível rápido; o LBM leva alguns minutos por setor na GPU).
+
+1. Jifto: o `rodar_jifto.py` já roda a lista `CASOS = CASOS_ONDA1` (a rodada 1 ficou em `CASOS_RODADA1`).
+2. Arara: `.venv\Scripts\python.exe ferramentas\jifto\rodar_arara.py --onda1` (depois do Jifto: o UTCI
+   na hora mais quente lê a data que o Jifto usou, do `ultimo.txt` ou de `--jifto PASTA`).
+3. Comparar: o mesmo `comparar.py`; a tabela nova sai em "Rodada 2" (`onda1_pares.csv`, `onda1_dispersao.png`).
+
+Hora: o Jifto põe o sol no meio da hora (iluminância: "12" = 12h às 13h), como o Arara; `casos.hora_do_ano`
+dá o índice 0–8759. A iluminância roda no Jifto sem `kind` (a opção `daylight.interior.metric` = Illuminance
+escolhe a conta). Diferenças conhecidas: a hora mais quente do Jifto é a do maior UTCI; a do Arara
+(`utci_hora_quente`) é a do maior bulbo seco, por isso o Arara usa a data do Jifto. O UTCI do Arara usa o
+vento do EPW (sem o CFD); o do Jifto, o vento simulado no domínio.
+
 ## Decisões da comparação
 
 - **Janela:** vão aberto no Jifto e vidro de τ = 1 no Arara. (O Jifto 1.6 já atribui material pela

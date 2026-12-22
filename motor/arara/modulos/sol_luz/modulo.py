@@ -11,7 +11,7 @@ from arara.nucleo.contrato import Campo, CampoInfo, Metrica, Modulo, registrar
 from arara.nucleo.geometria import sensores_de_malha, triangulos_de_sensores
 from arara.nucleo import periodo as per
 from arara.nucleo.matriz_ceu import eficacia_luminosa, matriz_ceu
-from arara.nucleo.sol import posicao_solar_clima
+from arara.nucleo.sol import posicao_solar, posicao_solar_clima
 
 NIVEIS = {
     # resolução e amostragem por nível de precisão
@@ -27,13 +27,14 @@ DESLOC_EXTERNO = 0.1   # m, sensores sobre fachadas/cobertura
 HORA_PADRAO = (31 + 28 + 20) * 24 + 12   # 21/03, intervalo das 12h às 13h (iluminância numa hora)
 ALTURA_TRABALHO = 0.8  # m
 ALTURA_OLHO = 1.2      # m
+PASSO_PLANTIO_H = 1 / 6  # h: instantes do dia nas classes de plantio (10 min)
 
 GRUPO = {
     "radiacao_fachada": "A", "radiacao_cobertura": "A", "fv": "A", "perda_sol_entorno": "A",
     "horas_sol_fachada": "A", "horas_sol_entorno": "A", "vsc": "A", "iluminancia": "B",
     "en17037": "B", "nbr15575_luz": "B", "nbr15575_luz_lux": "B",
     "da": "B", "sda": "B", "udi": "B", "ase": "B", "df": "B",
-    "medi_horas": "M", "ga": "C",
+    "medi_horas": "M", "ga": "C", "plantio_sol_pleno": "P", "plantio_sombra": "P",
 }
 
 
@@ -62,6 +63,10 @@ class SolLuz(Modulo):
         "df": Metrica("%", "max", "fator de luz diurna médio (CIE encoberto)"),
         "medi_horas": Metrica("%", "max", "% das horas ocupadas com m-EDI ≥ 250 lux nos olhos"),
         "ga": Metrica("%", "max", "autonomia de ofuscamento média (DGP < 0,4)"),
+        "plantio_sol_pleno": Metrica("%", "max", "% da área do entorno em sol pleno para plantas (6 h ou mais de "
+                                     "sol em volta do meio-dia) no dia de sol_luz.periodo (padrão: solstício de verão)"),
+        "plantio_sombra": Metrica("%", "min", "% da área do entorno em sombra ou sombra aberta (menos de 3 h de sol "
+                                  "no dia)"),
     }
 
     campos_info = {
@@ -70,6 +75,8 @@ class SolLuz(Modulo):
         "da": CampoInfo("%", "DA300 no plano de trabalho (0,8 m sobre o piso)"),
         "vsc": CampoInfo("%", "componente de céu vertical (BRE 209) em fachadas e vidros"),
         "iluminancia": CampoInfo("lux", "iluminância no plano de trabalho na hora sol_luz.hora"),
+        "plantio": CampoInfo("classe", "classe de plantio no entorno e na cobertura: 1 sol pleno, 2 sol misto, "
+                             "3 meia-sombra, 4 sombra aberta, 5 sombra (motor_a.PLANTIO)"),
     }
 
     # ------------------------------------------------------------------ comum
@@ -150,7 +157,42 @@ class SolLuz(Modulo):
             r.update(self._grupo_m(cena, cache, cfg))
         if "C" in grupos:
             r.update(self._grupo_c(cena, cache, cfg))
+        if "P" in grupos:
+            r.update(self._grupo_p(cena, cache, cfg))
         return {m: r[m] for m in metricas}
+
+    # ------------------------------------------------------------------ plantio (onda 2)
+    def _plantio(self, cena, cache, cfg, rotulos=("entorno",), extras=False):
+        """(classes de motor_a.classes_plantio, sensores) no dia de per.dia_unico, sol a cada 10 min."""
+        s = self._sensores(cena, rotulos, cfg["grade_ext"], DESLOC_EXTERNO, extras=extras)
+        if s is None:
+            return None, None
+        op = per.de_cena(cena)
+        loc = cena.clima.local
+        mes, dia = per.dia_unico(op.get("periodo"), loc.latitude)
+        t = torch.arange(0, 24, PASSO_PLANTIO_H, dtype=torch.float64) + PASSO_PLANTIO_H / 2
+        if op.get("horas") is not None:
+            h0, h1 = op["horas"]
+            t = t[(t >= h0) & (t <= h1)]
+        pos = posicao_solar(loc.latitude, loc.longitude, loc.fuso, mes, dia, t)
+        acima = pos.altitude > 0
+        vet = pos.vetores[acima]
+        i_meio = int(torch.argmax(pos.altitude[acima])) if bool(acima.any()) else 0
+        raios = cena.raios()
+        _, ceu = self._clima(cena, cache, cfg["mf"])
+        vis = motor_a.visibilidade_sol(raios, s[0], s[1], vet, variante=s[3])
+        cv = motor_a.ceu_visivel(raios, s[0], s[1], ceu, variante=s[3])
+        return motor_a.classes_plantio(vis, PASSO_PLANTIO_H, i_meio, cv), s
+
+    def _grupo_p(self, cena, cache, cfg):
+        n = cena.n
+        c, s = self._plantio(cena, cache, cfg)
+        if c is None:
+            nan = torch.full((n,), float("nan"), device=cena.device)
+            return {"plantio_sol_pleno": nan, "plantio_sombra": nan.clone()}
+        k = c["classe"].to(s[2].device)
+        return {"plantio_sol_pleno": media_por_variante((k == 1).float() * 100, s[3], n, s[2]),
+                "plantio_sombra": media_por_variante((k >= 4).float() * 100, s[3], n, s[2])}
 
     def campos(self, cena: CenaLote, cache, nomes: set[str], nivel: str = "padrao"):
         """Valor por sensor, com os mesmos sensores e motores das métricas (média ponderada pela
@@ -182,6 +224,9 @@ class SolLuz(Modulo):
                                altura=ALTURA_TRABALHO, extras=True)
             partes = [(self._iluminancia_hora(cena, cache, cfg, s[:4]),) + s] if s else []
             r["iluminancia"] = _campo("lux", partes, cena)
+        if "plantio" in nomes:
+            c, s = self._plantio(cena, cache, cfg, ("entorno", "cobertura"), extras=True)
+            r["plantio"] = _campo("classe", [(c["classe"].double(),) + s] if c is not None else [], cena)
         if "da" in nomes:
             sol, ceu, m, e_sol, horas = self._luz_comum(cena, cache, cfg)
             s = self._sensores(cena, ("piso",), cfg["grade_int"], forcar_cima=True,

@@ -12,7 +12,7 @@ namespace Arara.Cliente
     public sealed class ConfigPainel
     {
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
-        public static readonly string[] Modulos = { "sol_luz", "termico", "vento", "carbono_custo", "programa", "estrutura" };
+        public static readonly string[] Modulos = { "sol_luz", "termico", "vento", "vistas", "carbono_custo", "programa", "estrutura" };
 
         /// <summary>{"cena": {epw, mostrar}, "geral": {porta, malha, caso, raiz}, "sol_luz": {...}, ...}</summary>
         public JsonObject Raiz { get; private set; } = new JsonObject();
@@ -98,6 +98,16 @@ namespace Arara.Cliente
             if (modulo != "estrutura" && modulo != "programa") l.AddRange(LinhasMateriais());   // 4g6: aba Materiais
             switch (modulo)
             {
+                case "sol_luz":   // 6a: período, horas, céu da radiação, hora e céu da iluminância
+                    foreach (var k in new[] { "periodo", "horas", "ceu", "hora_luz", "ceu_luz" }) Add(k, Texto(modulo, k));
+                    break;
+                case "termico":
+                    Add("utci_hora", Texto(modulo, "utci_hora"));
+                    break;
+                case "vistas":   // 6b: alvos da linha de visada e alcance da vista
+                    Add("alvos", Texto(modulo, "alvos"));
+                    if (Num(modulo, "distancia") is double di) Add("distancia", F(di));
+                    break;
                 case "carbono_custo":
                     Add("fatores", Texto(modulo, "fatores"));
                     break;
@@ -242,7 +252,7 @@ namespace Arara.Cliente
             var op = Opcoes(modulo);
             bool usaCena = modulo != "estrutura", usaClima = modulo != "estrutura" && modulo != "programa";
             if (op.Tem("epw") && string.IsNullOrEmpty(epw)) epw = op.Texto("epw", "");
-            bool temCampos = modulo == "sol_luz" || modulo == "termico" || modulo == "vento";
+            bool temCampos = modulo == "sol_luz" || modulo == "termico" || modulo == "vento" || modulo == "vistas";
             var campo = temCampos ? Campo(modulo, campoPadrao) : null;
             var pedido = Analise.Pedido(geometria, Array.Empty<string>(), Nivel(modulo, op), escala, usaClima ? epw : null,
                                         usaCena ? fixas : null, campo, modulo);
@@ -260,6 +270,7 @@ namespace Arara.Cliente
                 var v = Opcoes("vento").Vento();
                 if (v != null) pedido["vento"] = v;
             }
+            Analise.CompletarJifto(pedido, op, modulo);   // 6a/6b
             if (modulo == "programa")
             {
                 var prog = Programa(lote, op.Necessidades());

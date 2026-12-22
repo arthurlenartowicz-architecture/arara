@@ -8,6 +8,7 @@ Período (`cena.opcoes["sol_luz"]["periodo"]`):
                   estações astronômicas (solstícios e equinócios de 2017, o ano fixo do Arara),
                   trocadas pelo hemisfério: no sul o verão vai de 21/12 a 20/03.
 Opcionalmente `"horas": [h_ini, h_fim]` limita as horas do dia (hora local, 0–24, o meio da hora conta).
+As classes de plantio olham um dia só: o do período, se for um dia, ou o solstício de verão (`dia_unico`).
 
 Iluminância numa hora (motor B): "hora" (0–8759), "ceu_luz" ("epw" = Perez e sol da hora do EPW, ou
 "cie_encoberto") e "e_horiz" (lux na horizontal externa do CIE encoberto, padrão 10 000).
@@ -64,6 +65,15 @@ def intervalo(periodo, latitude: float = -25.0) -> tuple[int, int] | None:
         return _md(a), _md(b)
     a, _, b = p.partition("/")
     return _md(a), _md(b or a)
+
+
+def dia_unico(periodo, latitude: float = -25.0) -> tuple[int, int]:
+    """(mês, dia) das análises de um dia só (classes de plantio): o período, se for um dia; senão o solstício
+    de verão do hemisfério (21/12 no sul, 21/06 no norte)."""
+    iv = intervalo(periodo, latitude)
+    if iv is not None and iv[0] == iv[1]:
+        return divmod(iv[0], 100)
+    return (12, 21) if latitude < 0 else (6, 21)
 
 
 def mascara(clima, periodo=None, horas=None) -> torch.Tensor:

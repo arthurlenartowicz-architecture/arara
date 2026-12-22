@@ -12,6 +12,7 @@ const arara = (() => {
     { id: "sol_luz", nome: "Sol e luz", sub: "Radiação, fotovoltaico, horas de sol, luz natural (DA, sDA, UDI, ASE, DF) e ofuscamento." },
     { id: "termico", nome: "Térmico", sub: "Compacidade, WWR, ganho solar, UTCI, cargas, consumo, conforto." },
     { id: "vento", nome: "Vento", sub: "Vento de pedestre (K, Lawson), Cp das janelas e ventilação cruzada; LBM na GPU, leva minutos." },
+    { id: "vistas", nome: "Vistas", sub: "Céu visível (SVF), vista para fora pelas janelas e linha de visada até pontos-alvo." },
     { id: "carbono_custo", nome: "Carbono e custo", sub: "Carbono incorporado e operacional, custo de construção, operação e ciclo de vida." },
     { id: "programa", nome: "Programa", sub: "Lote, índices urbanísticos e o programa de necessidades: áreas, adjacências e distâncias." },
     { id: "estrutura", nome: "Estrutura", sub: "FEM de barras: deslocamento, utilização, massa, energia e flambagem." },
@@ -26,6 +27,7 @@ const arara = (() => {
     carbono_custo: '<path d="M5 19C5 9 11 4 20 4c0 9-5 15-15 15z"/><path d="M5 19L13 11"/>',
     programa: '<circle cx="7" cy="8" r="4"/><circle cx="17" cy="7" r="3"/><circle cx="14" cy="17" r="4"/><path d="M10.5 10l1.5 3.5M15.5 9.8L15 13"/>',
     estrutura: '<path d="M2 18h20M2 18l5-10 5 10 5-10 5 10M7 8h10"/>',
+    vistas: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
     otimizacao: '<path d="M4 4v16h16"/><path d="M7 7c1 6 5 9 11 10"/><circle cx="8.5" cy="11" r="1.3"/><circle cx="12" cy="14.5" r="1.3"/><circle cx="16" cy="16.3" r="1.3"/>',
   };
   const ROTULOS = {
@@ -452,6 +454,26 @@ const arara = (() => {
     pag.append(secaoMetricas(mod));
     pag.append(secao("Precisão", segmentado(NIVEIS, c.nivel || "rapido", v => mudar(mod, "nivel", v, true))));
     if (mod === "sol_luz" || mod === "termico") pag.append(secaoMateriais(mod));
+    if (mod === "sol_luz") pag.append(secao("Período e céu", [
+      h("div", { class: "campos" },
+        h("label", {}, "Período"), campoTxt(c.periodo, v => mudar(mod, "periodo", v), { placeholder: "ano todo · ex.: 12-21 ou 12-21/03-19" }),
+        h("label", {}, "Horas do dia"), campoTxt(c.horas, v => mudar(mod, "horas", v), { placeholder: "todas · ex.: 8-18" }),
+        h("label", {}, "Céu (radiação)"), segmentado([["epw", "EPW"], ["limpo", "Limpo"], ["difuso", "Difuso"]], c.ceu || "epw", v => mudar(mod, "ceu", v, true)),
+        h("label", {}, "Iluminância: hora"), campoTxt(c.hora_luz, v => mudar(mod, "hora_luz", v), { placeholder: "dd/mm hh · ex.: 21/03 12" }),
+        h("label", {}, "Iluminância: céu"), segmentado([["epw", "EPW"], ["cie_encoberto", "CIE encoberto"]], c.ceu_luz || "epw", v => mudar(mod, "ceu_luz", v, true))),
+      h("p", { class: "nota" }, "Período e horas valem para horas de sol e radiação (as datas são mm-dd). Um dia só também escolhe o dia das classes de plantio."),
+    ]));
+    if (mod === "termico") pag.append(secao("UTCI numa hora", [
+      h("div", { class: "campos" },
+        h("label", {}, "Hora"), campoTxt(c.utci_hora, v => mudar(mod, "utci_hora", v), { placeholder: "dd/mm hh · ex.: 15/01 15" })),
+      h("p", { class: "nota" }, "Hora do campo utci_hora e da temperatura do chão (hh = início da hora: 09/12 12 = das 12h às 13h)."),
+    ]));
+    if (mod === "vistas") pag.append(secao("Alvos e alcance", [
+      h("div", { class: "campos" },
+        h("label", {}, "Alvos (m)"), campoTxt(c.alvos, v => mudar(mod, "alvos", v), { placeholder: "x,y,z; x,y,z" }),
+        h("label", {}, "Alcance da vista (m)"), campoNum(c.distancia, v => mudar(mod, "distancia", v), { min: 1, step: 10, placeholder: "padrão do servidor" })),
+      h("p", { class: "nota" }, "Alvos em metros, nos eixos do Rhino (x leste, y norte). A linha de visada conta de onde cada alvo é visto; o vidro é transparente."),
+    ]));
     if (mod === "vento") pag.append(secao("Local", [
       h("div", { class: "campos" },
         h("label", {}, "Terreno"), segmentado([["campo", "Campo"], ["suburbio", "Subúrbio"], ["cidade", "Cidade"]], c.terreno || "cidade", v => mudar(mod, "terreno", v, true)),

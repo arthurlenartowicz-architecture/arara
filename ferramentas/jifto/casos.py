@@ -162,4 +162,98 @@ def local_do_epw():
     return float(loc[6]), float(loc[7]), loc[1].strip(), os.path.join(pasta, nomes[0])
 
 
+def vento_epw(mes: int, dia: int, hora_jifto: int, epw: str | None = None) -> tuple[float, float]:
+    """(velocidade m/s, direção °) do EPW na hora do Jifto: a hora h do Jifto é a linha h + 1 do EPW (o EPW
+    marca o fim do intervalo; conferido em 09/12 12h na rodada 20261221-1419)."""
+    epw = epw or local_do_epw()[3]
+    with open(epw, encoding="latin-1") as arq:
+        for linha in arq.readlines()[8:]:
+            c = linha.split(",")
+            if int(c[1]) == mes and int(c[2]) == dia and int(c[3]) == hora_jifto + 1:
+                return float(c[21]), float(c[20])
+    raise ValueError("hora %d/%d %dh fora do EPW" % (dia, mes, hora_jifto))
+
+
 CASOS_SALA = {"sala_A": False, "sala_B": True}
+
+
+# ------------------------------------------------------------------ rodada 2: onda 1 (etapa 6a)
+def hora_do_ano(mes: int, dia: int, hora: int) -> int:
+    """Índice 0–8759 da hora do EPW que vai de `hora` a `hora` + 1 (sol no meio da hora), como a hora
+    da iluminância do Jifto ("hora local, sol no meio da hora") e o sol_luz.hora do Arara."""
+    dias = (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
+    return (sum(dias[:mes - 1]) + dia - 1) * 24 + hora
+
+
+E_HORIZ_CIE = 10_000.0          # lux na horizontal externa do CIE encoberto (o padrão dos dois)
+ILUM_EPW = (3, 21, 12)          # 21/03, 12h–13h (o padrão do Arara)
+UTCI_HORA = (1, 15, 15)         # 15/01, 15h (a hora da rodada 1)
+VERAO_SUL = ("12-21", "03-19")  # verão astronômico de 2017 no hemisfério sul (= periodo "verao" do Arara)
+
+# Cada caso da rodada 2: o que o Jifto roda (rodar_jifto.py) e o campo + opções do Arara (rodar_arara.py).
+# "casar_xy": casa os pontos só em planta (UTCI: alturas diferentes nos dois).
+ONDA1 = {
+    "vsc": {"jifto": {"tipo": "vsc"}, "campo": "sol_luz.vsc", "opcoes": {}, "rotulo": "VSC (%)"},
+    "ilum_cie": {"jifto": {"tipo": "iluminancia", "ceu": "cie"}, "campo": "sol_luz.iluminancia",
+                 "opcoes": {"sol_luz": {"ceu_luz": "cie_encoberto", "e_horiz": E_HORIZ_CIE}},
+                 "rotulo": "iluminância, CIE encoberto 10 klx (lux)"},
+    "ilum_epw": {"jifto": {"tipo": "iluminancia", "ceu": "epw", "data": ILUM_EPW}, "campo": "sol_luz.iluminancia",
+                 "opcoes": {"sol_luz": {"ceu_luz": "epw", "hora": hora_do_ano(*ILUM_EPW)}},
+                 "rotulo": "iluminância, 21/03 12h do EPW (lux)"},
+    "sol_0621": {"jifto": {"tipo": "sol_dia", "data": (6, 21)}, "campo": "sol_luz.horas_sol",
+                 "opcoes": {"sol_luz": {"periodo": "06-21"}}, "rotulo": "horas de sol em 21/06 (h)"},
+    "sol_1221": {"jifto": {"tipo": "sol_dia", "data": (12, 21)}, "campo": "sol_luz.horas_sol",
+                 "opcoes": {"sol_luz": {"periodo": "12-21"}}, "rotulo": "horas de sol em 21/12 (h)"},
+    "sol_verao": {"jifto": {"tipo": "sol_periodo", "periodo": VERAO_SUL}, "campo": "sol_luz.horas_sol",
+                  "opcoes": {"sol_luz": {"periodo": "/".join(VERAO_SUL)}}, "rotulo": "horas de sol no verão (h)"},
+    "energia_limpo": {"jifto": {"tipo": "energia", "ceu": "limpo"}, "campo": "sol_luz.radiacao",
+                      "opcoes": {"sol_luz": {"ceu": "limpo"}}, "rotulo": "radiação no ano, céu limpo (kWh/m²)"},
+    "utci_hora": {"jifto": {"tipo": "utci", "data": UTCI_HORA}, "campo": "termico.utci_hora",
+                  "opcoes": {"termico": {"utci_hora": hora_do_ano(*UTCI_HORA)}}, "rotulo": "UTCI em 15/01 15h (°C)",
+                  "casar_xy": True},
+    # a hora mais quente do Jifto é a do maior UTCI; o rodar_arara.py lê de volta a data que o Jifto usou
+    "utci_quente": {"jifto": {"tipo": "utci", "quente": True}, "campo": "termico.utci_hora",
+                    "opcoes": {"termico": {}}, "rotulo": "UTCI na hora mais quente do Jifto (°C)",
+                    "casar_xy": True},
+    # onda 2: classes de plantio no chão e na cobertura (1 sol pleno … 5 sombra), no solstício de verão
+    "plantio": {"jifto": {"tipo": "plantio", "data": (12, 21)}, "campo": "sol_luz.plantio",
+                "opcoes": {"sol_luz": {"periodo": "12-21"}}, "rotulo": "classe de plantio em 21/12 (1–5)",
+                "classes": True},
+    # onda 2: temperatura da superfície do chão na mesma hora do UTCI (o Jifto guarda o calor desde o amanhecer)
+    "superficie": {"jifto": {"tipo": "utci", "data": UTCI_HORA, "superficie": True}, "campo": "termico.temp_superficie",
+                   "opcoes": {"termico": {"utci_hora": hora_do_ano(*UTCI_HORA)}},
+                   "rotulo": "temperatura do chão em 15/01 15h (°C)", "casar_xy": True},
+    # onda 1 (vento): classes de conforto com a rosa do EPW (Arara no nível rápido: uma rodada do LBM por setor)
+    "lddc": {"jifto": {"tipo": "conforto_vento", "norma": 1}, "campo": "vento.lddc_classe", "opcoes": {},
+             "rotulo": "classe LDDC (1 A … 5 E)", "casar_xy": True, "classes": True, "nivel": "rapido",
+             "mapa": (("sitting", 1), ("standing", 2), ("strolling", 3), ("walking", 4), ("uncomfortable", 5))},
+    "nen8100": {"jifto": {"tipo": "conforto_vento", "norma": 2}, "campo": "vento.nen8100_classe", "opcoes": {},
+                "rotulo": "classe NEN 8100 (1 A … 5 E)", "casar_xy": True, "classes": True, "nivel": "rapido"},
+    # onda 2: linha de visada do chão (a 1,5 m no Arara) até um alvo atrás do bloco da sala B
+    "alvo": {"jifto": {"tipo": "vista_alvo", "alvo": None}, "campo": "vistas.alvo_visivel",
+             "opcoes": {"vistas": {"alvos": None}}, "rotulo": "alvo visível do chão (%)", "casar_xy": True,
+             "binario": True},
+}
+ALVO = [0.0, 30.0, 5.0]   # 7 m ao norte do bloco da sala B, a meia altura dele: o chão ao sul do bloco não o vê
+ONDA1["alvo"]["jifto"]["alvo"] = ALVO
+ONDA1["alvo"]["opcoes"]["vistas"]["alvos"] = [ALVO]
+# Rótulos das classes de plantio do Jifto (se o CSV trouxer texto) → classe do Arara (motor_a.PLANTIO)
+CLASSES_PLANTIO_JIFTO = (("open", 4), ("partial", 3), ("mixed", 2), ("sunny", 1), ("shade", 5))
+ONDA1["plantio"]["mapa"] = CLASSES_PLANTIO_JIFTO
+# classes por letra (NEN 8100 e, se vierem assim, as do LDDC): A … E → 1 … 5
+LETRAS = tuple((f"{x}", i + 1) for i, x in enumerate("abcde"))
+# O CSV do Jifto traz o índice da categoria a partir de 0 (rodada 20261221-1419: LDDC 0 = Sitting = A,
+# NEN 8100 0 = A); o Arara numera de 1. Índice do Jifto → classe do Arara:
+INDICE_A_E = {i: i + 1 for i in range(5)}
+ONDA1["lddc"]["indice_jifto"] = INDICE_A_E
+ONDA1["nen8100"]["indice_jifto"] = INDICE_A_E
+# Plantio: o índice não segue a ordem das estatísticas; pelas contagens da rodada 20261221-1419,
+# 0 = Sunny, 1 = Partial shade, 4 = Mixed (os demais índices ainda não apareceram e ficam de fora)
+ONDA1["plantio"]["indice_jifto"] = {0: 1, 4: 2, 1: 3}
+# (variante, caso): a sala B (com o bloco) é a que mais diferencia; a A fica nos de luz e de sol
+CASOS_ONDA1 = [(v, c) for c in ONDA1 for v in CASOS_SALA
+               if v == "sala_B" or c in ("vsc", "ilum_cie", "sol_0621", "energia_limpo", "plantio")]
+
+
+def nome_onda1(variante: str, caso: str) -> str:
+    return f"{variante}_o1_{caso}"

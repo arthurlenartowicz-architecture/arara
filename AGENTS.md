@@ -29,8 +29,8 @@ experiente: explique o essencial de cada passo, sem exagero.
 ## Arquitetura
 Ciclo: Rhino (parâmetros) → núcleo → módulos → otimizador → aplica solução no Rhino
 - Python em `motor/arara/`: `nucleo/` (cena em lote, clima, céu, raios, parâmetros, cache,
-  motor), `modulos/` (sol_luz, termico, estrutura, carbono_custo, programa; vento e acustica
-  vazios), `otimizacao/` (GA/CMA-ES com 1 objetivo, NSGA-II com 2, NSGA-III/RVEA com 3+, Pareto),
+  motor), `modulos/` (sol_luz, termico, estrutura, carbono_custo, programa, vento, vistas;
+  acustica vazio), `otimizacao/` (GA/CMA-ES com 1 objetivo, NSGA-II com 2, NSGA-III/RVEA com 3+, Pareto),
   `servidor/` (HTTP local, protocolo v1), `ia/` (vazio).
 - C# em `plugin/`: `Arara.Rhino.rhp` (painel + biblioteca comum) e `Arara.gha`
   (componentes). O Rhino/GH gera a geometria; o servidor Python avalia na GPU.

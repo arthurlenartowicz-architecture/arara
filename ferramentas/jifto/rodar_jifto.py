@@ -35,8 +35,8 @@ sys.path.insert(0, AQUI)
 import casos  # noqa: E402
 
 # ------------------------------------------------------------------ o que rodar
-# Comente as linhas que não quiser.
-CASOS = [
+# Rodada 1 (18/12): AIJ, horas de sol e radiação do ano, DF, DA, UTCI.
+CASOS_RODADA1 = [
     ("aij_r1.0_uniforme", "aij", {"resolucao": 1.0, "adaptativa": False}),
     ("aij_r0.625_uniforme", "aij", {"resolucao": 0.625, "adaptativa": False}),
     ("aij_r0.625_adaptativa", "aij", {"resolucao": 0.625, "adaptativa": True}),
@@ -52,9 +52,17 @@ CASOS = [
     ("sala_B_da", "sala_B", {"tipo": "da"}),
     ("sala_B_utci", "sala_B", {"tipo": "utci"}),
 ]
+# Rodada 2 (21/12): as funções da onda 1 (etapa 6a), definidas em casos.ONDA1 (as mesmas do rodar_arara.py)
+CASOS_ONDA1 = [(casos.nome_onda1(v, c), v, dict(casos.ONDA1[c]["jifto"])) for v, c in casos.CASOS_ONDA1]
+# O que roda: troque por CASOS_RODADA1 (ou some as duas listas) para refazer a rodada 1.
+CASOS = CASOS_ONDA1
+# Refazer só alguns casos dentro de uma rodada anterior (pasta em resultados/jifto); vazio = rodada nova.
+# 21/12: iluminância e temperatura do chão saíram com o kind errado (refeitas); depois UTCI e chão com o vento do EPW.
+REFAZER = ["sala_B_o1_utci_hora", "sala_B_o1_utci_quente", "sala_B_o1_superficie"]
+REFAZER_PASTA = "20261221-1419"
 # Casos B a E do AIJ (JSON de `preparar_aij_casos.py` em resultados/jifto/aij_casos/): com True, a fila é SÓ
 # esses casos, cada um nas resoluções de RESOLUCOES_CASOS_AIJ (rel16 = a b/16 do Arara na mesma escala).
-SO_CASOS_AIJ = True
+SO_CASOS_AIJ = False         # True: a fila do vento B–E (rodada 21/12 já feita)
 RESOLUCOES_CASOS_AIJ = ["rel16", "rel10"]
 FILTRO_CASOS_AIJ = None      # ex.: ["D-0", "E-ac-225"]: só esses (None = todos os JSON da pasta)
 PASTA_RODADA = None          # ex.: r"...\resultados\jifto\20261221-1240": refaz os casos dentro dessa rodada
@@ -270,6 +278,13 @@ class Rodada:
                              "versao_jifto": versao_jifto(), "metros_por_unidade": self.m.mpu, "casos": {}}
         self.t_inicio = time.time()
         self.pasta_exp = self.j("jifto_find").get("export_folder") or pasta
+        # ajuda das ações dos módulos que ainda não estão no dump de 18/12 (vistas, ruído, chuva)
+        for modulo in ("views", "noise", "stormwater"):
+            try:
+                with open(os.path.join(pasta, "acoes_%s.json" % modulo), "w", encoding="utf-8") as f:
+                    json.dump(self.j("jifto_find", module=modulo), f, ensure_ascii=False, indent=1)
+            except Exception as e:   # noqa: BLE001  (só documentação; não para a rodada)
+                escrever("  (sem a ajuda de %s: %s)" % (modulo, e))
 
     # ---------------------------------------------------------- passos
     def passo(self):
@@ -335,7 +350,8 @@ class Rodada:
                                 if caso == "aij_caso" else self._montar_sala(caso, p))
         self.atual.update({"modulo": modulo, "tipo": tipo, "opcoes": opcoes, "rotulos_por_receptor": self.m.rotulos})
         self.t0 = time.time()
-        r = self.j("jifto_run", module=modulo, kind=tipo)
+        # sem tipo: o Jifto roda a análise que as opções escolheram (ex.: iluminância no lugar do DF)
+        r = self.j("jifto_run", module=modulo, kind=tipo) if tipo else self.j("jifto_run", module=modulo)
         self.job = r["job_id"]
         self.fase = "rodando"
         return True
@@ -535,13 +551,102 @@ class Rodada:
             opcoes = self.j.ajustar(pares)
             opcoes.update(self.j.ler(["daylight.advanced.ground-reflectance"]))
             return "daylight", ("df" if tipo == "df" else "sda"), opcoes
+        if tipo == "vsc":
+            # VSC nas fachadas (BRE 209: só o céu CIE encoberto); o resto faz sombra
+            self.j.acao("daylight.selection.facade-analysis.add", objects=ids["fachada"])
+            self.j.acao("daylight.selection.context.add",
+                        objects=ids["cobertura"] + ids["piso"] + ids["entorno"] + contexto)
+            opcoes = self.j.ajustar([("daylight.scope", 0), ("daylight.facade.metric", 0),
+                                     ("daylight.advanced.resolution", casos.GRADE_EXTERNA),
+                                     ("daylight.advanced.vsc-direction-count", 4096),
+                                     ("daylight.advanced.sides", False)])
+            return "daylight", "vsc", opcoes
+        if tipo == "iluminancia":
+            plano = self.m.criar([casos.plano_trabalho()])["plano"]
+            self.ids += plano
+            self.j.acao("daylight.selection.interior-analysis.add", objects=plano)
+            self.j.acao("daylight.selection.context.add", objects=envoltoria + ids["entorno"] + contexto)
+            pares = [("daylight.scope", 1), ("daylight.interior.metric", 2),
+                     ("daylight.advanced.resolution", casos.GRADE_INTERNA),
+                     ("daylight.slider.interior-samples", 16384), ("daylight.settings.bounces", 12)]
+            if p["ceu"] == "cie":   # o mesmo céu do DF, 10 klx na horizontal, sem sol
+                pares += [("daylight.settings.illuminance-sky", 16), ("daylight.settings.illuminance-brightness", 0),
+                          ("daylight.settings.illuminance-diffuse", casos.E_HORIZ_CIE),
+                          ("daylight.settings.illuminance-direct-sun", False)]
+            else:                   # a hora do EPW (Perez + sol), sol no meio da hora
+                mes, dia, hora = p["data"]
+                pares += [("daylight.settings.illuminance-sky", 0), ("daylight.settings.illuminance-sun", 0),
+                          ("daylight.settings.illuminance-month", mes), ("daylight.settings.illuminance-day", dia),
+                          ("daylight.settings.illuminance-hour", hora)]
+            opcoes = self.j.ajustar(pares)
+            opcoes.update(self.j.ler(["daylight.advanced.ground-reflectance"]))
+            return "daylight", "interior_illuminance", opcoes   # sem kind o Jifto roda o padrão (vsc)
+        if tipo in ("sol_dia", "sol_periodo", "energia", "plantio"):
+            # plantio: só chão e cobertura (como o campo do Arara); as fachadas fazem sombra
+            analise = ids["cobertura"] + ids["entorno"] + ([] if tipo == "plantio" else ids["fachada"])
+            sombra = contexto + (ids["fachada"] if tipo == "plantio" else [])
+            self.j.acao("sunlight.geometry.analysis-meshes.add", objects=analise)
+            if sombra:
+                self.j.acao("sunlight.geometry.context-meshes.add", objects=sombra)
+            pares = [("sunlight.mode.shadow-study", False), ("sunlight.mode.analysis", True),
+                     ("sunlight.mode.day-season", tipo in ("sol_periodo", "energia")),
+                     ("sunlight.mode.energy", tipo == "energia"), ("sunlight.settings.planting-mode", tipo == "plantio"),
+                     ("sunlight.datetime.hours", 0), ("sunlight.settings.end-hour", 23),
+                     ("sunlight.appearance.sky-condition", 0),   # Sunny: horas geométricas / céu limpo
+                     ("sunlight.advanced.resolution", casos.GRADE_EXTERNA),
+                     ("sunlight.advanced.temporal-resolution", 60), ("sunlight.advanced.sides", False)]
+            if tipo in ("sol_dia", "plantio"):
+                pares += [("sunlight.datetime.month", p["data"][0]), ("sunlight.datetime.day", p["data"][1])]
+                kind = "planting" if tipo == "plantio" else "sun_hours"
+            else:
+                (m0, d0), (m1, d1) = ((int(x) for x in t.split("-")) for t in p.get("periodo", ("01-01", "12-31")))
+                pares += [("sunlight.datetime.start-month", m0), ("sunlight.datetime.start-day", d0),
+                          ("sunlight.datetime.end-month", m1), ("sunlight.datetime.end-day", d1)]
+                kind = "season_energy" if tipo == "energia" else "season"
+            opcoes = self.j.ajustar(pares)
+            return "sunlight", kind, opcoes
+        if tipo == "conforto_vento":
+            # conforto pela rosa do EPW (várias direções), o mesmo domínio do microclima; norma 1 = LDDC, 2 = NEN 8100
+            self._dominio(*DOMINIO_UTCI)
+            pares = [("wind.toggle.direction-comfort", True), ("wind.toggle.comfort-standard", p["norma"]),
+                     ("wind.toggle.comfort-period", False), ("wind.slider.smoothing", SUAVIZACAO_VENTO)]
+            if p["norma"] == 2:
+                pares.append(("wind.toggle.nen-safety", False))
+            opcoes = self.j.ajustar(pares)
+            opcoes.update(self.j.ler(["wind.slider.resolution", "wind.state.domain"]))
+            return "wind", "comfort", opcoes
+        if tipo == "vista_alvo":
+            # linha de visada: o chão é a análise; sala, bloco e janela fazem sombra; o alvo é uma caixa de 1 m
+            x, y, z = p["alvo"]
+            alvo = self.m.caixa(x - 0.5, y - 0.5, z - 0.5, x + 0.5, y + 0.5, z + 0.5, "arara_alvo")
+            self.ids.append(alvo)
+            self.j.acao("views.selection.analysis.add", objects=ids["entorno"])
+            self.j.acao("views.selection.context.add", objects=envoltoria + contexto)
+            self.j.acao("views.selection.focus.add", objects=[alvo])
+            opcoes = {}
+            try:
+                opcoes = self.j.ler(["views.Mode", "views.Distance", "views.Resolution"])
+            except ErroJifto:
+                pass
+            return "views", "line_of_sight", opcoes
         if tipo == "utci":
             self._dominio(*DOMINIO_UTCI)
+            mes, dia, hora = p.get("data") or (UTCI_DATA["mes"], UTCI_DATA["dia"], UTCI_DATA["hora"])
             pares = [("microclimate.settings.design-year", UTCI_ANO), ("microclimate.dropdown.sky", 3),
-                     ("microclimate.slider.month", UTCI_DATA["mes"]), ("microclimate.slider.day", UTCI_DATA["dia"]),
-                     ("microclimate.slider.hour", UTCI_DATA["hora"])]
+                     ("microclimate.temperature.view", bool(p.get("superficie")))]   # superfície × UTCI
+            if not p.get("quente"):
+                pares += [("microclimate.slider.month", mes), ("microclimate.slider.day", dia),
+                          ("microclimate.slider.hour", hora)]
             self.j.ajustar(pares)
             opcoes = self.j.ajustar(pares)   # 2ª vez: a 1ª pode cair antes de o microclima ligar (o céu voltava a Sunny)
+            if p.get("quente"):   # a hora do maior UTCI do ano, escolhida pelo Jifto; a data é lida de volta abaixo
+                self.j.acao("microclimate.button-row.date.hottest")
+            opcoes.update(self.j.ler(["microclimate.slider.month", "microclimate.slider.day",
+                                      "microclimate.slider.hour"]))
+            # o vento do microclima é o slider do vento (padrão 5 m/s), não o do EPW: põe o da hora, como o Arara
+            v, dire = casos.vento_epw(*(int(float(opcoes["microclimate.slider." + k])) for k in ("month", "day", "hour")))
+            opcoes["_vento_epw"] = [v, dire]
+            opcoes.update(self.j.ajustar([("wind.slider.velocity", max(v, 0.5)), ("wind.slider.direction", dire)]))
             try:
                 self.j.acao("microclimate.slider.resolution", value=1.0)
             except ErroJifto as e:
@@ -549,7 +654,8 @@ class Rodada:
             opcoes.update(self.j.ler(["microclimate.slider.air-temp", "microclimate.slider.humidity",
                                       "microclimate.slider.dni", "microclimate.slider.dhi", "wind.slider.velocity",
                                       "wind.slider.direction", "wind.slider.resolution", "wind.state.domain"]))
-            return "microclimate", "utci", opcoes
+            # a vista de temperatura não troca o job: a superfície é um kind próprio (Jifto 1.6.5)
+            return "microclimate", ("surface_temperature" if p.get("superficie") else "utci"), opcoes
         raise ValueError("tipo desconhecido: %s" % tipo)
 
 
@@ -613,4 +719,7 @@ def iniciar(lista=None, pasta=None, intervalo=INTERVALO):
 
 
 if __name__ == "__main__":
-    iniciar(pasta=PASTA_RODADA)
+    if REFAZER and not SO_CASOS_AIJ:
+        iniciar([c for c in CASOS if c[0] in REFAZER], os.path.join(casos.RAIZ, "resultados", "jifto", REFAZER_PASTA))
+    else:
+        iniciar(pasta=PASTA_RODADA)

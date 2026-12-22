@@ -275,6 +275,17 @@ def test_cliente_cs_contra_servidor(programa, servidor, tmp_path):
     assert pn["vento_texto"] == {"terreno": "cidade", "setores": "x", "fracao_operavel": 0.25,
                                  "instantaneo": "talvez"}
     assert pn["vento_vazio"]
+    # 6a/6b: opções das funções do Jifto e os validadores do servidor
+    from arara.modulos.vistas.modulo import opcoes as opcoes_vistas
+    from arara.nucleo.periodo import opcoes as opcoes_sol
+    assert pn["jifto_sol"] == {"sol_luz": {"periodo": "12-21/03-19", "horas": [8, 18], "ceu": "limpo", "hora": 1908,
+                                           "ceu_luz": "cie_encoberto", "e_horiz": 10000}}
+    assert opcoes_sol(pn["jifto_sol"]["sol_luz"])["horas"] == [8.0, 18.0]
+    assert pn["jifto_termico"] == {"termico": {"utci_hora": 8220}}
+    assert pn["jifto_vistas"] == {"vistas": {"alvos": [[0, 30, 5], [1, 2, 3]], "distancia": 50}}
+    assert opcoes_vistas(pn["jifto_vistas"]["vistas"]) == {"alvos": [[0.0, 30.0, 5.0], [1.0, 2.0, 3.0]], "distancia": 50.0}
+    assert pn["jifto_vazio"]
+    assert pn["hora_do_ano"] == [0, 8220, 8759, 8220, "30/02 1"]
     assert pn["importado"] == {"usos": ["a=1", "b=2"], "adjacencias": ["a, b, 3", "b, c, 2"], "parede_max": 0.5}
     assert pn["classificacao"] == ["cobertura", "cobertura", "fachada", "fachada", "fachada", "piso", "piso"]
     assert pn["etiquetas"] == {"validos": True, "invalido": False, "tipos": ["curva", "curva", "ponto", "superficie"]}

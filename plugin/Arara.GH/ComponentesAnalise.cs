@@ -98,7 +98,8 @@ namespace Arara.GH
             }
             p[p.AddTextParameter("nivel", "nivel", "rapido, padrao ou validacao (padrão: rapido)", GH_ParamAccess.item)].Optional = true;
             p[p.AddTextParameter("opcoes", "opcoes", "chave = valor (materiais rho_*/tau_vidro, fatores, necessidades, " +
-                                 "porta, caso = nome grava resultados/<caso>/analise_<módulo>.json)", GH_ParamAccess.list)].Optional = true;
+                                 "porta, caso = nome grava resultados/<caso>/analise_<módulo>.json; sol_luz: periodo, horas, ceu, hora_luz, ceu_luz, " +
+                                 "e_horiz; termico: utci_hora = dd/mm hh; vistas: alvos, distancia)", GH_ParamAccess.list)].Optional = true;
             p[p.AddBooleanParameter("ao_vivo", "ao_vivo", "recalcula a cada mudança (padrão: " + (AoVivoPadrao ? "sim" : "não") + ")",
                                     GH_ParamAccess.item, AoVivoPadrao)].Optional = true;
             if (TemCampos)        // no fim: .gh salvos antes do modificador de cor mantêm as ligações
@@ -175,6 +176,7 @@ namespace Arara.GH
                                         fixas, campo, Modulo);
             pedido["materiais"] = op.Materiais();
             Completar(pedido, DA, op);
+            Analise.CompletarJifto(pedido, op, Modulo);   // 6a/6b: período, céu, hora do UTCI, alvos
             var metricas = Textos(DA, "metricas");
             var p = new Pedido
             {
@@ -353,6 +355,21 @@ namespace Arara.GH
             var v = op.Vento();
             if (v != null) pedido["vento"] = v;
         }
+    }
+
+    public class VistasAnalise : AnaliseComponent
+    {
+        public VistasAnalise()
+            : base("Vistas", "Vistas",
+                   "Módulo vistas (6b, funções do Jifto): céu visível (SVF) no entorno, vista para fora pelos vidros e " +
+                   "linha de visada até 'alvos = x,y,z; x,y,z' (m) em opcoes. Campo colorido: ceu_visivel (padrão), " +
+                   "exposicao_ceu, vista_externa ou alvo_visivel.")
+        { }
+
+        public override Guid ComponentGuid => new Guid("b01ea9bb-9d75-4283-9558-6cb9a6280825");
+        protected override string Modulo => "vistas";
+        protected override bool TemCampos => true;
+        protected override string? CampoPadrao(IDictionary<string, List<object?>> e) => "ceu_visivel";
     }
 
     public class VentoAnalise : AnaliseComponent

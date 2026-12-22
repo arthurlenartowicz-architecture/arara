@@ -38,8 +38,9 @@ NOMES_ROTULO = {"fachada": "fachadas", "vidro": "janela", "cobertura": "cobertur
 
 
 # ------------------------------------------------------------------ leitura
-def ler_jifto_csv(caminho: Path):
-    """(xyz (N, 3) em metros, valores (N,), nome da coluna) de um *_pontos.csv do rodar_jifto."""
+def ler_jifto_csv(caminho: Path, mapa=None):
+    """(xyz (N, 3) em metros, valores (N,), nome da coluna) de um *_pontos.csv do rodar_jifto; `mapa`: rótulos
+    de classe em texto → número."""
     with open(caminho, newline="", encoding="utf-8") as arq:
         linhas = list(csv.reader(arq))
     cab = [c.strip().lower() for c in linhas[0]]
@@ -48,11 +49,29 @@ def ler_jifto_csv(caminho: Path):
     xyz, val = [], []
     for linha in linhas[1:]:
         try:
-            xyz.append([float(linha[ix]), float(linha[iy]), float(linha[iz])])
-            val.append(float(linha[iv]))
+            p = [float(linha[ix]), float(linha[iy]), float(linha[iz])]
+            v = _numero_ou_classe(linha[iv], mapa)
         except (ValueError, IndexError):
             continue
+        xyz.append(p)
+        val.append(v)
     return np.array(xyz).reshape(-1, 3), np.array(val), linhas[0][iv]
+
+
+def _numero_ou_classe(texto: str, mapa=None) -> float:
+    """Valor do CSV do Jifto; uma classe em texto vira o número da classe do Arara (pelo `mapa` do caso, ou a letra
+    A–E sozinha)."""
+    try:
+        return float(texto)
+    except ValueError:
+        t = texto.strip().lower()
+        for chave, classe in (mapa or ()):
+            if chave in t:
+                return float(classe)
+        for letra, classe in casos.LETRAS:
+            if t == letra or t.startswith(letra + " ") or t.startswith(letra + ":"):
+                return float(classe)
+        raise
 
 
 def rotulos_jifto(caminho_csv: Path, n: int):
@@ -272,9 +291,104 @@ def comparar_medias(pasta: Path, linhas_md: list[str]):
         linhas_md += linhas + [""]
 
 
+def casar_por_rotulo(xyz_j, rot_j, xyz_a, rot_a, so_xy=False):
+    """Sensor do Arara mais próximo de cada ponto do Jifto, da mesma superfície quando o Jifto diz qual é."""
+    pj = xyz_j[:, :2] if so_xy else xyz_j
+    pa = xyz_a[:, :2] if so_xy else xyz_a
+    idx, dist = casar(pj, pa)
+    if rot_j is not None:
+        for r in set(rot_j.tolist()):
+            mj = rot_j == r
+            ma = np.isin(rot_a, list(EQUIVALENTES.get(r, {r})))
+            if r and mj.any() and ma.any():
+                i_a = np.nonzero(ma)[0]
+                ii, dd = casar(pj[mj], pa[ma])
+                idx[mj], dist[mj] = i_a[ii], dd
+    return idx, dist
+
+
+def comparar_onda1(pasta: Path, destino: Path, linhas_md: list[str]):
+    """Rodada 2: um caso de casos.ONDA1 por linha (e por superfície), ponto a ponto."""
+    linhas = ["## Rodada 2: funções da onda 1, ponto a ponto", "",
+              ("Pares = pontos do Jifto com um sensor do Arara da mesma superfície a até 0,6 m (UTCI: em planta, "
+               "até 1 m). Diferença = Jifto − Arara. Médias simples dos pares."), "",
+              "| Caso | Grandeza | Superfície | Pares | Média Jifto | Média Arara | Diferença média | "
+              "Erro médio absoluto | Correlação |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+    pares, graficos, linhas_extra = [], [], []
+    for variante, caso in casos.CASOS_ONDA1:
+        d = casos.ONDA1[caso]
+        nome = casos.nome_onda1(variante, caso)
+        cj, ca = pasta / f"{nome}_pontos.csv", ARARA / f"{nome}.csv"
+        if not (cj.is_file() and ca.is_file()):
+            continue
+        xyz_j, val_j, _ = ler_jifto_csv(cj, d.get("mapa"))
+        xyz_a, val_a, rot_a = ler_arara_csv(ca)
+        if not len(xyz_j) or not len(xyz_a):
+            continue
+        if d.get("indice_jifto"):   # índice de categoria do Jifto (de 0) → classe do Arara (de 1)
+            val_j = np.array([d["indice_jifto"].get(int(round(v)), np.nan) for v in val_j])
+        if d.get("binario") and np.nanmax(val_j) <= 1.0:   # visível/não visível em 0–1 → %
+            val_j = val_j * 100
+        so_xy = bool(d.get("casar_xy"))
+        idx, dist = casar_por_rotulo(xyz_j, rotulos_jifto(cj, len(xyz_j)), xyz_a, rot_a, so_xy)
+        fora = np.array([not (casos.CASOS_SALA[variante] and casos.dentro_do_bloco(x, y)) for x, y, _ in xyz_j])
+        ok = (dist <= (1.0 if so_xy else TOL_PAR)) & fora & np.isfinite(val_j) & np.isfinite(val_a[idx])
+        for rot in sorted(set(rot_a[idx[ok]])):
+            m = ok & (rot_a[idx] == rot)
+            j, a = val_j[m], val_a[idx[m]]
+            corr = float(np.corrcoef(j, a)[0, 1]) if m.sum() > 2 and np.std(j) > 0 and np.std(a) > 0 else float("nan")
+            linhas.append(f"| {variante} | {d['rotulo']} | {NOMES_ROTULO.get(rot, rot)} | {int(m.sum())} | "
+                          f"{fmt(j.mean(), 1)} | {fmt(a.mean(), 1)} | {fmt((j - a).mean(), 1)} | "
+                          f"{fmt(np.abs(j - a).mean(), 1)} | {fmt(corr)} |")
+            for k in np.nonzero(m)[0]:
+                pares.append([nome, rot, *xyz_j[k], val_j[k], val_a[idx[k]], dist[k]])
+        if d.get("binario") and ok.any():   # % dos pares em que os dois concordam (vê × não vê)
+            j, a = val_j[ok] >= 50, val_a[idx[ok]] >= 50
+            linhas.append(f"| {variante} | {d['rotulo']}: mesma resposta | todas | {int(ok.sum())} | – | – | – | "
+                          f"{fmt(100 * float(np.mean(j == a)), 0)}% | – |")
+        if d.get("classes") and ok.any():   # classes: % dos pares na mesma classe e a matriz de confusão
+            j, a = val_j[ok].round().astype(int), val_a[idx[ok]].round().astype(int)
+            conf = {(x, y): int(np.sum((a == x) & (j == y))) for x in range(1, 6) for y in range(1, 6)}
+            linhas.append(f"| {variante} | {d['rotulo']}: mesma classe | todas | {int(ok.sum())} | – | – | – | "
+                          f"{fmt(100 * float(np.mean(j == a)), 0)}% | – |")
+            linhas_extra.append(f"{caso} {variante}, pares (Arara → Jifto) fora da diagonal: " + "; ".join(
+                f"{x}→{y}: {n}" for (x, y), n in conf.items() if n and x != y) + ".")
+        graficos.append((f"{variante} · {d['rotulo']}", val_a[idx[ok]], val_j[ok]))
+    if not pares:
+        return
+    with open(destino / "onda1_pares.csv", "w", newline="", encoding="utf-8") as arq:
+        w = csv.writer(arq)
+        w.writerow(["caso", "rotulo_arara", "x", "y", "z", "jifto", "arara", "distancia_m"])
+        w.writerows(pares)
+    linhas_md += linhas + [""] + ([*linhas_extra, ""] if linhas_extra else [])
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        n = len(graficos)
+        col = 4
+        fig, axs = plt.subplots((n + col - 1) // col, col, figsize=(4 * col, 4 * ((n + col - 1) // col)), squeeze=False)
+        for ax in axs.flat[n:]:
+            ax.axis("off")
+        for ax, (titulo, a, j) in zip(axs.flat, graficos):
+            ax.scatter(a, j, s=4, alpha=0.5)
+            lim = [min(a.min(), j.min()), max(a.max(), j.max())] if len(a) else [0, 1]
+            ax.plot(lim, lim, "k--", lw=0.8)
+            ax.set_xlabel("Arara")
+            ax.set_ylabel("Jifto")
+            ax.set_title(titulo, fontsize=8)
+        fig.tight_layout()
+        fig.savefig(destino / "onda1_dispersao.png", dpi=150)
+        plt.close(fig)
+    except ImportError:
+        pass
+
+
 def comparar_tempos(pasta: Path, linhas_md: list[str]):
     ex = json.loads((pasta / "execucao.json").read_text(encoding="utf-8")) if (pasta / "execucao.json").is_file() else {}
     tempos_a = json.loads((ARARA / "tempos.json").read_text(encoding="utf-8")) if (ARARA / "tempos.json").is_file() else {}
+    if (ARARA / "onda1_tempos.json").is_file():
+        tempos_a.update(json.loads((ARARA / "onda1_tempos.json").read_text(encoding="utf-8")))
     met = json.loads((ARARA / "metricas.json").read_text(encoding="utf-8")) if (ARARA / "metricas.json").is_file() else {}
     mapa = {"horas_sol": ["sol_luz.horas_sol"], "radiacao": ["sol_luz.radiacao"], "da": ["sol_luz.da"],
             "df": ["sol_luz.df"], "utci": ["termico.utci_conforto"]}
@@ -287,6 +401,10 @@ def comparar_tempos(pasta: Path, linhas_md: list[str]):
         if nome.startswith("aij"):
             seg = (met.get("aij") or {}).get("segundos")
             linhas.append(f"| {nome} | {fmt(tj, 0)} | – | {fmt(seg, 0)} (b/16, rodada inteira de 17/12) |")
+            continue
+        if "_o1_" in nome:   # rodada 2: o tempo do Arara tem o nome do caso
+            t = tempos_a.get(nome, {})
+            linhas.append(f"| {nome} | {fmt(tj, 1)} | {fmt(t.get('frio'), 2)} | {fmt(t.get('aquecido'), 2)} |")
             continue
         partes = nome.split("_")
         variante = "_".join(partes[:2]) + ("_sem_reflexao" if "sem_reflexao" in nome else "")
@@ -318,6 +436,7 @@ def main():
         md += ["Casos do Jifto que falharam: " + "; ".join(f"{n} ({e})" for n, e in falhas.items()), ""]
     comparar_aij(pasta, destino, md)
     comparar_salas(pasta, destino, md)
+    comparar_onda1(pasta, destino, md)
     comparar_medias(pasta, md)
     comparar_tempos(pasta, md)
     (destino / "resumo.md").write_text("\n".join(md) + "\n", encoding="utf-8")
