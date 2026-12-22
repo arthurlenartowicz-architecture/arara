@@ -17,7 +17,7 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parents[2]
 CONTEUDO = ["motor", "ferramentas", "testes", "pyproject.toml", "constraints.txt", "requirements-lock.txt",
             "AGENTS.md"]
-NOTEBOOKS = ["ferramentas/colab/curva_acerto_tempo.ipynb"]
+NOTEBOOKS = ["ferramentas/colab/curva_acerto_tempo.ipynb", "ferramentas/colab/casos_aij.ipynb"]
 # rodadas já feitas no PC que entram na curva sem rodar de novo (resultados/ fica fora do git)
 REFERENCIAS = ["nucleo_aij_predio_b16_ent_b2.json"]
 

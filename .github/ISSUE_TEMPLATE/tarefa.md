@@ -19,4 +19,4 @@ labels: []
 - [ ] (critério verificável: teste, validação, arquivo entregue)
 
 ## Como entregar
-- Branch `<ia>/<tarefa>`, PR com `Fecha #<n>` e o que rodou (testes, números).
+- Branch `<ia>/<tarefa>`, PR com `Closes #<n>` e o que rodou (testes, números).

@@ -175,6 +175,9 @@ class CasoAIJ:
     # altura (em b) que dimensiona as margens do domínio; None = a do prédio mais alto (como no A). No C com o
     # bloco central 2× mais alto (2D), 2,0 = a altura dos blocos, para o domínio não dobrar (65 M células em b/10).
     altura_dominio_b: float | None = None
+    # x (em b) da face de sotavento do prédio, de onde se mede o recolamento X_w no eixo; None = não se aplica
+    # (arranjos e bairros: C, D, E)
+    face_sotavento_b: float | None = 0.5
     info: dict = field(default_factory=dict)
 
     def pontos(self) -> dict[str, dict[str, np.ndarray]]:
