@@ -554,14 +554,14 @@ class Otimizacao:
 
     # ---------------------------------------------------------------- fim
     def _terminar(self):
+        self._exportar()                   # antes do estado: quem lê "fim" sem a trava já acha o arquivo
         self.estado = "fim"
-        self._exportar()
 
     def parar(self) -> dict:
         with self.trava:
             if self.estado in ("gerando", "avaliando"):
-                self.estado = "fim"
                 self._exportar()
+                self.estado = "fim"
             return self.estado_dict()
 
     def resultado(self):

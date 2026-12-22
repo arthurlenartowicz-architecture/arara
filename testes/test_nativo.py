@@ -133,6 +133,24 @@ def test_nativo_igual_otimizar_problema_predio(tmp_path):
     sv.encerrar()
 
 
+def test_fim_so_depois_de_gravar_o_resultado(tmp_path, monkeypatch):
+    """O estado só vira "fim" com o resultado.json já gravado: quem espera o "fim" sem a trava acha o arquivo."""
+    import arara.modulos.estrutura  # noqa: F401
+    from arara.servidor.servico import Otimizacao
+    original, vistos = Otimizacao._exportar, []
+
+    def espiao(self):
+        vistos.append(self.estado)
+        original(self)
+    monkeypatch.setattr(Otimizacao, "_exportar", espiao)
+    sv = Servico()
+    sv.iniciar(dict(gerador="trelica", parametros=ESPACO_TRELICA, problema=["estrutura.massa"],
+                    populacao=8, geracoes=1, semente=0, saida=str(tmp_path)))
+    _rodar(sv.otim)
+    sv.encerrar()
+    assert vistos and "fim" not in vistos and (tmp_path / "resultado.json").exists()
+
+
 def test_erro_de_geracao_vira_inviavel(tmp_path):
     """Variante que o gerador não consegue montar (treliça com 1 painel) = inviável, sem parar."""
     import arara.modulos.estrutura  # noqa: F401
